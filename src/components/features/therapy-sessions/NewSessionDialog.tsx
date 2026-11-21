@@ -37,7 +37,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
   const [date, setDate] = useState(ymd(new Date()));
   const [time, setTime] = useState("09:00");
   const [duration, setDuration] = useState("45");
-  const [therapistId, setTherapistId] = useState("auto");
+  const [therapistId, setTherapistId] = useState("");
   const [status, setStatus] = useState("PLANNED");
 
   const therapistsQuery = useTherapists();
@@ -59,7 +59,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
     setDate(ymd(new Date()));
     setTime("09:00");
     setDuration("45");
-    setTherapistId("auto");
+    setTherapistId("");
     setStatus("PLANNED");
   };
 
@@ -72,6 +72,9 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
         action: { label: "Document now", onClick: () => onCreated(created.id) },
       });
       qc.invalidateQueries({ queryKey: ["sessions"] });
+      qc.invalidateQueries({ queryKey: ["sessions-episodes"] });
+      qc.invalidateQueries({ queryKey: ["patients"] });
+      qc.invalidateQueries({ queryKey: ["staff"] });
       onOpenChange(false);
       reset();
     },
@@ -88,11 +91,22 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
     };
     if (time) payload.timeMin = timeToMinutes(time);
     if (duration && Number(duration) > 0) payload.durationMin = Number(duration);
-    if (therapistId !== "auto") payload.therapistId = therapistId;
+    if (!therapistId) return toast.error("Select a therapist");
+    payload.therapistId = therapistId;
     createMutation.mutate(payload);
   };
 
   const chosenEpisode = openEpisodes.find((e) => e.id === episodeId);
+  const therapistName = (id?: string | null) => (therapistsQuery.data ?? []).find((t) => t.id === id)?.name;
+  // one therapist per patient: picking someone other than the episode's therapist transfers the patient
+  const currentTherapistId = chosenEpisode?.therapistId ?? null;
+  const isTransfer = !!therapistId && therapistId !== currentTherapistId && !!currentTherapistId;
+
+  // choosing an episode prefills the patient's current therapist
+  const pickEpisode = (id: string) => {
+    setEpisodeId(id);
+    setTherapistId(openEpisodes.find((e) => e.id === id)?.therapistId ?? "");
+  };
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
@@ -128,7 +142,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
                     : "No open treatment episodes for this patient (discharged/discontinued episodes cannot receive sessions)."}
                 </p>
               ) : (
-                <Select value={episodeId} onValueChange={setEpisodeId}>
+                <Select value={episodeId} onValueChange={pickEpisode}>
                   <SelectTrigger><SelectValue placeholder="Select episode" /></SelectTrigger>
                   <SelectContent>
                     {openEpisodes.map((e) => (
@@ -162,16 +176,22 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
 
             <Field label="Therapist">
               <Select value={therapistId} onValueChange={setTherapistId}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="Select therapist" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="auto">
-                    Auto{chosenEpisode ? " (episode therapist)" : " — episode therapist"}
-                  </SelectItem>
                   {(therapistsQuery.data ?? []).map((t) => (
                     <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {isTransfer ? (
+                <p className="mt-1.5 text-xs text-amber-700">
+                  Transferring therapist from {therapistName(currentTherapistId) ?? "previous therapist"}
+                </p>
+              ) : !currentTherapistId && therapistId ? (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  This will assign {therapistName(therapistId)} as the patient&apos;s therapist.
+                </p>
+              ) : null}
             </Field>
           </div>
         ) : null}

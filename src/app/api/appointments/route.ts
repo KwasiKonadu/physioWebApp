@@ -1,7 +1,7 @@
 // ============ Appointments API: calendar/list queries + booking creation ============
 import {
   db, route, json, getQuery, getQueryInt, parseBody, ApiError,
-  audit, notify, requireAuth, requirePermission, findTherapistConflict,
+  audit, notify, requireAuth, requirePermission, findTherapistConflict, transferEpisodeTherapist,
 } from "@/server/api-exports";
 import { PERMS, APPOINTMENT_STATUSES } from "@/lib/constants";
 import { minutesToTime } from "@/lib/format";
@@ -167,6 +167,7 @@ export const POST = route(async (req) => {
     const episode = await db.treatmentEpisode.findFirst({ where: { id: body.episodeId, clinicId: auth.clinicId } });
     if (!episode) throw new ApiError(404, "Treatment episode not found");
     if (episode.patientId !== body.patientId) throw new ApiError(400, "Episode does not belong to the selected patient");
+    await transferEpisodeTherapist(episode, body.therapistId, auth);
   }
 
   // Business rule: no double-booking — therapist overlap detection

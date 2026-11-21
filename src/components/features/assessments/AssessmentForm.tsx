@@ -67,7 +67,10 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   });
   const therapistsQ = API.useActiveTherapists();
 
-  const therapistId = selectedTherapistId || therapistsQ.data?.[0]?.id || "";
+  // one therapist per patient: default to the episode's therapist (never silently to "first in the list")
+  const currentTherapistId = episode?.therapist?.id ?? null;
+  const therapistId = selectedTherapistId || currentTherapistId || "";
+  const isTransfer = !assessmentId && !!currentTherapistId && !!therapistId && therapistId !== currentTherapistId;
 
   const form = useForm<FormValues>({ defaultValues: EMPTY_FORM });
   const romArr = useFieldArray({ control: form.control, name: "rom" });
@@ -330,7 +333,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
             </Field>
             {patient ? (
               <Field label="Episode" hint="Only episodes open for assessment are listed">
-                <Select value={episode?.id || undefined} onValueChange={(v) => setEpisode(episodeOptions.find((e) => e.id === v) || null)}>
+                <Select value={episode?.id || undefined} onValueChange={(v) => { setEpisode(episodeOptions.find((e) => e.id === v) || null); setTherapistId(""); }}>
                   <SelectTrigger className="w-full"><SelectValue placeholder="Select episode…" /></SelectTrigger>
                   <SelectContent>
                     {episodeOptions.length ? episodeOptions.map((e) => (
@@ -356,6 +359,11 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                     </SelectContent>
                   </Select>
                 )}
+                {isTransfer ? (
+                  <p className="mt-1.5 text-xs text-amber-700">
+                    Transferring therapist from {episode?.therapist?.firstName} {episode?.therapist?.lastName}
+                  </p>
+                ) : null}
               </Field>
             ) : null}
             {ready ? null : (

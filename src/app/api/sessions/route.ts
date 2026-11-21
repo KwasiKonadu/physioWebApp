@@ -4,7 +4,7 @@ import { z } from "zod";
 import { PERMS, SESSION_STATUSES, labelize } from "@/lib/constants";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError,
-  requireAuth, requirePermission,
+  requireAuth, requirePermission, transferEpisodeTherapist,
 } from "@/server/api-exports";
 
 // Episodes in these states can no longer receive sessions (Business Rule: episode workflow)
@@ -119,6 +119,8 @@ export const POST = route(async (req) => {
   }
   const therapist = await db.staffProfile.findFirst({ where: { id: therapistId, clinicId: auth.clinicId } });
   if (!therapist) throw new ApiError(400, "Therapist not found");
+  // one therapist per patient: picking a different therapist transfers the episode (and patient) to them
+  const transferred = await transferEpisodeTherapist(episode, therapistId, auth);
 
   const date = new Date(body.date);
   if (Number.isNaN(date.getTime())) throw new ApiError(400, "Invalid date — use YYYY-MM-DD or an ISO datetime");
@@ -137,5 +139,5 @@ export const POST = route(async (req) => {
     include: listInclude,
   });
 
-  return json(created, 201);
+  return json({ ...created, therapistTransferred: transferred }, 201);
 });

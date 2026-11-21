@@ -4,18 +4,21 @@ import { AppSidebar } from "@/components/organisms/app-sidebar";
 import { TopBar } from "@/components/organisms/top-bar";
 import { TopBarSlotsProvider } from "@/components/templates/topbar-slots";
 import { APP } from "@/lib/constants";
+import { useUIStore } from "@/stores/app-store";
 
 interface AppShellProps {
   children: React.ReactNode;
 }
 
 export function AppShell({ children }: AppShellProps) {
+  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
+  const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed);
   return (
     <TopBarSlotsProvider>
     <div className="min-h-screen bg-workspace">
       <div className="flex min-h-screen gap-0">
         <AppSidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col" onClick={() => { if (!sidebarCollapsed) setSidebarCollapsed(true); }}>
           <div className="sticky top-0 z-20 px-0">
             <TopBar />
           </div>

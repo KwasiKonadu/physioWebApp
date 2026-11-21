@@ -5,6 +5,6 @@ export { requireAuth, requirePermission, can, hashPassword } from "@/server/auth
 export {
   nextPatientCode, nextStaffCode, nextInvoiceNumber, nextClaimNumber, nextSaleNumber,
   findTherapistConflict, deductPackageForSession, completeTherapySessionTx,
-  recalcInvoiceStatus, syncPatientStatus, completeProgressReviewTx, completeDischargeTx,
+  recalcInvoiceStatus, syncPatientStatus, transferEpisodeTherapist, completeProgressReviewTx, completeDischargeTx,
   patientTokenOR, patientSearchAnd, tokenizedSearchAnd,
 } from "@/server/services/shared";

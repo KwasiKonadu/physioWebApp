@@ -16,6 +16,7 @@ export interface EpisodeOption {
   id: string;
   title: string;
   status: string;
+  therapistId?: string | null;
 }
 
 export const formSchema = z.object({
@@ -43,7 +44,8 @@ export function extractBundle(res: unknown): { patient: PatientOption | null; ep
   const src = (r.patient && typeof r.patient === "object" ? (r.patient as Record<string, unknown>) : r);
   const rawEpisodes = (r.episodes ?? src.episodes ?? []) as Record<string, unknown>[];
   const episodes = Array.isArray(rawEpisodes)
-    ? rawEpisodes.filter((e) => e && e.id).map((e) => ({ id: String(e.id), title: String(e.title ?? "Episode"), status: String(e.status ?? "") }))
+    ? rawEpisodes.filter((e) => e && e.id).map((e) => ({ id: String(e.id), title: String(e.title ?? "Episode"), status: String(e.status ?? ""),
+        therapistId: ((e.therapist as { id?: string } | null)?.id ?? (e.therapistId as string | null) ?? null) }))
     : [];
   const p = src as Record<string, unknown>;
   const patient = p.patientCode || p.firstName

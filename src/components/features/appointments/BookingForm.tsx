@@ -89,6 +89,20 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
   const effectivePatient = pickedPatient ?? bundle.data?.patient ?? null;
   const openEpisodes = (bundle.data?.episodes || []).filter((e) => !OPEN_EPISODE_BLOCKED.includes(e.status));
 
+  // one therapist per patient: the episode's therapist is prefilled; choosing someone else transfers the patient
+  const watchedEpisodeId = useWatch({ control: form.control, name: "episodeId" });
+  const watchedTherapistId = useWatch({ control: form.control, name: "therapistId" });
+  const linkedEpisode = openEpisodes.find((e) => e.id === watchedEpisodeId);
+  const currentTherapistId = linkedEpisode?.therapistId ?? null;
+  const currentTherapist = therapists.find((t) => t.id === currentTherapistId);
+  const isTransfer = !!currentTherapistId && !!watchedTherapistId && watchedTherapistId !== currentTherapistId;
+
+  const pickEpisode = (id: string, onChange: (v: string) => void) => {
+    onChange(id);
+    const tid = openEpisodes.find((e) => e.id === id)?.therapistId;
+    if (tid) form.setValue("therapistId", tid, { shouldValidate: true });
+  };
+
   const pickPatient = (p: PatientOption) => {
     setPickedPatient(p);
     setSelectedPatientId(p.id);
@@ -111,6 +125,8 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
       toast.success(data.appointment.walkIn ? "Walk-in appointment booked" : "Appointment booked");
       qc.invalidateQueries({ queryKey: ["appointments"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["patients"] });
+      qc.invalidateQueries({ queryKey: ["staff"] });
       onDone();
     },
     onError: (err: Error) => form.setError("root", { message: err.message || "Could not book appointment" }),
@@ -165,7 +181,7 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
           render={({ field }) => (
             <FormItem>
               <FormLabel>Episode (optional)</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value || undefined} disabled={!selectedPatientId}>
+              <Select onValueChange={(v) => pickEpisode(v, field.onChange)} value={field.value || undefined} disabled={!selectedPatientId}>
                 <FormControl>
                   <SelectTrigger className="w-full"><SelectValue placeholder={selectedPatientId ? "Link a treatment episode" : "Select a patient first"} /></SelectTrigger>
                 </FormControl>
@@ -205,6 +221,11 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
                   )}
                 </SelectContent>
               </Select>
+              {isTransfer ? (
+                <p className="text-xs text-amber-700">
+                  Transferring therapist from {currentTherapist ? `${currentTherapist.firstName} ${currentTherapist.lastName}` : "previous therapist"}
+                </p>
+              ) : null}
               <FormMessage />
             </FormItem>
           )}

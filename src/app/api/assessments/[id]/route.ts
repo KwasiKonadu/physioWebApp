@@ -2,7 +2,7 @@
 import { Prisma } from "@prisma/client";
 import {
   db, route, json, parseBody, getQuery, ApiError, audit, notify,
-  requireAuth, requirePermission, syncPatientStatus,
+  requireAuth, requirePermission, syncPatientStatus, transferEpisodeTherapist,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import {
@@ -88,6 +88,7 @@ export const PATCH = route(async (req, ctx) => {
   const therapistId = b.therapistId
     ? await resolveTherapistId(auth.clinicId, b.therapistId, auth.userId)
     : existing.therapistId;
+  if (b.therapistId) await transferEpisodeTherapist(existing.episode, therapistId, auth);
 
   await db.$transaction(async (tx) => {
     const data = {

@@ -402,3 +402,29 @@ export async function completeDischargeTx(opts: {
 
   return { discharge: result.discharge };
 }
+
+/**
+ * One therapist per patient: the episode owns the assignment and Patient.assignedTherapistId is derived from it.
+ * When a session/assessment/appointment is saved with a different therapist than the episode's current one,
+ * the episode (and therefore the patient) is transferred to the new therapist. Past records keep their therapist.
+ */
+export async function transferEpisodeTherapist(
+  episode: { id: string; patientId: string; therapistId: string | null },
+  therapistId: string,
+  actor: { clinicId: string; userId?: string; name?: string },
+) {
+  if (episode.therapistId === therapistId) return false;
+  await db.treatmentEpisode.update({ where: { id: episode.id }, data: { therapistId } });
+  await audit({
+    clinicId: actor.clinicId,
+    userId: actor.userId,
+    userName: actor.name,
+    action: "EPISODE_THERAPIST_TRANSFERRED",
+    entityType: "TreatmentEpisode",
+    entityId: episode.id,
+    previousValues: { therapistId: episode.therapistId },
+    newValues: { therapistId },
+  });
+  await syncPatientStatus(episode.patientId);
+  return true;
+}

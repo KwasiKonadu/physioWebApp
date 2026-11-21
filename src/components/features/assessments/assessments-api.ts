@@ -12,7 +12,7 @@ export interface PatientLite {
 }
 export interface EpisodeLite {
   id: string; title?: string | null; status?: string | null; episodeNumber?: number;
-  openedDate?: string | null; patient?: PatientLite | null; therapist?: { firstName?: string; lastName?: string } | null;
+  openedDate?: string | null; patient?: PatientLite | null; therapist?: { id?: string; firstName?: string; lastName?: string } | null;
 }
 export interface StaffLite {
   id: string; firstName: string; lastName: string; jobTitle?: string | null;
