@@ -8,7 +8,7 @@ import { PERMS } from "@/lib/constants";
 import {
   assessmentInputSchema, assessmentFields, romRows, strengthRows, functionalRows,
   completeAssessmentTx, markAssessmentInProgressTx, assertEpisodeOpen, resolveTherapistId,
-  assessmentDetail, staffNames, patientSelect,
+  assessmentDetail, staffNames, patientSelect, resolveBodyPart,
 } from "./_shared";
 
 // GET /api/assessments?episodeId&patientId&status&search&page&pageSize
@@ -84,6 +84,7 @@ export const POST = route(async (req) => {
   assertEpisodeOpen(episode.status);
   const therapistId = await resolveTherapistId(auth.clinicId, b.therapistId, auth.userId);
   const status = b.status || "DRAFT";
+  const bodyPart = await resolveBodyPart(auth.clinicId, b.bodyPart);
   await transferEpisodeTherapist(episode, therapistId, auth);
 
   const result = await db.$transaction(async (tx) => {
@@ -96,6 +97,7 @@ export const POST = route(async (req) => {
         status,
         ...(status === "COMPLETED" ? { completedAt: new Date() } : {}),
         ...assessmentFields(b, false),
+        bodyPart,
         ...(romRows(b.rom).length ? { romMeasurements: { create: romRows(b.rom) } } : {}),
         ...(strengthRows(b.strength).length ? { strengthMeasurements: { create: strengthRows(b.strength) } } : {}),
         ...(functionalRows(b.functional).length ? { functionalItems: { create: functionalRows(b.functional) } } : {}),

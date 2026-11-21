@@ -451,7 +451,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                   <p className="line-clamp-4 text-sm">{values.primaryComplaint?.trim() || "—"}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs *:min-w-0">
-                  <div><p className="text-muted-foreground">Body part</p><p className="font-medium">{(values.bodyPart === "Other" ? values.bodyPartCustom : values.bodyPart) || "—"}</p></div>
+                  <div><p className="text-muted-foreground">Body part</p><p className="font-medium">{values.bodyPart || "—"}</p></div>
                   <div><p className="text-muted-foreground">Side</p><p className="font-medium">{values.affectedSide ? labelize(values.affectedSide) : "—"}</p></div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs *:min-w-0">

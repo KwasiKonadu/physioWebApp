@@ -1,6 +1,7 @@
 "use client";
 // ============ Assessments module: typed client API helpers + shared hooks ============
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { useTherapistOptions } from "@/components/features/staff/use-therapists";
 
@@ -177,4 +178,13 @@ export function useDebounced<T>(value: T, delay = 300): T {
     return () => clearTimeout(t);
   }, [value, delay]);
   return v;
+}
+
+// Custom body parts saved on earlier assessments (merged with the standard list in the form)
+export function useCustomBodyParts() {
+  return useQuery({
+    queryKey: ["assessments", "body-parts"],
+    queryFn: async () => (await apiFetch<{ items: string[] }>("/api/assessments/body-parts")).items,
+    staleTime: 60_000,
+  });
 }

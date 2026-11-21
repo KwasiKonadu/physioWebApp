@@ -2,6 +2,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db, ApiError } from "@/server/api-exports";
+import { canonicalBodyPart } from "@/lib/body-part";
 
 // ---- Normalizers (SQLite: trim, empty strings -> null) ----
 export function str(v: unknown): string | null {
@@ -111,6 +112,12 @@ const TEXT_FIELDS = [
 const PAIN_FIELDS = ["painCurrent", "painWorst", "painLowest"] as const;
 const VITAL_INT_FIELDS = ["heartRate", "respiratoryRate", "oxygenSaturation"] as const;
 const VITAL_FLOAT_FIELDS = ["temperature", "weightKg", "heightCm"] as const;
+
+/** Canonical body part: standard name keeps its spelling, ALL CAPS kept, anything else "Sentence case". */
+export async function resolveBodyPart(_clinicId: string, raw: unknown): Promise<string | null> {
+  const t = str(raw);
+  return t ? canonicalBodyPart(t) : null;
+}
 
 export function assessmentFields(b: Partial<AssessmentInput>, partial: boolean): Record<string, unknown> {
   const src = b as Record<string, unknown>;

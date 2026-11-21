@@ -8,7 +8,7 @@ import { PERMS } from "@/lib/constants";
 import {
   str, assessmentPatchSchema, assessmentFields, romRows, strengthRows, functionalRows,
   completeAssessmentTx, markAssessmentInProgressTx, assertEpisodeOpen, resolveTherapistId,
-  assessmentDetail, patientSelect, type AssessmentInput,
+  assessmentDetail, patientSelect, resolveBodyPart, type AssessmentInput,
 } from "../_shared";
 
 // GET /api/assessments/:id — full detail with nested rows
@@ -90,9 +90,12 @@ export const PATCH = route(async (req, ctx) => {
     : existing.therapistId;
   if (b.therapistId) await transferEpisodeTherapist(existing.episode, therapistId, auth);
 
+  const bodyPart = b.bodyPart !== undefined ? await resolveBodyPart(auth.clinicId, b.bodyPart) : undefined;
+
   await db.$transaction(async (tx) => {
     const data = {
       ...assessmentFields(b, true),
+      ...(bodyPart !== undefined ? { bodyPart } : {}),
       therapistId,
     } as Prisma.AssessmentUncheckedUpdateInput;
     if (completing) {

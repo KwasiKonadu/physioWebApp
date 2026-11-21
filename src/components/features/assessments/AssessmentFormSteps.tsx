@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
 import type { UseFieldArrayReturn, UseFormReturn } from "react-hook-form";
 import { FormValues, ROM_PRESETS, MRC_GRADES, MRC_LABELS, validateForComplete } from "./assessment-form-model";
+import { BodyPartCombobox } from "./BodyPartCombobox";
 import { Field, DRow, PainSlider, MeasurementTable } from "./AssessmentFormParts";
 
 export function ComplaintStep({ form, values }: { form: UseFormReturn<FormValues>; values: FormValues }) {
@@ -24,12 +25,7 @@ export function ComplaintStep({ form, values }: { form: UseFormReturn<FormValues
         </Field>
         <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
           <Field label="Body part">
-            <Select value={values.bodyPart || undefined} onValueChange={(v) => form.setValue("bodyPart", v)}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select body part…" /></SelectTrigger>
-              <SelectContent>
-                {[...BODY_PARTS, "Other"].map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <BodyPartCombobox value={values.bodyPart} onChange={(v) => form.setValue("bodyPart", v, { shouldDirty: true })} />
           </Field>
           <Field label="Affected side">
             <Select value={values.affectedSide || undefined} onValueChange={(v) => form.setValue("affectedSide", v)}>
@@ -40,11 +36,6 @@ export function ComplaintStep({ form, values }: { form: UseFormReturn<FormValues
             </Select>
           </Field>
         </div>
-        {values.bodyPart === "Other" ? (
-          <Field label="Custom body part">
-            <Input placeholder="Describe the affected region" {...form.register("bodyPartCustom")} />
-          </Field>
-        ) : null}
         <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
           <Field label="Duration">
             <Input placeholder="e.g. 4 months" {...form.register("duration")} />
@@ -397,7 +388,7 @@ export function ReviewStep({ values, problem, episode, goTo, complete }: { value
           <h4 className="mb-2 text-sm font-semibold">Presenting complaint</h4>
           <DetailGrid cols={2}>
             <DRow label="Primary complaint" value={values.primaryComplaint} />
-            <DRow label="Body part" value={values.bodyPart === "Other" ? values.bodyPartCustom : values.bodyPart} />
+            <DRow label="Body part" value={values.bodyPart} />
             <DRow label="Affected side" value={values.affectedSide ? labelize(values.affectedSide) : ""} />
             <DRow label="Duration" value={values.duration} />
             <DRow label="Onset" value={values.onset ? labelize(values.onset) : ""} />

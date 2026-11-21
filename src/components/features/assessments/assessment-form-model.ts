@@ -1,5 +1,4 @@
 // Assessment form: value types, section list, presets, and payload / validation helpers.
-import { BODY_PARTS } from "@/lib/constants";
 import * as API from "./assessments-api";
 
 // ===================== types =====================
@@ -8,7 +7,7 @@ export interface StrengthFormRow { bodyPart: string; muscleGroup: string; side: 
 export interface FunctionalFormRow { activity: string; difficulty: string; notes: string }
 
 export interface FormValues {
-  primaryComplaint: string; bodyPart: string; bodyPartCustom: string; affectedSide: string;
+  primaryComplaint: string; bodyPart: string; affectedSide: string;
   duration: string; onset: string; cause: string; aggravating: string; relieving: string;
   previousTreatment: string; additionalHistory: string;
   painCurrent?: number; painWorst?: number; painLowest?: number;
@@ -22,7 +21,7 @@ export interface FormValues {
 }
 
 export const EMPTY_FORM: FormValues = {
-  primaryComplaint: "", bodyPart: "", bodyPartCustom: "", affectedSide: "",
+  primaryComplaint: "", bodyPart: "", affectedSide: "",
   duration: "", onset: "", cause: "", aggravating: "", relieving: "",
   previousTreatment: "", additionalHistory: "",
   painLocation: "", painType: "", painFrequency: "", painNotes: "",
@@ -63,12 +62,10 @@ export const MRC_LABELS: Record<string, string> = {
 };
 
 export function toFormValues(d: API.AssessmentDetail): FormValues {
-  const bodyInList = (BODY_PARTS as readonly string[]).includes(d.bodyPart || "");
   const s = (v?: number | string | null) => (v === null || v === undefined ? "" : String(v));
   return {
     primaryComplaint: d.primaryComplaint || "",
-    bodyPart: d.bodyPart ? (bodyInList ? d.bodyPart : "Other") : "",
-    bodyPartCustom: bodyInList ? "" : (d.bodyPart || ""),
+    bodyPart: d.bodyPart || "",
     affectedSide: d.affectedSide || "",
     duration: d.duration || "", onset: d.onset || "", cause: d.cause || "",
     aggravating: d.aggravating || "", relieving: d.relieving || "",
@@ -103,7 +100,7 @@ export function numOrNull(v?: string | null): number | null {
 }
 
 export function buildPayload(v: FormValues, opts: { episodeId: string; therapistId: string; status: "DRAFT" | "COMPLETED" }): Record<string, unknown> {
-  const bodyPart = v.bodyPart === "Other" ? (v.bodyPartCustom.trim() || null) : (v.bodyPart || null);
+  const bodyPart = v.bodyPart.trim() || null;
   return {
     episodeId: opts.episodeId,
     therapistId: opts.therapistId,
@@ -166,7 +163,6 @@ export function buildPayload(v: FormValues, opts: { episodeId: string; therapist
 
 export function validateForComplete(v: FormValues): { section: number; message: string } | null {
   if (!v.primaryComplaint.trim()) return { section: 1, message: "Primary complaint is required to complete an assessment" };
-  if (v.bodyPart === "Other" && !v.bodyPartCustom.trim()) return { section: 1, message: "Enter the custom body part" };
   const romIdx = (v.rom || []).findIndex((r) => (r.bodyPart || r.movement || r.side || r.activeRom || r.passiveRom || r.normalValue) && (!r.bodyPart || !r.movement || !r.side));
   if (romIdx >= 0) return { section: 3, message: `ROM row ${romIdx + 1}: body part, movement and side are required (or clear the row)` };
   const strIdx = (v.strength || []).findIndex((r) => (r.bodyPart || r.muscleGroup || r.notes) && (!r.bodyPart || !r.muscleGroup || !r.side));
