@@ -1,4 +1,4 @@
-// ============ API: Reports (patients / appointments / clinical / financial / staff) ============
+// ============ API: Reports (patients / appointments / clinical / financial / staff / inventory) ============
 // Business Rules: only COMPLETED therapy sessions count for clinical workload;
 // "unique patients" = distinct patientId across those completed sessions.
 import { db, route, json, getQuery, ApiError, requirePermission } from "@/server/api-exports";
@@ -6,7 +6,7 @@ import { PERMS, PAYMENT_METHODS } from "@/lib/constants";
 import { fixedSalaryForPeriod } from "@/lib/remuneration";
 
 const OPEN_EPISODE_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
-const REPORT_TYPES = ["patients", "appointments", "clinical", "financial", "staff"] as const;
+const REPORT_TYPES = ["patients", "appointments", "clinical", "financial", "staff", "inventory"] as const;
 type ReportType = (typeof REPORT_TYPES)[number];
 
 function startOfMonth(d: Date): Date {
@@ -456,6 +456,82 @@ async function staffReport(clinicId: string, start: Date, end: Date) {
   };
 }
 
+/** Sales + stock for the period. Stock levels are a snapshot of "now"; sales and movements are for the range. */
+async function inventoryReport(clinicId: string, start: Date, end: Date) {
+  const saleWhere = { clinicId, voided: false, createdAt: { gte: start, lte: end } };
+  const [sales, lines, items, received, issued, voidedCount] = await Promise.all([
+    db.sale.findMany({ where: saleWhere, select: { createdAt: true, totalCents: true, paymentMethod: true } }),
+    db.saleLine.findMany({ where: { sale: saleWhere }, select: { name: true, unit: true, quantity: true, unitPriceCents: true } }),
+    db.inventoryItem.findMany({ where: { clinicId }, orderBy: { name: "asc" } }),
+    db.stockMovement.aggregate({ where: { clinicId, createdAt: { gte: start, lte: end }, change: { gt: 0 } }, _sum: { change: true } }),
+    db.stockMovement.aggregate({ where: { clinicId, createdAt: { gte: start, lte: end }, change: { lt: 0 } }, _sum: { change: true } }),
+    db.sale.count({ where: { clinicId, voided: true, createdAt: { gte: start, lte: end } } }),
+  ]);
+
+  const revenueCents = sales.reduce((n, s) => n + s.totalCents, 0);
+
+  // revenue per day (clinic timezone is UTC+0)
+  const dayTotals = new Map<string, number>();
+  for (const s of sales) {
+    const k = s.createdAt.toISOString().slice(0, 10);
+    dayTotals.set(k, (dayTotals.get(k) || 0) + s.totalCents);
+  }
+  const salesByDay: { day: string; revenueCents: number }[] = [];
+  const cursor = new Date(start);
+  cursor.setUTCHours(0, 0, 0, 0);
+  for (let i = 0; i < 400 && cursor <= end; i++) {
+    salesByDay.push({
+      day: cursor.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }),
+      revenueCents: dayTotals.get(cursor.toISOString().slice(0, 10)) || 0,
+    });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+
+  const byMethod = new Map<string, number>();
+  for (const s of sales) byMethod.set(s.paymentMethod, (byMethod.get(s.paymentMethod) || 0) + s.totalCents);
+
+  const byItem = new Map<string, { name: string; unit: string; units: number; revenueCents: number }>();
+  for (const l of lines) {
+    const e = byItem.get(l.name) || { name: l.name, unit: l.unit, units: 0, revenueCents: 0 };
+    e.units += l.quantity;
+    e.revenueCents += l.quantity * l.unitPriceCents;
+    byItem.set(l.name, e);
+  }
+
+  const status = (i: { quantity: number; reorderLevel: number }) => (i.quantity <= 0 ? "OUT" : i.quantity <= i.reorderLevel ? "LOW" : "OK");
+  const categories = new Map<string, { valueCents: number; items: number }>();
+  for (const i of items) {
+    const c = categories.get(i.category) || { valueCents: 0, items: 0 };
+    c.valueCents += i.quantity * i.unitCostCents;
+    c.items += 1;
+    categories.set(i.category, c);
+  }
+
+  return {
+    stats: {
+      revenueCents,
+      transactions: sales.length,
+      unitsSold: lines.reduce((n, l) => n + l.quantity, 0),
+      voidedSales: voidedCount,
+      unitsReceived: received._sum.change ?? 0,
+      unitsIssued: -(issued._sum.change ?? 0),
+      itemsTracked: items.length,
+      stockValueCents: items.reduce((n, i) => n + i.quantity * i.unitCostCents, 0),
+      lowStock: items.filter((i) => status(i) === "LOW").length,
+      outOfStock: items.filter((i) => status(i) === "OUT").length,
+    },
+    salesByDay,
+    revenueByMethod: [...byMethod].map(([method, amountCents]) => ({ method, amountCents })).sort((a, b) => b.amountCents - a.amountCents),
+    topItems: [...byItem.values()].sort((a, b) => b.revenueCents - a.revenueCents).slice(0, 10),
+    stockByCategory: [...categories].map(([category, c]) => ({ category, ...c })).sort((a, b) => b.valueCents - a.valueCents),
+    reorderList: items
+      .filter((i) => status(i) !== "OK")
+      .sort((a, b) => a.quantity - b.quantity)
+      .slice(0, 50)
+      .map((i) => ({ id: i.id, name: i.name, sku: i.sku ?? "", category: i.category, unit: i.unit, quantity: i.quantity, reorderLevel: i.reorderLevel, supplier: i.supplier ?? "", status: status(i) })),
+  };
+}
+
 export const GET = route(async (req) => {
   const auth = requirePermission(req, PERMS.reportsView);
 
@@ -464,6 +540,8 @@ export const GET = route(async (req) => {
     throw new ApiError(400, `Unknown report type "${typeParam}". Valid: ${REPORT_TYPES.join(", ")}`);
   }
   const type = typeParam as ReportType;
+  // the inventory report includes sales revenue, so it also needs the inventory permission
+  if (type === "inventory") requirePermission(req, PERMS.inventoryView);
 
   const { start, end } = resolveRange(getQuery(req, "from"), getQuery(req, "to"));
   const now = new Date();
@@ -473,6 +551,7 @@ export const GET = route(async (req) => {
     if (type === "appointments") return appointmentsReport(auth.clinicId, s, e, now);
     if (type === "clinical") return clinicalReport(auth.clinicId, s, e, now);
     if (type === "financial") return financialReport(auth.clinicId, s, e);
+    if (type === "inventory") return inventoryReport(auth.clinicId, s, e);
     return staffReport(auth.clinicId, s, e);
   };
 

@@ -16,23 +16,26 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { hasPermission, useAuthStore } from "@/stores/app-store";
-import { ReportType, RangePreset, PRESETS, PatientsReport, AppointmentsReport, ClinicalReport, FinancialReport, StaffReport, ReportData, TABS } from "./report-types";
+import { ReportType, RangePreset, PRESETS, PatientsReport, AppointmentsReport, ClinicalReport, FinancialReport, StaffReport, InventoryReport, ReportData, TABS } from "./report-types";
 import { parseYmd, previousRange, rangeFor, exportCsv } from "./report-utils";
 import { PatientsTab } from "./PatientsReportTab";
 import { AppointmentsTab } from "./AppointmentsReportTab";
 import { ClinicalTab } from "./ClinicalReportTab";
 import { FinancialTab } from "./FinancialReportTab";
 import { StaffTab } from "./StaffReportTab";
+import { InventoryTab } from "./InventoryReportTab";
 
 export default function ReportsPage() {
   const user = useAuthStore((s) => s.user);
   const canView = hasPermission(user, PERMS.reportsView);
+  // the inventory report includes sales figures, so it needs the inventory permission too
+  const tabs = TABS.filter((t) => t.type !== "inventory" || hasPermission(user, PERMS.inventoryView));
 
   // report type + date range live in the address bar (?type=financial&range=week), so refresh and shared links keep them
   const params = useSearchParams();
   const [type, setType] = useState<ReportType>(() => {
     const t = params.get("type");
-    return TABS.some((x) => x.type === t) ? (t as ReportType) : "patients";
+    return TABS.some((x) => x.type === t) && (t !== "inventory" || hasPermission(user, PERMS.inventoryView)) ? (t as ReportType) : "patients";
   });
   const [preset, setPreset] = useState<RangePreset>(() => {
     const r = params.get("range");
@@ -89,6 +92,10 @@ export default function ReportsPage() {
       const f = r as FinancialReport;
       exportCsv(`${csvPrefix}.csv`, ["Invoice", "Patient", "Total", "Paid", "Outstanding", "Status", "Arrangement", "Due"],
         f.outstandingList.map((i) => [i.invoiceNumber, i.patientName, formatMoney(i.totalCents), formatMoney(i.paidCents), formatMoney(i.outstandingCents), i.status, i.arrangement, i.dueDate ? formatDate(i.dueDate) : "—"]));
+    } else if (type === "inventory") {
+      const inv = r as InventoryReport;
+      exportCsv(`${csvPrefix}.csv`, ["Item", "SKU", "Category", "In stock", "Unit", "Reorder level", "Supplier", "Status"],
+        inv.reorderList.map((i) => [i.name, i.sku, i.category, i.quantity, i.unit, i.reorderLevel, i.supplier || "—", i.status === "OUT" ? "Out of stock" : "Low stock"]));
     } else {
       const s = r as StaffReport;
       exportCsv(`${csvPrefix}.csv`, ["Therapist", "Completed sessions", "Unique patients", "Active episodes", "Remuneration method", "Computed remuneration"],
@@ -101,12 +108,12 @@ export default function ReportsPage() {
       <TopBarTitle><h1 className="truncate text-lg font-semibold text-navy-800">Management Reports</h1></TopBarTitle>
       <PageHeader
         title="Reports"
-        description="Operational, clinical and financial reporting"
+        description="Operational, clinical, financial and inventory reporting"
         icon="BarChart3"
         filters={
           <Tabs value={type} onValueChange={(v) => setType(v as ReportType)}>
             <TabsList>
-              {TABS.map((t) => (
+              {tabs.map((t) => (
                 <TabsTrigger key={t.type} value={t.type}>{t.label}</TabsTrigger>
               ))}
             </TabsList>
@@ -190,6 +197,7 @@ export default function ReportsPage() {
           {type === "appointments" && <AppointmentsTab report={data.report as AppointmentsReport} prev={prevData?.report as AppointmentsReport | undefined} prevLabel={prevLabel} />}
           {type === "clinical" && <ClinicalTab report={data.report as ClinicalReport} prev={prevData?.report as ClinicalReport | undefined} prevLabel={prevLabel} />}
           {type === "financial" && <FinancialTab report={data.report as FinancialReport} prev={prevData?.report as FinancialReport | undefined} prevLabel={prevLabel} />}
+          {type === "inventory" && <InventoryTab report={data.report as InventoryReport} prev={prevData?.report as InventoryReport | undefined} prevLabel={prevLabel} />}
           {type === "staff" && <StaffTab report={data.report as StaffReport} prev={prevData?.report as StaffReport | undefined} prevLabel={prevLabel} />}
         </>
       )}

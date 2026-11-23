@@ -1,6 +1,6 @@
 // Reports: report types, range presets and API response shapes.
 
-export type ReportType = "patients" | "appointments" | "clinical" | "financial" | "staff";
+export type ReportType = "patients" | "appointments" | "clinical" | "financial" | "staff" | "inventory";
 export type RangePreset = "today" | "week" | "month" | "quarter" | "custom";
 export const PRESETS: RangePreset[] = ["today", "week", "month", "quarter", "custom"];
 
@@ -35,7 +35,19 @@ export interface StaffReport {
   stats: { therapists: number; totalCompletedSessions: number; uniquePatientsSeen: number; estimatedRemunerationCents: number; staffSalariesCents?: number };
   rows: { id: string; name: string; jobTitle: string; completedSessions: number; uniquePatients: number; activeEpisodes: number; remunerationMethod: string; rateCents: number | null; computedCents: number | null }[];
 }
-export type ReportData = PatientsReport | AppointmentsReport | ClinicalReport | FinancialReport | StaffReport;
+export interface InventoryReport {
+  stats: {
+    revenueCents: number; transactions: number; unitsSold: number; voidedSales: number;
+    unitsReceived: number; unitsIssued: number;
+    itemsTracked: number; stockValueCents: number; lowStock: number; outOfStock: number;
+  };
+  salesByDay: { day: string; revenueCents: number }[];
+  revenueByMethod: { method: string; amountCents: number }[];
+  topItems: { name: string; unit: string; units: number; revenueCents: number }[];
+  stockByCategory: { category: string; valueCents: number; items: number }[];
+  reorderList: { id: string; name: string; sku: string; category: string; unit: string; quantity: number; reorderLevel: number; supplier: string; status: "LOW" | "OUT" }[];
+}
+export type ReportData = PatientsReport | AppointmentsReport | ClinicalReport | FinancialReport | StaffReport | InventoryReport;
 
 export const TABS: { type: ReportType; label: string }[] = [
   { type: "patients", label: "Patients" },
@@ -43,4 +55,5 @@ export const TABS: { type: ReportType; label: string }[] = [
   { type: "clinical", label: "Clinical" },
   { type: "financial", label: "Financial" },
   { type: "staff", label: "Staff" },
+  { type: "inventory", label: "Inventory" },
 ];
