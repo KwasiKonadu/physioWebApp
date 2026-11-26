@@ -1,5 +1,7 @@
 // ============ Patients: directory list + full registration ============
+import { hasRunningPlan } from "@/server/services/session-course";
 import { Prisma } from "@prisma/client";
+import { getPricing, createChargeInvoice, REGISTRATION_FEE_ITEM } from "@/server/services/pricing";
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, getQueryInt,
@@ -19,8 +21,8 @@ const optDate = () =>
 const optEnum = (values: readonly [string, ...string[]]) =>
   z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.enum(values).optional());
 
-const OPEN_EPISODE_STATUSES = [
-  "AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN",
+const OPEN_DIAGNOSIS_STATUSES = [
+  "AWAITING_PLAN",
   "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW",
 ];
 
@@ -95,13 +97,6 @@ const registerSchema = z
     consent: consentSchema,
   })
   .superRefine((val, ctx) => {
-    if (val.paymentArrangement === "INSURANCE" && !val.insurance) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["insurance"],
-        message: "Insurance details are required for the INSURANCE payment arrangement",
-      });
-    }
     if (!val.consent.treatmentConsent) {
       ctx.addIssue({
         code: "custom",
@@ -154,6 +149,9 @@ export const GET = route(async (req) => {
   if (therapistId && therapistId.trim()) {
     and.push({ assignedTherapistId: therapistId.trim() });
   }
+  if (getQuery(req, "hasActivePlan") === "true") {
+    and.push({ diagnoses: { some: hasRunningPlan } });
+  }
   if (and.length > 0) where.AND = and;
 
   // ?countOnly=true → just the number (e.g. "patients assigned to this therapist"), no rows
@@ -171,22 +169,22 @@ export const GET = route(async (req) => {
     }),
   ]);
 
-  // Follow-up: episode summary (active count + first open episode title) for the page items
+  // Follow-up: diagnosis summary (active count + first open diagnosis title) for the page items
   const ids = rows.map((r) => r.id);
-  const episodes = ids.length
-    ? await db.treatmentEpisode.findMany({
+  const diagnoses = ids.length
+    ? await db.diagnosis.findMany({
         where: { patientId: { in: ids } },
-        orderBy: { openedDate: "desc" },
-        select: { patientId: true, title: true, status: true, episodeNumber: true },
+        orderBy: { diagnosisDate: "desc" },
+        select: { patientId: true, title: true, status: true },
       })
     : [];
 
-  const summary = new Map<string, { activeEpisodes: number; activeEpisodeTitle: string | null }>();
-  for (const ep of episodes) {
-    const entry = summary.get(ep.patientId) || { activeEpisodes: 0, activeEpisodeTitle: null };
-    if (OPEN_EPISODE_STATUSES.includes(ep.status)) {
-      entry.activeEpisodes += 1;
-      if (!entry.activeEpisodeTitle) entry.activeEpisodeTitle = ep.title;
+  const summary = new Map<string, { activeDiagnoses: number; activeDiagnosisTitle: string | null }>();
+  for (const ep of diagnoses) {
+    const entry = summary.get(ep.patientId) || { activeDiagnoses: 0, activeDiagnosisTitle: null };
+    if (OPEN_DIAGNOSIS_STATUSES.includes(ep.status)) {
+      entry.activeDiagnoses += 1;
+      if (!entry.activeDiagnosisTitle) entry.activeDiagnosisTitle = ep.title;
     }
     summary.set(ep.patientId, entry);
   }
@@ -210,8 +208,8 @@ export const GET = route(async (req) => {
       assignedTherapist: r.assignedTherapist
         ? { id: r.assignedTherapistId, name: `${r.assignedTherapist.firstName} ${r.assignedTherapist.lastName}`.trim() }
         : null,
-      activeEpisodes: s?.activeEpisodes ?? 0,
-      activeEpisodeTitle: s?.activeEpisodeTitle ?? null,
+      activeDiagnoses: s?.activeDiagnoses ?? 0,
+      activeDiagnosisTitle: s?.activeDiagnosisTitle ?? null,
     };
   });
 
@@ -224,6 +222,7 @@ export const POST = route(async (req) => {
   const body = await parseBody(req, registerSchema);
 
   const patientCode = await nextPatientCode(auth.clinicId);
+  const registrationFeeCents = (await getPricing(auth.clinicId)).registrationFeeCents;
 
   const created = await db.$transaction(async (tx) => {
     return tx.patient.create({
@@ -244,7 +243,7 @@ export const POST = route(async (req) => {
         nationality: body.nationality ?? null,
         photoUrl: body.photoUrl ?? null,
         paymentArrangement: body.paymentArrangement,
-        currentStatus: "NO_EPISODE",
+        currentStatus: "AWAITING_ASSESSMENT",
         registeredById: auth.userId,
         emergencyContacts: {
           create: (body.emergencyContacts || []).map((c) => ({
@@ -276,7 +275,7 @@ export const POST = route(async (req) => {
               },
             }
           : {}),
-        ...(body.paymentArrangement === "INSURANCE" && body.insurance
+        ...(body.insurance
           ? {
               insurances: {
                 create: {
@@ -315,6 +314,14 @@ export const POST = route(async (req) => {
       },
     });
   });
+
+  // One-time registration charge (never discounted by insurance). 0 in Settings turns it off.
+  if (registrationFeeCents > 0) {
+    await createChargeInvoice({
+      clinicId: auth.clinicId, patientId: created.id, userId: auth.userId, arrangement: "PAYG",
+      description: REGISTRATION_FEE_ITEM, unitPriceCents: registrationFeeCents, notes: REGISTRATION_FEE_ITEM,
+    });
+  }
 
   await audit({
     clinicId: auth.clinicId,

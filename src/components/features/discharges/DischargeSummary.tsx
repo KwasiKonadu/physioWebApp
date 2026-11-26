@@ -30,15 +30,15 @@ export function DischargeSummary({ discharge, baseline, isCompleted, outstanding
               <span className="code-chip">{discharge.patient.patientCode}</span>
               <StatusBadge status={discharge.status} />
             </div>
-            <p className="mt-0.5 truncate text-sm text-muted-foreground">{discharge.episode.title}</p>
+            <p className="mt-0.5 truncate text-sm text-muted-foreground">{discharge.diagnosis.title}</p>
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4 lg:shrink-0">
           {[
-            { l: "Sessions", v: String(baseline.episode.totalCompletedSessions) },
+            { l: "Sessions", v: String(baseline.diagnosis.totalCompletedSessions) },
             { l: "Discharge date", v: discharge.dischargeDate ? formatDate(discharge.dischargeDate) : "—" },
             { l: "Reason", v: discharge.reason || "—" },
-            { l: "Episode", v: labelize(discharge.episode.status) },
+            { l: "Diagnosis", v: labelize(discharge.diagnosis.status) },
           ].map((x) => (
             <div key={x.l} className="min-w-0">
               <dt className="label-caps-sm">{x.l}</dt>

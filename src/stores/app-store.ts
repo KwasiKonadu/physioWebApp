@@ -50,7 +50,9 @@ export function hasPermission(user: AuthUser | null, permission: string): boolea
 // ============ UI store (navigation between module views on the single page) ============
 export interface NavigateOpts {
   patientId?: string;
-  episodeId?: string;
+  diagnosisId?: string;
+  assessmentId?: string;
+  newAssessment?: boolean;
   appointmentId?: string;
   sessionId?: string;
   invoiceId?: string;
@@ -107,7 +109,7 @@ export const useUIStore = create<UIState>()(
     (set) => ({
       sidebarCollapsed: false,
       navOpts: null,
-      // Changes the URL; extra options (episodeId, focusTab …) are handed to the target page through navOpts.
+      // Changes the URL; extra options (diagnosisId, focusTab …) are handed to the target page through navOpts.
       navigate: (view, opts) => {
         if (navGuard && navGuard(() => useUIStore.getState().navigate(view, opts))) return;
         let href: string = VIEW_PATHS[view];

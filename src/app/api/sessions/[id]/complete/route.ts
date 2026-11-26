@@ -1,12 +1,13 @@
-// ============ API: Therapy session completion (transactional: status + episode counters + review flag + package deduction) ============
+// ============ API: Therapy session completion (transactional: status + diagnosis counters + review flag + package deduction) ============
 import { z } from "zod";
 import { PERMS } from "@/lib/constants";
 import {
   db, route, json, parseBody, ApiError, completeTherapySessionTx,
-  requirePermission,
+  requirePermission, assertTherapist,
 } from "@/server/api-exports";
 
 const completeSchema = z.object({
+  therapistId: z.string().min(1).optional(),
   painLevel: z.number().int().min(0).max(10).nullish(),
   painLevelEnd: z.number().int().min(0).max(10).nullish(),
   vitals: z.array(z.object({
@@ -23,16 +24,17 @@ const completeSchema = z.object({
   interventions: z.array(z.object({
     name: z.string().min(1, "Intervention name is required"),
     details: z.string().max(500).optional(),
+    notes: z.string().max(1000).optional(),
   })).max(30).optional(),
 });
 
 const detailInclude = {
-  episode: {
+  diagnosis: {
     select: {
       id: true,
       title: true,
       status: true,
-      openedDate: true,
+      diagnosisDate: true,
       sessionsSinceReview: true,
       reviewThreshold: true,
       reviewDue: true,
@@ -60,6 +62,10 @@ export const POST = route(async (req, ctx) => {
     throw new ApiError(409, "Cannot complete a cancelled/no-show session");
   }
 
+  if (body.therapistId && body.therapistId !== existing.therapistId) {
+    await assertTherapist(body.therapistId, auth.clinicId);
+  }
+
   // Replace delivered interventions first (delete + recreate) in its own short transaction —
   // completeTherapySessionTx then runs its own transaction over the scalars + counters + deduction.
   if (body.interventions) {
@@ -68,7 +74,7 @@ export const POST = route(async (req, ctx) => {
       await tx.sessionIntervention.deleteMany({ where: { sessionId: id } });
       if (rows.length) {
         await tx.sessionIntervention.createMany({
-          data: rows.map((i) => ({ sessionId: id, name: i.name.trim(), details: i.details?.trim() || null })),
+          data: rows.map((i) => ({ sessionId: id, name: i.name.trim(), details: i.details?.trim() || null, notes: i.notes?.trim() || null })),
         });
       }
     });
@@ -83,6 +89,7 @@ export const POST = route(async (req, ctx) => {
   }
 
   const updates: Record<string, unknown> = {};
+  if (body.therapistId) updates.therapistId = body.therapistId;
   if ("painLevel" in body) updates.painLevel = body.painLevel;
   if ("painLevelEnd" in body) updates.painLevelEnd = body.painLevelEnd;
   if ("patientResponse" in body) updates.patientResponse = body.patientResponse?.trim() || null;

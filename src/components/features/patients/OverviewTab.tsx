@@ -12,13 +12,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
 import type { PatientBundle } from "./hooks";
-import { PAYMENT_TONES, EmptyStateCompact } from "./patient-profile-shared";
+import { PAYMENT_TONES, ContactDraft, EmptyStateCompact } from "./patient-profile-shared";
+import { EmergencyContactsCard } from "./EmergencyContactsCard";
 
-export function OverviewTab({ bundle, canManagePatients, consent, contacts, name, patient }: { bundle: PatientBundle; canManagePatients: boolean; consent: PatientBundle["consents"][number] | undefined; contacts: PatientBundle["emergencyContacts"]; name: string; patient: PatientBundle["patient"] }) {
+export function OverviewTab({ bundle, canManagePatients, consent, contacts, name, patient, savingContacts, onSaveContacts }: { bundle: PatientBundle; canManagePatients: boolean; consent: PatientBundle["consents"][number] | undefined; contacts: PatientBundle["emergencyContacts"]; name: string; patient: PatientBundle["patient"]; savingContacts: boolean; onSaveContacts: (contacts: ContactDraft[], done: () => void) => void }) {
   return (
     <TabsContent value="overview" className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Episodes" value={bundle.stats.episodes} icon="Stethoscope" tone="navy" hint={`${bundle.stats.openEpisodes} open`} />
+        <StatCard label="Diagnoses" value={bundle.stats.diagnoses} icon="Stethoscope" tone="navy" hint={`${bundle.stats.openDiagnoses} open`} />
         <StatCard label="Sessions completed" value={bundle.stats.sessionsCompleted} icon="Activity" tone="teal" hint={`${bundle.stats.sessions} booked in total`} />
         <StatCard label="Assessments" value={bundle.stats.assessments} icon="ClipboardList" tone="sky" />
         <StatCard label="Active packages" value={bundle.stats.activePackages} icon="Package" tone="emerald" hint={`${bundle.patientPackages.length} purchased`} />
@@ -49,25 +50,7 @@ export function OverviewTab({ bundle, canManagePatients, consent, contacts, name
         </SectionCard>
 
         <div className="space-y-4">
-          <SectionCard title="Emergency contacts" icon="PhoneCall">
-            {contacts.length === 0 ? (
-              <EmptyStateCompact message="No emergency contacts recorded." />
-            ) : (
-              <ul className="space-y-2.5">
-                {contacts.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
-                    <div>
-                      <p className="text-sm font-medium">{c.fullName}</p>
-                      <p className="text-xs text-muted-foreground">{c.relationship} · {c.phone}{c.altPhone ? ` · ${c.altPhone}` : ""}</p>
-                    </div>
-                    {c.isNextOfKin ? (
-                      <Badge variant="outline" className="border-navy-200 bg-navy-50 text-navy-800">Next of kin</Badge>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </SectionCard>
+          <EmergencyContactsCard contacts={contacts} canManagePatients={canManagePatients} saving={savingContacts} onSave={onSaveContacts} />
 
           <SectionCard title="Consent" icon="FileSignature">
             {consent ? (

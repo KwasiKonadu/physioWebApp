@@ -1,4 +1,4 @@
-// ============ /api/diagnoses/[id]: detail + revise (supersede) + provisional minor update ============
+// ============ /api/diagnoses/[id]: detail + revise (in place, with history) + provisional minor update ============
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
@@ -8,7 +8,11 @@ import {
 import { PERMS, DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { str, resolveTherapistId, staffNames, patientSelect } from "../../assessments/_shared";
 
-interface HistoryEntry { date: string; from: string; justification: string; by: string }
+interface HistoryEntry {
+  date: string; from: string; justification: string; by: string;
+  /** the values the diagnosis held BEFORE this revision */
+  previous?: { title: string; category: string; bodyPart: string | null; affectedSide: string | null; severity: string | null; explanation: string | null; provisional: boolean };
+}
 
 const dxPatchSchema = z.discriminatedUnion("action", [
   z.object({
@@ -54,7 +58,7 @@ export const GET = route(async (req, ctx) => {
   const { id } = await ctx.params;
   const dx = await db.diagnosis.findFirst({
     where: { id, clinicId: auth.clinicId },
-    include: { episode: { include: { patient: patientSelect } } },
+    include: { patient: patientSelect, assessment: { select: { id: true, status: true, assessmentDate: true } } },
   });
   if (!dx) throw new ApiError(404, "Diagnosis not found");
   const names = await staffNames(auth.clinicId, [dx.therapistId]);
@@ -62,7 +66,8 @@ export const GET = route(async (req, ctx) => {
 });
 
 // PATCH /api/diagnoses/:id
-// - action "revise": supersede the active record and create a new ACTIVE one (justification required)
+// - action "revise": edit the diagnosis in place and record the previous values in its history (justification required).
+//   The plan, sessions, reviews and counters stay attached because the record keeps its id.
 // - action "update": minor edits allowed only while the diagnosis is provisional
 export const PATCH = route(async (req, ctx) => {
   const { id } = await ctx.params;
@@ -71,59 +76,55 @@ export const PATCH = route(async (req, ctx) => {
 
   const old = await db.diagnosis.findFirst({
     where: { id, clinicId: auth.clinicId },
-    include: { episode: { include: { patient: patientSelect } } },
+    include: { patient: patientSelect },
   });
   if (!old) throw new ApiError(404, "Diagnosis not found");
   validateEnumFields(b);
 
   const history = parseJson<HistoryEntry[]>(old.changeHistory, []);
 
+  const snapshot = {
+    title: old.title, category: old.category, bodyPart: old.bodyPart, affectedSide: old.affectedSide,
+    severity: old.severity, explanation: old.explanation, provisional: old.provisional,
+  };
+
   if (b.action === "revise") {
+    if (old.status === "DISCHARGED" || old.status === "DISCONTINUED") {
+      throw new ApiError(409, "This diagnosis is closed — it can no longer be revised");
+    }
     const justification = b.justification.trim();
     const therapistId = b.therapistId
       ? await resolveTherapistId(auth.clinicId, b.therapistId, auth.userId)
       : old.therapistId;
 
-    const created = await db.$transaction(async (tx) => {
-      await tx.diagnosis.update({
-        where: { id },
-        data: {
-          status: "SUPERSEDED",
-          changeHistory: JSON.stringify([
-            ...history,
-            { date: new Date().toISOString(), from: old.title, justification, by: auth.name },
-          ] satisfies HistoryEntry[]),
-        },
-      });
-      return tx.diagnosis.create({
-        data: {
-          clinicId: old.clinicId,
-          episodeId: old.episodeId,
-          title: b.title !== undefined ? b.title.trim() : old.title,
-          category: b.category !== undefined ? b.category : old.category,
-          bodyPart: b.bodyPart !== undefined ? str(b.bodyPart) : old.bodyPart,
-          affectedSide: b.affectedSide !== undefined ? str(b.affectedSide) : old.affectedSide,
-          severity: b.severity !== undefined ? str(b.severity) : old.severity,
-          explanation: b.explanation !== undefined ? str(b.explanation) : old.explanation,
-          provisional: b.provisional !== undefined ? b.provisional : old.provisional,
-          diagnosisDate: new Date(),
-          therapistId,
-          status: "ACTIVE",
-          changeHistory: "[]",
-        },
-      });
+    const updated = await db.diagnosis.update({
+      where: { id },
+      data: {
+        title: b.title !== undefined ? b.title.trim() : old.title,
+        category: b.category !== undefined ? b.category : old.category,
+        bodyPart: b.bodyPart !== undefined ? str(b.bodyPart) : old.bodyPart,
+        affectedSide: b.affectedSide !== undefined ? str(b.affectedSide) : old.affectedSide,
+        severity: b.severity !== undefined ? str(b.severity) : old.severity,
+        explanation: b.explanation !== undefined ? str(b.explanation) : old.explanation,
+        provisional: b.provisional !== undefined ? b.provisional : old.provisional,
+        therapistId,
+        changeHistory: JSON.stringify([
+          ...history,
+          { date: new Date().toISOString(), from: old.title, justification, by: auth.name, previous: snapshot },
+        ] satisfies HistoryEntry[]),
+      },
     });
 
     await audit({
       clinicId: auth.clinicId, userId: auth.userId, userName: auth.name,
       action: "DIAGNOSIS_REVISED", entityType: "Diagnosis", entityId: id,
       reason: justification,
-      previousValues: { id: old.id, title: old.title, status: old.status },
-      newValues: { revisedToId: created.id, revisedTitle: created.title, episodeId: old.episodeId },
+      previousValues: snapshot,
+      newValues: { title: updated.title, category: updated.category, severity: updated.severity, provisional: updated.provisional },
     });
 
-    const names = await staffNames(auth.clinicId, [created.therapistId]);
-    return json({ ...created, episode: old.episode, therapistName: names.get(created.therapistId) || null }, 201);
+    const names = await staffNames(auth.clinicId, [updated.therapistId]);
+    return json({ ...updated, patient: old.patient, therapistName: names.get(updated.therapistId) || null });
   }
 
   // action "update" — provisional diagnoses only
@@ -141,7 +142,7 @@ export const PATCH = route(async (req, ctx) => {
   if (b.provisional !== undefined) data.provisional = b.provisional;
   data.changeHistory = JSON.stringify([
     ...history,
-    { date: new Date().toISOString(), from: old.title, justification: str(b.justification) || "Minor update to provisional diagnosis", by: auth.name },
+    { date: new Date().toISOString(), from: old.title, justification: str(b.justification) || "Minor update to provisional diagnosis", by: auth.name, previous: snapshot },
   ] satisfies HistoryEntry[]);
 
   const updated = await db.diagnosis.update({ where: { id }, data });
@@ -154,10 +155,10 @@ export const PATCH = route(async (req, ctx) => {
   });
 
   const names = await staffNames(auth.clinicId, [updated.therapistId]);
-  return json({ ...updated, episode: old.episode, therapistName: names.get(updated.therapistId) || null });
+  return json({ ...updated, patient: old.patient, therapistName: names.get(updated.therapistId) || null });
 });
 
-// DELETE is intentionally not allowed — diagnoses are superseded via PATCH action "revise"
+// DELETE is intentionally not allowed — diagnoses are revised in place via PATCH action "revise"
 export const DELETE = route(async () => {
   throw new ApiError(405, "Diagnosis records cannot be deleted. Revise the diagnosis instead to preserve the clinical audit trail.");
 });

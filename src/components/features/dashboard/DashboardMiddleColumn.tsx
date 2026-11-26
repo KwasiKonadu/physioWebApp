@@ -53,7 +53,7 @@ export function DashboardMiddleColumn({ windowLabel, mix, mixTotal, m, data, isL
                 <EmptyStateCompact title="All caught up — no reviews due" />
               ) : (
                 (data?.reviewsDue || []).map((r) => (
-                  <button key={r.id} type="button" className="w-full rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 text-left hover:bg-amber-50" onClick={() => navigate("progress-reviews", { episodeId: r.id })}>
+                  <button key={r.id} type="button" className="w-full rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 text-left hover:bg-amber-50" onClick={() => navigate("progress-reviews", { diagnosisId: r.id })}>
                     <p className="truncate text-sm font-medium">{r.patientName}</p>
                     <p className="text-xs text-muted-foreground">{r.sessionsSinceReview}/{r.threshold} sessions · {r.therapist}</p>
                   </button>

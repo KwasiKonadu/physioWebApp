@@ -29,7 +29,7 @@ export function FinalAssessmentSection({ form, discharge, isCompleted }: { form:
           <p className="whitespace-pre-line text-sm">{discharge.finalAssessment || "—"}</p>
         ) : (
           <Field label="Summary of final clinical status at discharge" htmlFor="finalAssessment">
-            <Textarea id="finalAssessment" rows={4} placeholder="Final presenting status, response to the episode of care, discharge judgement…" {...form.register("finalAssessment")} />
+            <Textarea id="finalAssessment" rows={4} placeholder="Final presenting status, response to the diagnosis of care, discharge judgement…" {...form.register("finalAssessment")} />
           </Field>
         )}
       </SectionCard>
@@ -92,7 +92,7 @@ export function ObjectiveOutcomesSection({ form, baseline, discharge, isComplete
             {baseline.plan.objectives.map((o) => (
               <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs">
                 <span className="font-medium">{o.description}</span>
-                <span className="text-muted-foreground">{o.baseline || "—"} → {o.target || "—"} {o.unit || ""}</span>
+                <span className="text-muted-foreground">{[o.target ? `Target: ${o.target}` : null, o.timeline].filter(Boolean).join(" · ") || "—"}</span>
                 <StatusBadge status={o.status} />
               </li>
             ))}
@@ -131,7 +131,7 @@ export function LimitationsSection({ form, discharge, isCompleted }: { form: Use
           {isCompleted ? (
             <p className="whitespace-pre-line text-sm">{discharge.summary || "—"}</p>
           ) : (
-            <Field label="Overall episode summary" htmlFor="summary">
+            <Field label="Overall diagnosis summary" htmlFor="summary">
               <Textarea id="summary" rows={4} placeholder="Course of treatment, interventions used, outcome and handover notes…" {...form.register("summary")} />
             </Field>
           )}

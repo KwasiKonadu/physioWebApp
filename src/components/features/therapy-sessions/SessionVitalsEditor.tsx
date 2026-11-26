@@ -1,7 +1,8 @@
 "use client";
 // Vitals for one phase of a session (START or END): pain slider + "pick a vital, enter value, Add" list.
+// At the END, whatever was measured at the start is already listed and only needs its new value.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, type Control, type UseFormReturn } from "react-hook-form";
 import { AtomIcon } from "@/components/atoms/icon";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { FormValues, OTHER_VITAL, VITAL_TYPES, VitalPhase } from "./session-form";
 
-export function SessionVitalsEditor({ form, phase }: { form: UseFormReturn<FormValues>; phase: VitalPhase }) {
+export function SessionVitalsEditor({ form, phase, flushRef }: {
+  form: UseFormReturn<FormValues>; phase: VitalPhase;
+  /** lets a pop-up keep a value that was typed but not yet added */
+  flushRef?: React.MutableRefObject<(() => void) | null>;
+}) {
   const painField = phase === "START" ? "painLevel" : "painLevelEnd";
   const [type, setType] = useState<string>(VITAL_TYPES[0].name);
   const [custom, setCustom] = useState("");
@@ -22,15 +27,28 @@ export function SessionVitalsEditor({ form, phase }: { form: UseFormReturn<FormV
   const preset = VITAL_TYPES.find((t) => t.name === type);
   const isOther = type === OTHER_VITAL;
   const all = form.watch("vitals");
-  const mine = all.map((v, index) => ({ v, index })).filter((x) => x.v.phase === phase);
+  const startPain = form.watch("painLevel");
+  // measures taken at the start, shown as ready-made fields when recording the end
+  const taken = phase === "END" ? all.filter((v, i) => v.phase === "START" && all.findIndex((x) => x.phase === "START" && x.name === v.name) === i) : [];
+  const takenNames = new Set(taken.map((v) => v.name));
+  const mine = all.map((v, index) => ({ v, index })).filter((x) => x.v.phase === phase && !takenNames.has(x.v.name));
   const name = isOther ? custom.trim() : type;
   const canAdd = name.length > 0 && value.trim().length > 0;
 
   const add = () => {
     if (!canAdd) return;
-    form.setValue("vitals", [...all, { phase, name, value: value.trim(), unit: (isOther ? unit.trim() : preset?.unit) || null }], { shouldDirty: true });
+    upsert(name, value.trim(), (isOther ? unit.trim() : preset?.unit) || null);
     setValue(""); setCustom(""); setUnit("");
   };
+  /** one value per measure and phase; clearing it removes the entry */
+  function upsert(vital: string, next: string, vitalUnit: string | null) {
+    const current = form.getValues("vitals");
+    const at = current.findIndex((v) => v.phase === phase && v.name === vital);
+    const entry = { phase, name: vital, value: next, unit: vitalUnit };
+    const updated = !next ? current.filter((_, i) => i !== at) : at >= 0 ? current.map((v, i) => (i === at ? entry : v)) : [...current, entry];
+    form.setValue("vitals", updated, { shouldDirty: true });
+  }
+  useEffect(() => { if (flushRef) flushRef.current = add; });
   const remove = (index: number) => form.setValue("vitals", all.filter((_, i) => i !== index), { shouldDirty: true });
 
   return (
@@ -41,7 +59,10 @@ export function SessionVitalsEditor({ form, phase }: { form: UseFormReturn<FormV
         render={({ field }) => (
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <Label>Pain level (0–10)</Label>
+              <Label>
+                Pain level (0–10)
+                {phase === "END" && startPain !== null ? <span className="font-normal text-muted-foreground">· at start {startPain}/10</span> : null}
+              </Label>
               <span className="flex items-center gap-2">
                 <span className={cn("text-sm font-medium", field.value === null ? "text-muted-foreground" : "text-navy-800")}>
                   {field.value === null ? "Not recorded" : `${field.value}/10`}
@@ -60,8 +81,29 @@ export function SessionVitalsEditor({ form, phase }: { form: UseFormReturn<FormV
         )}
       />
 
+      {taken.length ? (
+        <div className="space-y-2">
+          {taken.map((v) => (
+            <div key={v.name} className="flex flex-wrap items-center gap-2">
+              <div className="w-44 min-w-0">
+                <p className="truncate text-sm font-medium">{v.name}</p>
+                <p className="text-xs text-muted-foreground">at start {v.value}{v.unit ? ` ${v.unit}` : ""}</p>
+              </div>
+              <Input
+                className="min-w-24 flex-1"
+                aria-label={`${v.name} at the end of the session`}
+                placeholder={VITAL_TYPES.find((t) => t.name === v.name)?.hint ?? "Value"}
+                value={all.find((x) => x.phase === "END" && x.name === v.name)?.value ?? ""}
+                onChange={(e) => upsert(v.name, e.target.value, v.unit)}
+              />
+              <span className="w-20 text-xs text-muted-foreground">{v.unit}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       <div className="space-y-2">
-        <Label>Add a vital</Label>
+        <Label>{taken.length ? "Add another vital" : "Add a vital"}</Label>
         <div className="flex flex-wrap gap-2">
           <Select value={type} onValueChange={setType}>
             <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
@@ -101,7 +143,7 @@ export function SessionVitalsEditor({ form, phase }: { form: UseFormReturn<FormV
             </li>
           ))}
         </ul>
-      ) : <p className="text-xs text-muted-foreground">No vitals added yet.</p>}
+      ) : taken.length ? null : <p className="text-xs text-muted-foreground">No vitals added yet.</p>}
     </div>
   );
 }

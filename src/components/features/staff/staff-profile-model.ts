@@ -12,12 +12,12 @@ export interface StaffDetail {
   };
   branchName: string | null;
   account: { id: string; email: string; name: string; active: boolean; roleName: string } | null;
-  stats: { completedSessions: number; uniquePatients: number; activeEpisodes: number };
+  stats: { completedSessions: number; uniquePatients: number; activeDiagnoses: number };
 }
 
 export interface StatsResponse {
   stats: {
-    completedSessions: number; uniquePatients: number; activeEpisodes: number;
+    completedSessions: number; uniquePatients: number; activeDiagnoses: number;
     appointmentsCompleted: number; noShows: number; upcomingAppointments: number;
   };
   remuneration: { method: string; rateCents: number | null; computedCents: number | null };

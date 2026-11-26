@@ -1,7 +1,7 @@
 "use client";
-// New session dialog: pick patient, episode, therapist and time.
+// New session dialog: pick patient, diagnosis, therapist and time.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -21,19 +21,20 @@ import {
 
 import { PackageBalanceNotice } from "../patients/PackageBalanceNotice";
 import { PatientSearchSelect } from "../assessments/PatientSearchSelect";
-import type { PatientLite } from "../assessments/assessments-api";
-import { SessionListItem, EpisodeOption, useTherapists } from "./session-list-shared";
+import { fetchPatientBundle, type PatientLite } from "../assessments/assessments-api";
+import { SessionListItem, DiagnosisOption, useTherapists } from "./session-list-shared";
 import { Field } from "@/components/molecules/field";
 
 // ---- New session dialog ----
-export function NewSessionDialog({ open, onOpenChange, onCreated }: {
+export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
+  preset?: { patientId: string; diagnosisId: string } | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onCreated: (sessionId: string) => void;
 }) {
   const qc = useQueryClient();
   const [selectedPatient, setSelectedPatient] = useState<PatientLite | null>(null);
-  const [episodeId, setEpisodeId] = useState("none");
+  const [diagnosisId, setDiagnosisId] = useState("none");
   const [date, setDate] = useState(ymd(new Date()));
   const [time, setTime] = useState("09:00");
   const [duration, setDuration] = useState("45");
@@ -42,20 +43,32 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
 
   const therapistsQuery = useTherapists();
 
-  const episodesQuery = useQuery({
-    queryKey: ["sessions-episodes", selectedPatient?.id],
-    queryFn: () => apiFetch<{ items: EpisodeOption[] }>(`/api/episodes?patientId=${selectedPatient!.id}&pageSize=50`),
+  // arriving from a treatment plan: patient and diagnosis are already chosen
+  useEffect(() => {
+    if (!open || !preset) return;
+    let cancelled = false;
+    fetchPatientBundle(preset.patientId).then((b) => {
+      if (cancelled || !b) return;
+      setSelectedPatient(b.patient);
+      setDiagnosisId(preset.diagnosisId);
+    });
+    return () => { cancelled = true; };
+  }, [open, preset]);
+
+  const diagnosesQuery = useQuery({
+    queryKey: ["sessions-diagnoses", selectedPatient?.id],
+    queryFn: () => apiFetch<{ items: DiagnosisOption[] }>(`/api/diagnoses?patientId=${selectedPatient!.id}&hasActivePlan=true&pageSize=50`),
     enabled: !!selectedPatient,
   });
 
-  const openEpisodes = useMemo(() => {
-    const all = episodesQuery.data?.items ?? [];
+  const openDiagnoses = useMemo(() => {
+    const all = diagnosesQuery.data?.items ?? [];
     return all.filter((e) => e.status !== "DISCHARGED" && e.status !== "DISCONTINUED");
-  }, [episodesQuery.data]);
+  }, [diagnosesQuery.data]);
 
   const reset = () => {
     setSelectedPatient(null);
-    setEpisodeId("none");
+    setDiagnosisId("none");
     setDate(ymd(new Date()));
     setTime("09:00");
     setDuration("45");
@@ -68,11 +81,11 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
       apiFetch<SessionListItem>("/api/sessions", { method: "POST", json: payload }),
     onSuccess: (created) => {
       toast.success("Session created", {
-        description: `${created.episode.patient.firstName} ${created.episode.patient.lastName} · ${formatDate(created.date)}`,
+        description: `${created.diagnosis.patient.firstName} ${created.diagnosis.patient.lastName} · ${formatDate(created.date)}`,
         action: { label: "Document now", onClick: () => onCreated(created.id) },
       });
       qc.invalidateQueries({ queryKey: ["sessions"] });
-      qc.invalidateQueries({ queryKey: ["sessions-episodes"] });
+      qc.invalidateQueries({ queryKey: ["sessions-diagnoses"] });
       qc.invalidateQueries({ queryKey: ["patients"] });
       qc.invalidateQueries({ queryKey: ["staff"] });
       onOpenChange(false);
@@ -81,31 +94,34 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
     onError: (err: Error) => toast.error("Could not create session", { description: err.message }),
   });
 
+  const chosenDiagnosis = openDiagnoses.find((e) => e.id === diagnosisId);
+  // defaults to the diagnosis's therapist until someone else is picked
+  const effectiveTherapistId = therapistId || chosenDiagnosis?.therapistId || "";
+
   const handleCreate = () => {
     if (!selectedPatient) return toast.error("Select a patient first");
-    if (episodeId === "none") return toast.error("Select a treatment episode");
+    if (diagnosisId === "none") return toast.error("Select a diagnosis");
     const payload: Record<string, unknown> = {
-      episodeId,
+      diagnosisId,
       date,
       status,
     };
     if (time) payload.timeMin = timeToMinutes(time);
     if (duration && Number(duration) > 0) payload.durationMin = Number(duration);
-    if (!therapistId) return toast.error("Select a therapist");
-    payload.therapistId = therapistId;
+    if (!effectiveTherapistId) return toast.error("Select a therapist");
+    payload.therapistId = effectiveTherapistId;
     createMutation.mutate(payload);
   };
 
-  const chosenEpisode = openEpisodes.find((e) => e.id === episodeId);
   const therapistName = (id?: string | null) => (therapistsQuery.data ?? []).find((t) => t.id === id)?.name;
-  // one therapist per patient: picking someone other than the episode's therapist transfers the patient
-  const currentTherapistId = chosenEpisode?.therapistId ?? null;
-  const isTransfer = !!therapistId && therapistId !== currentTherapistId && !!currentTherapistId;
+  // anyone can take a session; the patient keeps their assigned therapist
+  const currentTherapistId = chosenDiagnosis?.therapistId ?? null;
+  const isCover = !!effectiveTherapistId && effectiveTherapistId !== currentTherapistId && !!currentTherapistId;
 
-  // choosing an episode prefills the patient's current therapist
-  const pickEpisode = (id: string) => {
-    setEpisodeId(id);
-    setTherapistId(openEpisodes.find((e) => e.id === id)?.therapistId ?? "");
+  // choosing a diagnosis falls back to the patient's current therapist
+  const pickDiagnosis = (id: string) => {
+    setDiagnosisId(id);
+    setTherapistId("");
   };
 
   return (
@@ -117,35 +133,36 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
             New therapy session
           </DialogTitle>
           <DialogDescription>
-            Create a session manually — e.g. a walk-in treatment without an appointment.
+            Create a session manually for a patient with an active treatment plan — e.g. a walk-in without an appointment.
           </DialogDescription>
         </DialogHeader>
 
         <PatientSearchSelect
           autoFocus
+          withActivePlan
           selected={selectedPatient}
-          onSelect={(p) => { setSelectedPatient(p); setEpisodeId("none"); }}
-          onClear={() => { setSelectedPatient(null); setEpisodeId("none"); }}
+          onSelect={(p) => { setSelectedPatient(p); setDiagnosisId("none"); }}
+          onClear={() => { setSelectedPatient(null); setDiagnosisId("none"); }}
         />
 
         {selectedPatient ? (
           <div className="space-y-4">
             <PackageBalanceNotice patientId={selectedPatient.id} />
 
-            <Field label="Episode">
-              {episodesQuery.isLoading ? (
+            <Field label="Diagnosis">
+              {diagnosesQuery.isLoading ? (
                 <Skeleton className="h-9 w-full" />
-              ) : openEpisodes.length === 0 ? (
+              ) : openDiagnoses.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  {episodesQuery.isError
-                    ? "Episode list is unavailable right now."
-                    : "No open treatment episodes for this patient (discharged/discontinued episodes cannot receive sessions)."}
+                  {diagnosesQuery.isError
+                    ? "Diagnosis list is unavailable right now."
+                    : "This patient has no diagnosis in treatment with an active plan."}
                 </p>
               ) : (
-                <Select value={episodeId} onValueChange={pickEpisode}>
-                  <SelectTrigger><SelectValue placeholder="Select episode" /></SelectTrigger>
+                <Select value={diagnosisId} onValueChange={pickDiagnosis}>
+                  <SelectTrigger><SelectValue placeholder="Select diagnosis" /></SelectTrigger>
                   <SelectContent>
-                    {openEpisodes.map((e) => (
+                    {openDiagnoses.map((e) => (
                       <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>
                     ))}
                   </SelectContent>
@@ -175,7 +192,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
             </div>
 
             <Field label="Therapist">
-              <Select value={therapistId} onValueChange={setTherapistId}>
+              <Select value={effectiveTherapistId} onValueChange={setTherapistId}>
                 <SelectTrigger><SelectValue placeholder="Select therapist" /></SelectTrigger>
                 <SelectContent>
                   {(therapistsQuery.data ?? []).map((t) => (
@@ -183,13 +200,9 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
                   ))}
                 </SelectContent>
               </Select>
-              {isTransfer ? (
-                <p className="mt-1.5 text-xs text-amber-700">
-                  Transferring therapist from {therapistName(currentTherapistId) ?? "previous therapist"}
-                </p>
-              ) : !currentTherapistId && therapistId ? (
+              {isCover ? (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  This will assign {therapistName(therapistId)} as the patient&apos;s therapist.
+                  For this session only — {therapistName(currentTherapistId) ?? "the assigned therapist"} remains the patient&apos;s therapist.
                 </p>
               ) : null}
             </Field>
@@ -200,7 +213,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: {
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             onClick={handleCreate}
-            disabled={createMutation.isPending || !selectedPatient || episodeId === "none"}
+            disabled={createMutation.isPending || !selectedPatient || diagnosisId === "none"}
             className="bg-navy-800 hover:bg-navy-900"
           >
             {createMutation.isPending ? <AtomIcon name="Loader2" className="h-4 w-4 animate-spin" /> : <AtomIcon name="Plus" className="h-4 w-4" />}

@@ -111,7 +111,7 @@ export interface InvoiceListItem {
   issuedAt: string;
   dueDate?: string | null;
   patient: PatientLite;
-  episode?: { id: string; title: string; episodeNumber: number } | null;
+  diagnosis?: { id: string; title: string } | null;
   _count?: { items: number };
   payments?: { amountCents: number; method: string }[];
   refunds?: { amountCents: number }[];
@@ -143,7 +143,7 @@ export interface InvoiceDetail {
   issuedAt: string;
   dueDate?: string | null;
   patient: PatientLite & { email?: string | null };
-  episode?: { id: string; title: string; episodeNumber: number; status: string } | null;
+  diagnosis?: { id: string; title: string; status: string } | null;
   items: InvoiceItemRow[];
   payments: { id: string; amountCents: number; method: string; reference?: string | null; notes?: string | null; paidAt: string }[];
   refunds: { id: string; amountCents: number; reason: string; refundedAt: string; paymentId?: string | null }[];

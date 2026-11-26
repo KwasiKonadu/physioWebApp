@@ -2,12 +2,12 @@
 import { Prisma } from "@prisma/client";
 import {
   db, route, json, parseBody, getQuery, ApiError, audit, notify,
-  requireAuth, requirePermission, syncPatientStatus, transferEpisodeTherapist,
+  requireAuth, requirePermission, transferPatientTherapist,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import {
   str, assessmentPatchSchema, assessmentFields, romRows, strengthRows, functionalRows,
-  completeAssessmentTx, markAssessmentInProgressTx, assertEpisodeOpen, resolveTherapistId,
+  completeAssessmentTx, syncAssessmentDiagnosesTx, resolveTherapistId,
   assessmentDetail, patientSelect, resolveBodyPart, type AssessmentInput,
 } from "../_shared";
 
@@ -28,7 +28,7 @@ export const PATCH = route(async (req, ctx) => {
 
   const existing = await db.assessment.findFirst({
     where: { id, clinicId: auth.clinicId },
-    include: { episode: { include: { patient: patientSelect } } },
+    include: { patient: patientSelect },
   });
   if (!existing) throw new ApiError(404, "Assessment not found");
 
@@ -49,7 +49,8 @@ export const PATCH = route(async (req, ctx) => {
       const created = await tx.assessment.create({
         data: {
           clinicId: old.clinicId,
-          episodeId: old.episodeId,
+          patientId: old.patientId,
+          correctedFromId: old.id,
           therapistId: old.therapistId,
           assessmentDate: new Date(),
           status: "DRAFT",
@@ -80,19 +81,17 @@ export const PATCH = route(async (req, ctx) => {
 
   // ---- Draft update / completion ----
   if (b.action === "correct") throw new ApiError(400, "action \"correct\" applies to completed assessments only");
-  if (b.episodeId && b.episodeId !== existing.episodeId) {
-    throw new ApiError(400, "An assessment cannot be moved to a different episode");
+  if (b.patientId && b.patientId !== existing.patientId) {
+    throw new ApiError(400, "An assessment cannot be moved to a different patient");
   }
   const completing = b.status === "COMPLETED";
-  if (completing) assertEpisodeOpen(existing.episode.status);
   const therapistId = b.therapistId
     ? await resolveTherapistId(auth.clinicId, b.therapistId, auth.userId)
     : existing.therapistId;
-  if (b.therapistId) await transferEpisodeTherapist(existing.episode, therapistId, auth);
 
   const bodyPart = b.bodyPart !== undefined ? await resolveBodyPart(auth.clinicId, b.bodyPart) : undefined;
 
-  await db.$transaction(async (tx) => {
+  const completion = await db.$transaction(async (tx) => {
     const data = {
       ...assessmentFields(b, true),
       ...(bodyPart !== undefined ? { bodyPart } : {}),
@@ -117,13 +116,10 @@ export const PATCH = route(async (req, ctx) => {
       const rows = functionalRows(b.functional);
       if (rows.length) data.functionalItems = { create: rows };
     }
-    await tx.assessment.update({ where: { id }, data });
-
-    if (completing) {
-      await completeAssessmentTx(tx, id);
-    } else {
-      await markAssessmentInProgressTx(tx, existing.episodeId);
-    }
+    const updated = await tx.assessment.update({ where: { id }, data });
+    await syncAssessmentDiagnosesTx(tx, updated, b.diagnoses);
+    if (completing) return completeAssessmentTx(tx, id);
+    return null;
   });
 
   await audit({
@@ -131,22 +127,21 @@ export const PATCH = route(async (req, ctx) => {
     action: completing ? "ASSESSMENT_COMPLETED" : "DRAFT_SAVED",
     entityType: "Assessment", entityId: id,
     previousValues: { status: existing.status },
-    newValues: { status: completing ? "COMPLETED" : "DRAFT", episodeId: existing.episodeId, therapistId },
+    newValues: { status: completing ? "COMPLETED" : "DRAFT", patientId: existing.patientId, therapistId, ...(completion ? { diagnoses: completion.diagnosisTitles } : {}) },
   });
 
-  if (completing) {
-    const pName = `${existing.episode.patient.firstName} ${existing.episode.patient.lastName}`;
+  if (completing && completion) {
     await notify({
       clinicId: auth.clinicId,
       audienceRole: "PHYSIOTHERAPIST",
       type: "ASSESSMENT_COMPLETED",
       title: "Assessment completed",
-      message: `${auth.name} completed the assessment for ${pName} — "${existing.episode.title}". Episode is awaiting a treatment plan.`,
+      message: `${auth.name} completed the assessment for ${completion.patientName} — ${completion.diagnosisTitles.map((t) => `"${t}"`).join(", ")}. Awaiting a treatment plan.`,
       entityType: "Assessment",
       entityId: id,
     });
   }
-  await syncPatientStatus(existing.episode.patientId);
+  await transferPatientTherapist(existing.patientId, therapistId, auth);
 
   return json(await assessmentDetail(id, auth.clinicId));
 });

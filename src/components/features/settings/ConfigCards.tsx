@@ -49,8 +49,8 @@ export function ConfigCards({ data }: { data: SettingsData }) {
             </DetailGrid>
           }
           form={
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 *:min-w-0">
-              <Field label="Slot minutes">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 *:min-w-0">
+              <Field label="Slot minutes" className="sm:col-span-2">
                 <Select value={slotMin} onValueChange={setSlotMin}>
                   <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -84,7 +84,7 @@ export function ConfigCards({ data }: { data: SettingsData }) {
               </DetailGrid>
               <p className="mt-2 text-xs text-muted-foreground">
                 Every <span className="font-semibold text-navy-800">{cfg.reviewThreshold}</span> completed therapy sessions, the
-                patient&apos;s episode is flagged for a progress review.
+                patient&apos;s diagnosis is flagged for a progress review.
               </p>
             </>
           }
@@ -95,7 +95,7 @@ export function ConfigCards({ data }: { data: SettingsData }) {
               </Field>
               <p className="mt-2 text-xs text-muted-foreground">
                 Every <span className="font-semibold text-navy-800">{threshold || "N"}</span> completed therapy sessions, the
-                patient&apos;s episode is flagged for a progress review.
+                patient&apos;s diagnosis is flagged for a progress review.
               </p>
               {invalidThreshold ? <p className="mt-1 text-xs text-rose-600">Enter a whole number between 1 and 100.</p> : null}
             </>

@@ -1,5 +1,5 @@
 "use client";
-// New invoice builder (side panel): patient, episode, arrangement, line items, totals.
+// New invoice builder (side panel): patient, diagnosis, arrangement, line items, totals.
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ import { InvoiceTotals } from "./InvoiceTotals";
 import { inputToCents, PatientPicker, type ListResponse, type InvoiceListItem, type ServiceLite, type ProviderLite, type PatientLite } from "./billing-shared";
 import { Field } from "@/components/molecules/field";
 
-interface EpisodeLite { id: string; title: string; episodeNumber?: number; status?: string }
+interface DiagnosisLite { id: string; title: string; status?: string }
 
 export function NewInvoiceDialog({
   open,
@@ -35,7 +35,7 @@ export function NewInvoiceDialog({
   const canManage = hasPermission(user, PERMS.billingManage);
 
   const [patient, setPatient] = useState<PatientLite | null>(null);
-  const [episodeId, setEpisodeId] = useState<string>("");
+  const [diagnosisId, setDiagnosisId] = useState<string>("");
   const [arrangement, setArrangement] = useState<string>("PAYG");
   const [providerId, setProviderId] = useState<string>("");
   const [items, setItems] = useState<DraftItem[]>([emptyItem()]);
@@ -60,9 +60,9 @@ export function NewInvoiceDialog({
     queryFn: () => apiFetch<{ items: { serviceId: string; rateCents: number; coveragePercent: number }[] }>(`/api/insurance/providers/${providerId}/rates`),
     enabled: open && arrangement === "INSURANCE" && !!providerId,
   });
-  // best-effort episode lookup from the patients module (shape tolerated)
+  // best-effort diagnosis lookup from the patients module (shape tolerated)
   const patientDetailQ = useQuery({
-    queryKey: ["billing", "patient-episodes", patient?.id],
+    queryKey: ["billing", "patient-diagnoses", patient?.id],
     queryFn: async () => {
       try {
         return await apiFetch<Record<string, unknown>>(`/api/patients/${patient!.id}?view=summary`);
@@ -85,10 +85,10 @@ export function NewInvoiceDialog({
       .catch(() => undefined);
   }, [open, prefillPatientId, patient]);
 
-  const episodes: EpisodeLite[] = useMemo(() => {
+  const diagnoses: DiagnosisLite[] = useMemo(() => {
     const d = patientDetailQ.data as Record<string, unknown> | null | undefined;
     if (!d) return [];
-    const raw = (d.episodes || (d.patient as Record<string, unknown> | undefined)?.episodes) as EpisodeLite[] | undefined;
+    const raw = (d.diagnoses || (d.patient as Record<string, unknown> | undefined)?.diagnoses) as DiagnosisLite[] | undefined;
     return Array.isArray(raw) ? raw : [];
   }, [patientDetailQ.data]);
 
@@ -166,7 +166,7 @@ export function NewInvoiceDialog({
         method: "POST",
         json: {
           patientId: patient.id,
-          episodeId: episodeId || undefined,
+          diagnosisId: diagnosisId || undefined,
           arrangement,
           items: payloadItems,
           discountCents: discountCents,
@@ -186,7 +186,7 @@ export function NewInvoiceDialog({
 
   const reset = () => {
     setPatient(null);
-    setEpisodeId("");
+    setDiagnosisId("");
     setArrangement("PAYG");
     setProviderId("");
     setItems([emptyItem()]);
@@ -216,7 +216,7 @@ export function NewInvoiceDialog({
 
         <div className="grid gap-4 sm:grid-cols-6 *:min-w-0">
           <Field label="Patient" required className="sm:col-span-4">
-            <PatientPicker value={patient} onChange={(p) => { setPatient(p); setEpisodeId(""); }} />
+            <PatientPicker value={patient} onChange={(p) => { setPatient(p); setDiagnosisId(""); }} />
           </Field>
           <Field label="Arrangement" required className="sm:col-span-2">
             <Select value={arrangement} onValueChange={(v) => { setArrangement(v); setProviderId(""); }}>
@@ -226,14 +226,14 @@ export function NewInvoiceDialog({
               </SelectContent>
             </Select>
           </Field>
-          {episodes.length > 0 && (
-            <Field label="Episode (optional)" className="sm:col-span-3">
-              <Select value={episodeId} onValueChange={setEpisodeId}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="No episode" /></SelectTrigger>
+          {diagnoses.length > 0 && (
+            <Field label="Diagnosis (optional)" className="sm:col-span-3">
+              <Select value={diagnosisId} onValueChange={setDiagnosisId}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="No diagnosis" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No episode</SelectItem>
-                  {episodes.map((e) => (
-                    <SelectItem key={e.id} value={e.id}>{e.title || `Episode ${e.episodeNumber ?? ""}`}</SelectItem>
+                  <SelectItem value="none">No diagnosis</SelectItem>
+                  {diagnoses.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>{e.title || "Diagnosis"}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

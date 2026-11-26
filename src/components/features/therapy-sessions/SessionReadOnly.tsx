@@ -8,11 +8,12 @@ import { DetailRow, DetailGrid } from "@/components/molecules/detail-row";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { SessionDetail, PackageTx } from "./session-form";
+import { VitalsSummary } from "./VitalsSummary";
 
 // ---- Read-only components ----
 export function ReadOnlyDocumentation({ session, aside, hasAside }: { session: SessionDetail; aside: React.ReactNode; hasAside: boolean }) {
   return (
-    <div className="split-grid">
+    <div className={hasAside ? "split-grid" : "grid gap-4 *:min-w-0"}>
       <div className="flex min-w-0 flex-col gap-4">
       <SectionCard title="Interventions delivered" icon="Activity" description="What was actually delivered in this session" noPadding>
         <DataTable
@@ -26,11 +27,16 @@ export function ReadOnlyDocumentation({ session, aside, hasAside }: { session: S
             { id: "n", header: "#", className: "w-10", cell: (_i, idx) => <span className="text-muted-foreground">{idx + 1}</span> },
             { id: "name", header: "Intervention", cell: (i) => <span className="font-medium">{i.name}</span> },
             { id: "details", header: "Details", cell: (i) => <span className="text-muted-foreground">{i.details || "—"}</span> },
+            { id: "notes", header: "Notes", cell: (i) => <span className="whitespace-pre-wrap text-muted-foreground">{i.notes || "—"}</span> },
           ]}
         />
       </SectionCard>
 
-      <SectionCard title="Clinical notes" icon="Stethoscope" className="flex-1">
+      <SectionCard title="Clinical record" icon="Stethoscope" className="flex-1">
+        <div className="mb-4 border-b pb-4">
+          <p className="label-caps mb-2">Vitals — start → end</p>
+          <VitalsSummary vitals={session.vitals ?? []} painStart={session.painLevel} painEnd={session.painLevelEnd} showEnd />
+        </div>
         <DetailGrid cols={1}>
           <DetailRow label="Treatment duration" value={session.durationMin ? `${session.durationMin} minutes` : "—"} />
           <DetailRow label="Patient response" value={session.patientResponse || "—"} />
@@ -41,13 +47,7 @@ export function ReadOnlyDocumentation({ session, aside, hasAside }: { session: S
         </DetailGrid>
       </SectionCard>
       </div>
-      <div className="flex min-w-0 flex-col gap-4">
-      <SectionCard title="Vitals recorded" icon="HeartPulse" description="Start → end of session" className={hasAside ? "" : "flex-1"}>
-        <VitalsComparison session={session} />
-      </SectionCard>
-
-        {hasAside ? <div className="flex flex-1 flex-col *:flex-1">{aside}</div> : null}
-      </div>
+      {hasAside ? <div className="flex min-w-0 flex-col *:flex-1">{aside}</div> : null}
     </div>
   );
 }
@@ -100,35 +100,5 @@ export function PackageLedgerCard({ transactions, arrangement }: { transactions:
         </div>
       )}
     </SectionCard>
-  );
-}
-
-
-function VitalsComparison({ session }: { session: SessionDetail }) {
-  const vitals = session.vitals ?? [];
-  const names = Array.from(new Set(vitals.map((v) => v.name)));
-  const pick = (name: string, phase: "START" | "END") => {
-    const v = vitals.find((x) => x.name === name && x.phase === phase);
-    return v ? `${v.value}${v.unit ? ` ${v.unit}` : ""}` : "—";
-  };
-  const pain = (n: number | null | undefined) => (n !== null && n !== undefined ? `${n}/10` : "—");
-  const rows = [{ label: "Pain level", start: pain(session.painLevel), end: pain(session.painLevelEnd) },
-    ...names.map((n) => ({ label: n, start: pick(n, "START"), end: pick(n, "END") }))];
-  if (session.painLevel == null && session.painLevelEnd == null && !vitals.length) {
-    return <p className="text-sm text-muted-foreground">No vitals were recorded for this session.</p>;
-  }
-  const delta = session.painLevel != null && session.painLevelEnd != null ? session.painLevelEnd - session.painLevel : null;
-  return (
-    <div className="space-y-2">
-      <table className="w-full text-sm">
-        <thead><tr className="text-left text-xs text-muted-foreground"><th className="py-1 font-medium">Measure</th><th className="py-1 font-medium">Start</th><th className="py-1 font-medium">End</th></tr></thead>
-        <tbody className="divide-y">
-          {rows.map((r) => <tr key={r.label}><td className="py-1.5 text-muted-foreground">{r.label}</td><td className="py-1.5 font-medium">{r.start}</td><td className="py-1.5 font-medium">{r.end}</td></tr>)}
-        </tbody>
-      </table>
-      {delta !== null ? (
-        <p className="text-xs text-muted-foreground">Pain change: {delta === 0 ? "no change" : delta < 0 ? `${Math.abs(delta)} point${Math.abs(delta) > 1 ? "s" : ""} lower` : `${delta} point${delta > 1 ? "s" : ""} higher`}</p>
-      ) : null}
-    </div>
   );
 }

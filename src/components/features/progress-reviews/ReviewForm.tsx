@@ -23,6 +23,8 @@ import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { DECISION_TONE, changeFor } from "./types";
 import type { ReviewDetailResponse } from "./types";
+import { useRouter } from "next/navigation";
+import { NextStep } from "@/components/molecules/next-step";
 import type { ReviewFormValues } from "./review-form-model";
 import { buildDefaults } from "./review-form-model";
 import { BaselineSection } from "./ReviewBaselineSection";
@@ -32,6 +34,7 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const navigate = useUIStore((s) => s.navigate);
+  const router = useRouter();
   const canManage = hasPermission(user, PERMS.clinicalManage);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -60,6 +63,13 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
 
   const { review, baseline } = data || {};
   const isCompleted = review?.status === "COMPLETED";
+
+  // straight into a new version of the governing plan; falls back to the plans list
+  const goRevisePlan = (diagnosisId: string) => {
+    const plan = baseline?.plan;
+    if (plan && ["ACTIVE", "UNDER_REVIEW"].includes(plan.status)) router.push(`/treatment-plans/${plan.id}/revise`);
+    else navigate("treatment-plans", { diagnosisId });
+  };
 
   const saveDraft = useMutation({
     mutationFn: (values: ReviewFormValues) =>
@@ -142,13 +152,13 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
       toast.success("Review completed — review counter reset");
       qc.invalidateQueries({ queryKey: ["reviews"] });
       qc.invalidateQueries({ queryKey: ["review", reviewId] });
-      qc.invalidateQueries({ queryKey: ["picker-episodes"] });
+      qc.invalidateQueries({ queryKey: ["picker-diagnoses"] });
       setNavGuard(null);
-      const episodeId = review?.episodeId;
-      if (values.decision === "REVISE_PLAN" && episodeId) {
-        navigate("treatment-plans", { episodeId, focusTab: "revise" });
-      } else if (values.decision === "DISCHARGE" && episodeId) {
-        navigate("discharges", { episodeId });
+      const diagnosisId = review?.diagnosisId;
+      if (values.decision === "REVISE_PLAN" && diagnosisId) {
+        goRevisePlan(diagnosisId);
+      } else if (values.decision === "DISCHARGE" && diagnosisId) {
+        navigate("discharges", { diagnosisId });
       } else {
         onBack();
       }
@@ -187,8 +197,8 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
 
   const sessionPct = useMemo(() => {
     if (!review) return 0;
-    const threshold = review.episode.reviewThreshold || 15;
-    return Math.min(100, Math.round((review.episode.sessionsSinceReview / threshold) * 100));
+    const threshold = review.diagnosis.reviewThreshold || 15;
+    return Math.min(100, Math.round((review.diagnosis.sessionsSinceReview / threshold) * 100));
   }, [review]);
 
   if (detailQuery.isLoading) {
@@ -218,7 +228,7 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
 
   return (
     <div className="space-y-5">
-      <PageBreadcrumb items={[{ label: "Progress Reviews", onClick: requestLeave }, { label: `Review — ${fullName(review.episode.patient)}` }]} />
+      <PageBreadcrumb items={[{ label: "Progress Reviews", onClick: requestLeave }, { label: `Review — ${fullName(review.diagnosis.patient)}` }]} />
       <PageHeader
         title="Progress review"
         description="Re-assessment, objective evaluation and review decision"
@@ -230,22 +240,22 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-4">
             <Avatar className="h-12 w-12 rounded-xl">
-              <AvatarFallback className="rounded-xl bg-navy-50 text-sm font-semibold text-navy-800">{initials(fullName(review.episode.patient))}</AvatarFallback>
+              <AvatarFallback className="rounded-xl bg-navy-50 text-sm font-semibold text-navy-800">{initials(fullName(review.diagnosis.patient))}</AvatarFallback>
             </Avatar>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="min-w-0"><button type="button" title="Open patient profile" className="truncate text-left text-lg font-semibold tracking-tight transition-colors hover:text-navy-800 hover:underline focus-visible:outline-none focus-visible:underline" onClick={() => navigate("patients", { patientId: review.episode.patient.id })}>{fullName(review.episode.patient)}</button></h2>
-                <span className="code-chip">{review.episode.patient.patientCode}</span>
+                <h2 className="min-w-0"><button type="button" title="Open patient profile" className="truncate text-left text-lg font-semibold tracking-tight transition-colors hover:text-navy-800 hover:underline focus-visible:outline-none focus-visible:underline" onClick={() => navigate("patients", { patientId: review.diagnosis.patient.id })}>{fullName(review.diagnosis.patient)}</button></h2>
+                <span className="code-chip">{review.diagnosis.patient.patientCode}</span>
                 <StatusBadge status={review.status} />
               </div>
-              <p className="mt-0.5 truncate text-sm text-muted-foreground">{review.episode.title}</p>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">{review.diagnosis.title}</p>
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4 lg:shrink-0">
             {[
               { l: "Trigger", v: `After ${review.triggerSessions} sessions` },
-              { l: "Since last review", v: `${review.episode.sessionsSinceReview}/${review.episode.reviewThreshold}` },
-              { l: "Therapist", v: review.episode.therapist ? fullName(review.episode.therapist) : "—" },
+              { l: "Since last review", v: `${review.diagnosis.sessionsSinceReview}/${review.diagnosis.reviewThreshold}` },
+              { l: "Therapist", v: review.diagnosis.therapist ? fullName(review.diagnosis.therapist) : "—" },
               { l: "Decision", v: review.decision ? labelize(review.decision) : "Pending" },
             ].map((x) => (
               <div key={x.l} className="min-w-0">
@@ -257,11 +267,24 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
         </div>
       </div>
 
-      {!isCompleted && review.episode.reviewDue ? (
+      {isCompleted && canManage && !["DISCHARGED", "DISCONTINUED"].includes(review.diagnosis.status) ? (
+        review.decision === "DISCHARGE" ? (
+          <NextStep title="Next: discharge" description="The review recommended discharge."
+            primary={{ label: "Start discharge", onClick: () => navigate("discharges", { diagnosisId: review.diagnosisId }) }} />
+        ) : review.decision === "REVISE_PLAN" ? (
+          <NextStep title="Next: revise the treatment plan" description="The review recommended changing the plan."
+            primary={{ label: "Revise plan", onClick: () => goRevisePlan(review.diagnosisId) }} />
+        ) : (
+          <NextStep title="Next: continue therapy sessions" description="The review counter has been reset."
+            primary={{ label: "Start a session", onClick: () => navigate("therapy-sessions", { patientId: review.diagnosis.patient.id, diagnosisId: review.diagnosisId, focusTab: "new" }) }} />
+        )
+      ) : null}
+
+      {!isCompleted && review.diagnosis.reviewDue ? (
         <Alert className="border-amber-200 bg-amber-50 text-amber-800">
           <AlertTitle>Threshold review due</AlertTitle>
           <AlertDescription>
-            This episode has reached {review.episode.sessionsSinceReview}/{review.episode.reviewThreshold} sessions since the last review. Completing this review resets the counter to 0.
+            This diagnosis has reached {review.diagnosis.sessionsSinceReview}/{review.diagnosis.reviewThreshold} sessions since the last review. Completing this review resets the counter to 0.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -293,7 +316,7 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
       {!isCompleted && canManage ? (
         <div className="sticky bottom-0 z-10 rounded-lg border bg-background/95 p-3 backdrop-blur">
           <div className="toolbar-row">
-            <p className="text-xs text-muted-foreground">Completing the review is final and resets the episode review counter.</p>
+            <p className="text-xs text-muted-foreground">Completing the review is final and resets the diagnosis review counter.</p>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => saveDraft.mutate(form.getValues())} disabled={saveDraft.isPending}>
                 {saveDraft.isPending ? "Saving…" : "Save draft"}
@@ -327,7 +350,7 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
           <AlertDialogHeader>
             <AlertDialogTitle>Complete this progress review?</AlertDialogTitle>
             <AlertDialogDescription>
-              The review will be signed and locked as a clinical record, objective results will update the treatment plan, and the episode&apos;s review counter will reset to 0/{review?.episode.reviewThreshold ?? 15}. This cannot be undone.
+              The review will be signed and locked as a clinical record, objective results will update the treatment plan, and the diagnosis&apos;s review counter will reset to 0/{review?.diagnosis.reviewThreshold ?? 15}. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

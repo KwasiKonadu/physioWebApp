@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { SidePanel, SidePanelBody, SidePanelFooter } from "@/components/molecules/side-panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES, BODY_PARTS, labelize } from "@/lib/constants";
-import { fullName } from "@/lib/format";
+import { formatDate, fullName } from "@/lib/format";
 import * as API from "./assessments-api";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { Field } from "./DiagnosisShared";
@@ -21,7 +21,7 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
   open: boolean; onOpenChange: (v: boolean) => void; onSaved: () => void;
 }) {
   const [patient, setPatient] = useState<API.PatientLite | null>(null);
-  const [episodeId, setEpisodeId] = useState("");
+  const [assessmentId, setAssessmentId] = useState("");
   const [therapistId, setTherapistId] = useState("");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("");
@@ -31,21 +31,22 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
   const [explanation, setExplanation] = useState("");
   const [provisional, setProvisional] = useState(false);
 
-  const bundleQ = useQuery({
-    queryKey: ["diagnoses", "bundle", patient?.id],
-    queryFn: () => API.fetchPatientBundle(patient!.id),
+  const assessmentsQ = useQuery({
+    queryKey: ["diagnoses", "patient-assessments", patient?.id],
+    queryFn: () => API.fetchAssessments({ patientId: patient!.id, pageSize: 20 }),
     enabled: open && !!patient?.id,
   });
   const therapistsQ = API.useActiveTherapists(open);
 
-  const episodes = useMemo(() => {
-    const eps = bundleQ.data?.episodes || [];
-    return eps.filter((e) => API.OPEN_EPISODE_STATUSES.includes(e.status || ""));
-  }, [bundleQ.data]);
+  // the diagnosis is recorded against one of the patient's assessments (corrections excluded — they don't own diagnoses)
+  const assessments = useMemo(
+    () => (assessmentsQ.data?.items || []).filter((a) => !a.correctedFromId),
+    [assessmentsQ.data],
+  );
 
   const createQ = useMutation({
     mutationFn: () => API.createDiagnosis({
-      episodeId,
+      assessmentId,
       title: title.trim(),
       category,
       bodyPart: bodyPart || null,
@@ -65,12 +66,12 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
   });
 
   const reset = () => {
-    setPatient(null); setEpisodeId(""); setTherapistId(""); setTitle(""); setCategory("");
+    setPatient(null); setAssessmentId(""); setTherapistId(""); setTitle(""); setCategory("");
     setBodyPart(""); setAffectedSide(""); setSeverity(""); setExplanation(""); setProvisional(false);
   };
 
   const submit = () => {
-    if (!episodeId) return toast.error("Select the episode for this diagnosis");
+    if (!assessmentId) return toast.error("Select the assessment for this diagnosis");
     if (title.trim().length < 2) return toast.error("Enter the diagnosis title");
     if (!category) return toast.error("Select a category");
     createQ.mutate();
@@ -82,21 +83,23 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
       onOpenChange={(v) => { if (!v) reset(); onOpenChange(v); }}
       size="lg"
       title="Add diagnosis"
-      description="Multiple diagnoses may coexist on an episode (primary vs secondary)."
+      description="A diagnosis is recorded against one of the patient's assessments. Each diagnosis becomes its own case with its own plan."
     >
       <SidePanelBody>
         <div className="space-y-4">
           <Field label="Patient">
-            <PatientSearchSelect autoFocus selected={patient} onSelect={(p) => { setPatient(p); setEpisodeId(""); }} onClear={() => { setPatient(null); setEpisodeId(""); }} />
+            <PatientSearchSelect autoFocus selected={patient} onSelect={(p) => { setPatient(p); setAssessmentId(""); }} onClear={() => { setPatient(null); setAssessmentId(""); }} />
           </Field>
           {patient ? (
-            <Field label="Episode">
-              <Select value={episodeId || undefined} onValueChange={setEpisodeId}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Select episode…" /></SelectTrigger>
+            <Field label="Assessment">
+              <Select value={assessmentId || undefined} onValueChange={setAssessmentId}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Select assessment…" /></SelectTrigger>
                 <SelectContent>
-                  {episodes.length ? episodes.map((e) => (
-                    <SelectItem key={e.id} value={e.id}>{e.title || "Episode"} {e.status ? `· ${labelize(e.status)}` : ""}</SelectItem>
-                  )) : <SelectItem value="_none" disabled>No open episodes for this patient</SelectItem>}
+                  {assessments.length ? assessments.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {formatDate(a.assessmentDate)}{a.primaryComplaint ? ` — ${a.primaryComplaint.slice(0, 40)}` : ""} · {labelize(a.status)}
+                    </SelectItem>
+                  )) : <SelectItem value="_none" disabled>No assessments for this patient</SelectItem>}
                 </SelectContent>
               </Select>
             </Field>

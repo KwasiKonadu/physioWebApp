@@ -2,16 +2,18 @@
 // FEATURE: Session documentation — vitals, interventions delivered, completion, cancellation, read-only history
 
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SessionHistory, useSessionHistory } from "./SessionHistory";
+import { PastSessionPanel } from "./PastSessionPanel";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
-import { formatDateTime, minutesToTime, formatDate, initials } from "@/lib/format";
+import { minutesToTime, formatDate, initials } from "@/lib/format";
 import { PERMS, labelize } from "@/lib/constants";
 import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
 import { PageHeader } from "@/components/molecules/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { SectionCard } from "@/components/molecules/section-card";
-import { DetailRow, DetailGrid } from "@/components/molecules/detail-row";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
@@ -24,13 +26,21 @@ import { EDITABLE_STATUSES, DetailResponse } from "./session-form";
 import { ReadOnlyDocumentation, PackageLedgerCard } from "./SessionReadOnly";
 import { PackageBalanceNotice } from "../patients/PackageBalanceNotice";
 import { SessionEditForm } from "./SessionEditForm";
+import { SessionPlanPanel } from "./SessionPlanPanel";
 
 // ---- Main view ----
-export default function SessionDocumentView({ sessionId, onBack }: { sessionId: string; onBack: () => void }) {
+// The Session tab only ever shows the upcoming (or in-progress) session; past ones open from History.
+export default function SessionDocumentView({ sessionId, pastId, onBack }: { sessionId: string; pastId?: string | null; onBack: () => void }) {
   const navigate = useUIStore((s) => s.navigate);
   const user = useAuthStore((s) => s.user);
   const canManage = hasPermission(user, PERMS.clinicalManage);
   const [reviewDueFlag, setReviewDueFlag] = useState(false);
+  const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
+  const router = useRouter();
+  const [tabChoice, setTab] = useState<string | null>(null);
+  const [panelChoice, setPanel] = useState<string | null | undefined>(undefined);
+  // whether the link that brought us here pointed at a past session
+  const [arrivedPast, setArrivedPast] = useState<boolean | null>(null);
   const leaveRef = useRef<((go: () => void) => boolean) | null>(null);
 
   const detailQuery = useQuery({
@@ -40,10 +50,22 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
 
   const session = detailQuery.data?.session;
   const ledger = detailQuery.data?.packageTransactions ?? [];
-  const editable = !!session && EDITABLE_STATUSES.includes(session.status) && canManage;
+  const isPast = !!session && !EDITABLE_STATUSES.includes(session.status);
+  const editable = !!session && !isPast && canManage;
+  if (session && arrivedPast === null) setArrivedPast(isPast);
+
+  // a past session hands the page over to the next one due, if there is one
+  const history = useSessionHistory(isPast ? session?.diagnosisId : undefined);
+  const others = (history.data?.items ?? []).filter((s) => s.id !== sessionId);
+  const upcoming = others.find((s) => s.status === "IN_PROGRESS")
+    ?? others.filter((s) => s.status === "PLANNED").sort((a, b) => a.date.localeCompare(b.date) || (a.timeMin ?? 0) - (b.timeMin ?? 0))[0];
+  const redirectTo = isPast && upcoming && !history.isFetching && arrivedPast !== null
+    ? `/therapy-sessions/${upcoming.id}${arrivedPast ? `?past=${sessionId}` : ""}`
+    : null;
+  useEffect(() => { if (redirectTo) router.replace(redirectTo); }, [redirectTo, router]);
 
   // ---- Loading / error ----
-  if (detailQuery.isLoading) {
+  if (detailQuery.isLoading || (isPast && history.isLoading) || redirectTo) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-40" />
@@ -65,10 +87,15 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
 
   const patient = session.patient;
   const patientName = `${patient.firstName} ${patient.lastName}`;
-  const reviewDue = reviewDueFlag || session.episode.reviewDue;
+  const reviewDue = reviewDueFlag || session.diagnosis.reviewDue;
   const goBack = () => { if (leaveRef.current?.(onBack)) return; onBack(); };
   const hasLedger = patient.paymentArrangement === "PACKAGE" || ledger.length > 0;
   const ledgerEl = <PackageLedgerCard transactions={ledger} arrangement={patient.paymentArrangement} />;
+  const planned = detailQuery.data?.plan?.expectedTotalSessions;
+  const courseDone = !!planned && session.diagnosis.totalCompletedSessions >= planned;
+  const open = !["DISCHARGED", "DISCONTINUED"].includes(session.diagnosis.status);
+  const tab = tabChoice ?? (pastId || arrivedPast ? "history" : "session");
+  const panelId = panelChoice !== undefined ? panelChoice : pastId ?? (arrivedPast ? sessionId : null);
   const therapistName = session.therapist ? `${session.therapist.firstName} ${session.therapist.lastName}` : "—";
 
   return (
@@ -76,7 +103,7 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
       <PageBreadcrumb items={[{ label: "Therapy Sessions", onClick: goBack }, { label: `Session — ${patientName}` }]} />
       <PageHeader title="Therapy session" description="Document the treatment delivered, vitals and clinical record" icon="Activity" />
 
-      {EDITABLE_STATUSES.includes(session.status) ? <PackageBalanceNotice patientId={session.patientId} /> : null}
+      {!isPast ? <PackageBalanceNotice patientId={session.patientId} /> : null}
 
       {/* Summary card */}
       <div className="panel">
@@ -98,18 +125,20 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
                   </button>
                 </h2>
                 <span className="code-chip">{patient.patientCode}</span>
-                <StatusBadge status={session.status} />
+                {!isPast ? <StatusBadge status={session.status} /> : null}
               </div>
-              <p className="mt-0.5 truncate text-sm text-muted-foreground">{session.episode.title}</p>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">{session.diagnosis.title}</p>
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4 lg:shrink-0">
             {[
-              { l: "Date & time", v: `${formatDate(session.date)} · ${minutesToTime(session.timeMin)}` },
-              { l: "Therapist", v: therapistName },
+              ...(isPast ? [] : [
+                { l: "Date & time", v: `${formatDate(session.date)} · ${minutesToTime(session.timeMin)}` },
+                { l: "Therapist", v: therapistName },
+              ]),
               { l: "Payment", v: labelize(patient.paymentArrangement) },
-              { l: "Review cycle", v: `${session.episode.sessionsSinceReview}/${session.episode.reviewThreshold}${session.episode.reviewDue ? " · due" : ""}`, warn: session.episode.reviewDue },
-            ].map((x) => (
+              { l: "Review cycle", v: `${session.diagnosis.sessionsSinceReview}/${session.diagnosis.reviewThreshold}${session.diagnosis.reviewDue ? " · due" : ""}`, warn: session.diagnosis.reviewDue },
+            ].map((x: { l: string; v: string; warn?: boolean }) => (
               <div key={x.l} className="min-w-0">
                 <dt className="label-caps-sm">{x.l}</dt>
                 <dd className={cn("truncate text-sm font-semibold", x.warn && "text-amber-600")}>{x.v}</dd>
@@ -117,6 +146,7 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
             ))}
           </dl>
         </div>
+        {isPast ? null : (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
           {session.appointment ? (
             <button
@@ -131,8 +161,10 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
           ) : (
             <Badge variant="outline" className="text-muted-foreground">Walk-in / no linked appointment</Badge>
           )}
-          {session.completedAt ? <span className="text-xs text-muted-foreground">Completed {formatDateTime(session.completedAt)}</span> : null}
+          {/* the edit form places its Save / Cancel / Start / Complete buttons here */}
+          <div ref={setActionsEl} className="ml-auto flex flex-wrap items-center gap-2 empty:hidden" />
         </div>
+        )}
       </div>
 
       {/* Review-due warning */}
@@ -142,13 +174,13 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
           <AlertTitle>Progress review now due</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              {session.episode.sessionsSinceReview}/{session.episode.reviewThreshold} sessions completed since the last review — a progress review is required before continuing treatment.
+              {session.diagnosis.sessionsSinceReview}/{session.diagnosis.reviewThreshold} sessions completed since the last review — a progress review is required before continuing treatment.
             </span>
             <Button
               size="sm"
               variant="outline"
               className="border-amber-300 bg-white text-amber-800 hover:bg-amber-100"
-              onClick={() => navigate("progress-reviews", { episodeId: session.episodeId })}
+              onClick={() => navigate("progress-reviews", { diagnosisId: session.diagnosisId })}
             >
               Go to progress reviews
             </Button>
@@ -156,39 +188,64 @@ export default function SessionDocumentView({ sessionId, onBack }: { sessionId: 
         </Alert>
       ) : null}
 
-      {session.status === "CANCELLED" || session.status === "NO_SHOW" ? (
-        <>
-          <Alert>
-            <AtomIcon name="Info" className="h-4 w-4" />
-            <AlertTitle>{labelize(session.status)} session</AlertTitle>
-            <AlertDescription>
-              This session was not delivered. It does not count toward progress-review thresholds and does not deduct any package sessions.
-            </AlertDescription>
-          </Alert>
-          <div className="split-grid">
-            <SectionCard title="Session record" icon="FileText" className="h-full">
-              <DetailGrid cols={1}>
-                <DetailRow label="Scheduled for" value={`${formatDate(session.date)} ${minutesToTime(session.timeMin)}`} />
-                <DetailRow label="Therapist" value={therapistName} />
-                <DetailRow label="Notes" value={<span className="whitespace-pre-wrap">{session.notes || "—"}</span>} />
-              </DetailGrid>
-            </SectionCard>
-            {hasLedger ? <div className="flex flex-col *:flex-1">{ledgerEl}</div> : null}
-          </div>
-        </>
-      ) : session.status === "COMPLETED" || !editable ? (
-        <ReadOnlyDocumentation session={session} aside={ledgerEl} hasAside={hasLedger} />
-      ) : (
-        <SessionEditForm
-          key={session.id}
-          session={session}
-          onBack={onBack}
-          onReviewDue={() => setReviewDueFlag(true)}
-          aside={ledgerEl}
-          hasAside={hasLedger}
-          leaveRef={leaveRef}
-        />
-      )}
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <TabsList>
+          <TabsTrigger value="session"><AtomIcon name="Activity" className="h-4 w-4" />Session</TabsTrigger>
+          <TabsTrigger value="history"><AtomIcon name="History" className="h-4 w-4" />History</TabsTrigger>
+        </TabsList>
+        {/* stays mounted so switching tabs never loses unsaved documentation */}
+        <TabsContent value="session" forceMount className="space-y-4 data-[state=inactive]:hidden">
+          {isPast ? (
+            <div className="rounded-lg border bg-card p-4">
+              <EmptyState
+                icon={courseDone ? "CheckCircle2" : "CalendarClock"}
+                title={courseDone ? "All planned sessions completed" : "No upcoming session"}
+                description={courseDone
+                  ? `${session.diagnosis.totalCompletedSessions} of ${planned} sessions done. Past sessions are under History.`
+                  : `${session.diagnosis.sessionsSinceReview}/${session.diagnosis.reviewThreshold} sessions toward the next progress review. Past sessions are under History.`}
+                action={canManage && open ? (courseDone ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button variant="outline" onClick={() => navigate("progress-reviews", { diagnosisId: session.diagnosisId })}>Progress review</Button>
+                    <Button className="bg-navy-800 hover:bg-navy-900" onClick={() => navigate("discharges", { diagnosisId: session.diagnosisId })}>Discharge</Button>
+                  </div>
+                ) : (
+                  <Button variant="outline" onClick={() => navigate("appointments", { patientId: session.patientId, diagnosisId: session.diagnosisId })}>
+                    Book next appointment
+                  </Button>
+                )) : undefined}
+              />
+            </div>
+          ) : (
+            <>
+              <SessionPlanPanel
+                plan={detailQuery.data?.plan ?? null}
+                diagnosisId={session.diagnosisId}
+                completedSessions={session.diagnosis.totalCompletedSessions}
+              />
+              {!editable ? (
+                <ReadOnlyDocumentation session={session} aside={ledgerEl} hasAside={hasLedger} />
+              ) : (
+                <SessionEditForm
+                  key={session.id}
+                  session={session}
+                  plannedInterventions={detailQuery.data?.plan?.interventions ?? []}
+                  onBack={onBack}
+                  onReviewDue={() => setReviewDueFlag(true)}
+                  aside={ledgerEl}
+                  hasAside={hasLedger}
+                  leaveRef={leaveRef}
+                  actionsEl={actionsEl}
+                />
+              )}
+            </>
+          )}
+        </TabsContent>
+        <TabsContent value="history">
+          <SessionHistory diagnosisId={session.diagnosisId} onOpen={setPanel} />
+        </TabsContent>
+      </Tabs>
+
+      <PastSessionPanel sessionId={panelId} onClose={() => setPanel(null)} />
     </div>
   );
 }

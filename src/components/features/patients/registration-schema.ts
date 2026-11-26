@@ -69,8 +69,9 @@ export const formSchema = z
       notes: z.string().max(1000),
     }),
     // step 5 — payment + consent
-    paymentArrangement: z.enum(["PAYG", "PACKAGE", "INSURANCE"]),
+    paymentArrangement: z.enum(["PAYG", "PACKAGE"]),
     packageIds: z.array(z.string()),
+    hasInsurance: z.boolean(),
     insurance: z.object({
       providerId: z.string(),
       membershipNumber: z.string().max(60),
@@ -90,7 +91,7 @@ export const formSchema = z
     }),
   })
   .superRefine((val, ctx) => {
-    if (val.paymentArrangement === "INSURANCE") {
+    if (val.hasInsurance) {
       if (!val.insurance.providerId) {
         ctx.addIssue({ code: "custom", path: ["insurance", "providerId"], message: "Select an insurance provider" });
       }
@@ -131,7 +132,7 @@ export const STEP_FIELDS: FieldPath<FormValues>[][] = [
   ["medicalHistory"],
   ["referral.source", "referral.referrerName", "referral.referrerContact"],
   [
-    "paymentArrangement", "packageIds", "insurance.providerId", "insurance.membershipNumber",
+    "paymentArrangement", "hasInsurance", "insurance.providerId", "insurance.membershipNumber",
     "consent.treatmentConsent", "consent.dataConsent", "consent.signatureName",
     "consent.guardianName", "consent.guardianRelationship",
   ],

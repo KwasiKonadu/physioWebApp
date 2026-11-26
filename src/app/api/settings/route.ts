@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { db, route, json, parseBody, ApiError, audit, requireAuth, requirePermission, getSetting, setSetting } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
+import { PRICING_DEFAULTS } from "@/server/services/pricing";
 
 const SETTING_DEFAULTS = {
   reviewThreshold: "15",
@@ -10,6 +11,7 @@ const SETTING_DEFAULTS = {
   workingHoursEnd: "19:00",
   currency: "GHS",
   timezone: "Africa/Accra",
+  ...PRICING_DEFAULTS,
 } as const;
 
 const SETTING_KEYS = Object.keys(SETTING_DEFAULTS) as (keyof typeof SETTING_DEFAULTS)[];
@@ -21,6 +23,11 @@ async function loadSettings(clinicId: string): Promise<{
   workingHoursEnd: string;
   currency: string;
   timezone: string;
+  sessionPriceCents: number;
+  packageSessions: number;
+  packagePriceCents: number;
+  packageValidityDays: number;
+  registrationFeeCents: number;
 }> {
   const entries = await Promise.all(
     SETTING_KEYS.map(async (key) => ({ key, value: await getSetting(clinicId, key, SETTING_DEFAULTS[key]) }))
@@ -33,30 +40,31 @@ async function loadSettings(clinicId: string): Promise<{
     workingHoursEnd: raw.workingHoursEnd,
     currency: raw.currency,
     timezone: raw.timezone,
+    sessionPriceCents: parseInt(raw.sessionPriceCents, 10) || 0,
+    packageSessions: parseInt(raw.packageSessions, 10) || 4,
+    packagePriceCents: parseInt(raw.packagePriceCents, 10) || 0,
+    packageValidityDays: parseInt(raw.packageValidityDays, 10) || 90,
+    registrationFeeCents: parseInt(raw.registrationFeeCents, 10) || 0,
   };
 }
 
 export const GET = route(async (req) => {
   const auth = requireAuth(req);
 
-  const [clinic, branches, settings, services, serviceCategories, packages, providers] = await Promise.all([
+  const [clinic, branches, settings, providers] = await Promise.all([
     db.clinic.findUnique({
       where: { id: auth.clinicId },
       select: { id: true, name: true, code: true, address: true, phone: true, email: true, timezone: true, currency: true },
     }),
     db.branch.findMany({ where: { clinicId: auth.clinicId }, orderBy: { name: "asc" } }),
     loadSettings(auth.clinicId),
-    // counts for the "Services, Packages & Insurance" summary card (saves 3 list requests)
-    db.service.count({ where: { clinicId: auth.clinicId } }),
-    db.service.findMany({ where: { clinicId: auth.clinicId }, select: { category: true }, distinct: ["category"] }),
-    db.packageDefinition.count({ where: { clinicId: auth.clinicId } }),
     db.insuranceProvider.count({ where: { clinicId: auth.clinicId } }),
   ]);
   if (!clinic || clinic.id !== auth.clinicId) throw new ApiError(404, "Clinic not found");
 
   return json({
     clinic, branches, settings,
-    billingCounts: { services, serviceCategories: serviceCategories.length, packages, providers },
+    billingCounts: { providers },
   });
 });
 
@@ -77,6 +85,11 @@ const patchSchema = z.object({
       workingHoursEnd: z.string().regex(/^\d{2}:\d{2}$/, "Use HH:MM format").optional(),
       currency: z.string().min(1).max(8).optional(),
       timezone: z.string().min(1).optional(),
+      sessionPriceCents: z.coerce.number().int().min(0).max(100_000_000).optional(),
+      packageSessions: z.coerce.number().int().min(1).max(100).optional(),
+      packagePriceCents: z.coerce.number().int().min(0).max(1_000_000_000).optional(),
+      packageValidityDays: z.coerce.number().int().min(1).max(3650).optional(),
+      registrationFeeCents: z.coerce.number().int().min(0).max(100_000_000).optional(),
     })
     .optional(),
 });
@@ -130,6 +143,10 @@ export const PATCH = route(async (req) => {
       ...(newSettings.workingHoursEnd !== undefined ? { workingHoursEnd: previousSettings.workingHoursEnd } : {}),
       ...(newSettings.currency !== undefined ? { currency: previousSettings.currency } : {}),
       ...(newSettings.timezone !== undefined ? { timezone: previousSettings.timezone } : {}),
+      ...Object.fromEntries(
+        (["sessionPriceCents", "packageSessions", "packagePriceCents", "packageValidityDays", "registrationFeeCents"] as const)
+          .filter((k) => newSettings[k] !== undefined).map((k) => [k, previousSettings[k]]),
+      ),
     },
     newValues: {
       ...(clinicUpdated && body.clinic ? { clinic: body.clinic } : {}),

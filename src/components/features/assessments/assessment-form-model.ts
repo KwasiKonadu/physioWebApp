@@ -18,6 +18,7 @@ export interface FormValues {
   oxygenSaturation: string; weightKg: string; heightCm: string;
   clinicalFindings: string; impairments: string; functionalLimitations: string;
   clinicalImpression: string; precautions: string; additionalNotes: string; therapistSignature: string;
+  diagnoses: API.DiagnosisDraft[];
 }
 
 export const EMPTY_FORM: FormValues = {
@@ -30,6 +31,11 @@ export const EMPTY_FORM: FormValues = {
   bloodPressure: "", heartRate: "", respiratoryRate: "", temperature: "", oxygenSaturation: "", weightKg: "", heightCm: "",
   clinicalFindings: "", impairments: "", functionalLimitations: "", clinicalImpression: "",
   precautions: "", additionalNotes: "", therapistSignature: "",
+  diagnoses: [],
+};
+
+export const EMPTY_DIAGNOSIS: API.DiagnosisDraft = {
+  title: "", category: "", bodyPart: "", affectedSide: "", severity: "", explanation: "", provisional: false,
 };
 
 export const SECTIONS = [
@@ -40,6 +46,7 @@ export const SECTIONS = [
   { key: "functional", label: "Functional assessment", icon: "Accessibility" },
   { key: "vitals", label: "Vital signs", icon: "HeartPulse" },
   { key: "findings", label: "Clinical findings", icon: "ClipboardCheck" },
+  { key: "diagnosis", label: "Diagnosis", icon: "FileText" },
   { key: "review", label: "Review & complete", icon: "ListChecks" },
 ] as const;
 
@@ -90,6 +97,12 @@ export function toFormValues(d: API.AssessmentDetail): FormValues {
     clinicalFindings: d.clinicalFindings || "", impairments: d.impairments || "",
     functionalLimitations: d.functionalLimitations || "", clinicalImpression: d.clinicalImpression || "",
     precautions: d.precautions || "", additionalNotes: d.additionalNotes || "", therapistSignature: d.therapistSignature || "",
+    diagnoses: (d.diagnoses || []).map((x) => ({
+      id: x.id, title: x.title, category: (x as { category?: string }).category || "",
+      bodyPart: (x as { bodyPart?: string | null }).bodyPart || "", affectedSide: (x as { affectedSide?: string | null }).affectedSide || "",
+      severity: (x as { severity?: string | null }).severity || "", explanation: (x as { explanation?: string | null }).explanation || "",
+      provisional: x.provisional,
+    })),
   };
 }
 
@@ -99,10 +112,10 @@ export function numOrNull(v?: string | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function buildPayload(v: FormValues, opts: { episodeId: string; therapistId: string; status: "DRAFT" | "COMPLETED" }): Record<string, unknown> {
+export function buildPayload(v: FormValues, opts: { patientId: string; therapistId: string; status: "DRAFT" | "COMPLETED"; includeDiagnoses: boolean }): Record<string, unknown> {
   const bodyPart = v.bodyPart.trim() || null;
   return {
-    episodeId: opts.episodeId,
+    patientId: opts.patientId,
     therapistId: opts.therapistId,
     status: opts.status,
     primaryComplaint: v.primaryComplaint.trim() || null,
@@ -142,6 +155,16 @@ export function buildPayload(v: FormValues, opts: { episodeId: string; therapist
     precautions: v.precautions.trim() || null,
     additionalNotes: v.additionalNotes.trim() || null,
     therapistSignature: v.therapistSignature.trim() || null,
+    // a correction draft doesn't own diagnoses — those are revised from the Diagnoses tab
+    ...(opts.includeDiagnoses ? {
+      diagnoses: (v.diagnoses || [])
+        .filter((d) => d.title.trim() || d.category)
+        .map((d) => ({
+          id: d.id, title: d.title.trim(), category: d.category,
+          bodyPart: d.bodyPart || null, affectedSide: d.affectedSide || null, severity: d.severity || null,
+          explanation: d.explanation.trim() || null, provisional: d.provisional,
+        })),
+    } : {}),
     rom: (v.rom || [])
       .filter((r) => r.bodyPart.trim() && r.movement.trim() && r.side)
       .map((r) => ({
@@ -161,7 +184,7 @@ export function buildPayload(v: FormValues, opts: { episodeId: string; therapist
   };
 }
 
-export function validateForComplete(v: FormValues): { section: number; message: string } | null {
+export function validateForComplete(v: FormValues, opts: { requireDiagnosis: boolean } = { requireDiagnosis: true }): { section: number; message: string } | null {
   if (!v.primaryComplaint.trim()) return { section: 1, message: "Primary complaint is required to complete an assessment" };
   const romIdx = (v.rom || []).findIndex((r) => (r.bodyPart || r.movement || r.side || r.activeRom || r.passiveRom || r.normalValue) && (!r.bodyPart || !r.movement || !r.side));
   if (romIdx >= 0) return { section: 3, message: `ROM row ${romIdx + 1}: body part, movement and side are required (or clear the row)` };
@@ -169,5 +192,11 @@ export function validateForComplete(v: FormValues): { section: number; message: 
   if (strIdx >= 0) return { section: 3, message: `Muscle strength row ${strIdx + 1}: body part, muscle group and side are required` };
   const fnIdx = (v.functional || []).findIndex((r) => !r.activity && r.notes);
   if (fnIdx >= 0) return { section: 4, message: `Functional row ${fnIdx + 1}: choose an activity (or clear the row)` };
+  if (opts.requireDiagnosis) {
+    const dx = v.diagnoses || [];
+    if (dx.length === 0) return { section: 7, message: "Add at least one diagnosis (it can be marked provisional) to complete the assessment" };
+    const bad = dx.findIndex((d) => d.title.trim().length < 2 || !d.category);
+    if (bad >= 0) return { section: 7, message: `Diagnosis ${bad + 1}: a title and category are required` };
+  }
   return null;
 }

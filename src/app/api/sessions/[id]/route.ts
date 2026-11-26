@@ -3,19 +3,20 @@ import { z } from "zod";
 import { PERMS, labelize } from "@/lib/constants";
 import {
   db, route, json, parseBody, ApiError, audit,
-  requireAuth, requirePermission,
+  requireAuth, requirePermission, assertTherapist,
 } from "@/server/api-exports";
 
 const detailInclude = {
-  episode: {
+  diagnosis: {
     select: {
       id: true,
       title: true,
       status: true,
-      openedDate: true,
+      diagnosisDate: true,
       sessionsSinceReview: true,
       reviewThreshold: true,
       reviewDue: true,
+      totalCompletedSessions: true,
       patient: { select: { id: true, patientCode: true, firstName: true, lastName: true } },
     },
   },
@@ -53,11 +54,21 @@ export const GET = route(async (req, ctx) => {
     throw new ApiError(404, "Therapy session not found");
   }
 
-  const packageTransactions = await loadLedger(id);
-  return json({ session, packageTransactions });
+  const [packageTransactions, plan] = await Promise.all([
+    loadLedger(id),
+    // the plan governing this diagnosis (latest active / under-review version)
+    db.treatmentPlan.findFirst({
+      where: { diagnosisId: session.diagnosisId, status: { in: ["ACTIVE", "UNDER_REVIEW"] } },
+      orderBy: { version: "desc" },
+      include: { objectives: { orderBy: { id: "asc" } }, interventions: { orderBy: { id: "asc" } } },
+    }),
+  ]);
+  return json({ session, packageTransactions, plan });
 });
 
 const patchSchema = z.object({
+  therapistId: z.string().min(1).optional(),
+  therapistSignature: z.string().max(120).nullish(),
   painLevel: z.number().int().min(0).max(10).nullish(),
   painLevelEnd: z.number().int().min(0).max(10).nullish(),
   vitals: z.array(z.object({
@@ -75,6 +86,7 @@ const patchSchema = z.object({
   interventions: z.array(z.object({
     name: z.string().min(1, "Intervention name is required"),
     details: z.string().max(500).optional(),
+    notes: z.string().max(1000).optional(),
   })).max(30).optional(),
   status: z.enum(["PLANNED", "IN_PROGRESS"]).optional(),
 });
@@ -101,8 +113,14 @@ export const PATCH = route(async (req, ctx) => {
     statusChanged = true;
   }
 
+  if (body.therapistId && body.therapistId !== session.therapistId) {
+    await assertTherapist(body.therapistId, auth.clinicId);
+  }
+
   // Build scalar update data — only include explicitly provided keys (null clears the field)
   const data: Record<string, unknown> = {};
+  if (body.therapistId) data.therapistId = body.therapistId;
+  if ("therapistSignature" in body) data.therapistSignature = body.therapistSignature?.trim() || null;
   if ("painLevel" in body) data.painLevel = body.painLevel;
   if ("painLevelEnd" in body) data.painLevelEnd = body.painLevelEnd;
   if ("patientResponse" in body) data.patientResponse = body.patientResponse?.trim() || null;
@@ -124,7 +142,7 @@ export const PATCH = route(async (req, ctx) => {
       const rows = body.interventions.filter((i) => i.name.trim().length > 0);
       if (rows.length) {
         await tx.sessionIntervention.createMany({
-          data: rows.map((i) => ({ sessionId: id, name: i.name.trim(), details: i.details?.trim() || null })),
+          data: rows.map((i) => ({ sessionId: id, name: i.name.trim(), details: i.details?.trim() || null, notes: i.notes?.trim() || null })),
         });
       }
     }

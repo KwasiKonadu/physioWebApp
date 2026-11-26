@@ -1,38 +1,31 @@
 // Treatment plan form: schema, value types and small parsing helpers.
 import { z } from "zod";
+import { ymd } from "@/lib/format";
 
 export const OBJECTIVE_PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
+export const INTERVENTION_INTENSITIES = ["Low", "Moderate", "High"] as const;
 export const CUSTOM_SENTINEL = "__custom__";
 
 // ---------- schema ----------
 export const objectiveRowSchema = z.object({
-  description: z.string().min(1, "Description is required"),
-  baseline: z.string(),
+  description: z.string().min(1, "Goal name is required"),
   target: z.string(),
-  unit: z.string(),
+  timeline: z.string(),
   priority: z.string(),
-  expectedDate: z.string(),
-});
-export const milestoneRowSchema = z.object({
-  description: z.string().min(1, "Description is required"),
-  objectiveIdx: z.string(),
-  expectedDate: z.string(),
-  status: z.string(),
 });
 export const interventionRowSchema = z.object({
   name: z.string().min(1, "Name is required"),
-  description: z.string(),
+  targetArea: z.string(),
   frequency: z.string(),
   duration: z.string(),
+  intensity: z.string(),
   instructions: z.string(),
-  notes: z.string(),
 });
 
 export const buildSchema = (mode: "create" | "edit" | "revise") =>
   z.object({
-    episodeId: mode === "create" ? z.string().min(1, "Select an episode for this plan") : z.string(),
+    diagnosisId: mode === "create" ? z.string().min(1, "Select a diagnosis for this plan") : z.string(),
     objectives: z.array(objectiveRowSchema).max(30),
-    milestones: z.array(milestoneRowSchema).max(30),
     interventions: z.array(interventionRowSchema).max(30),
     sessionsPerWeek: z.string(),
     expectedTotalSessions: z.string(),
@@ -51,13 +44,22 @@ export const buildSchema = (mode: "create" | "edit" | "revise") =>
 
 export type FormValues = z.infer<ReturnType<typeof buildSchema>>;
 
-export const emptyObjective = { description: "", baseline: "", target: "", unit: "", priority: "", expectedDate: "" };
-export const emptyMilestone = { description: "", objectiveIdx: "", expectedDate: "", status: "PENDING" };
-export const emptyIntervention = { name: "", description: "", frequency: "", duration: "", instructions: "", notes: "" };
+export const emptyObjective = { description: "", target: "", timeline: "", priority: "" };
+export const emptyIntervention = { name: "", targetArea: "", frequency: "", duration: "", intensity: "", instructions: "" };
 
 export function intOrNull(v: string): number | null {
   const n = parseInt(v, 10);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Last day of the treatment period (24 sessions at 3 a week = 8 weeks from the start). "" until all three are known. */
+export function expectedEndDate(startDate: string, perWeek: string, total: string): string {
+  const rate = intOrNull(perWeek);
+  const sessions = intOrNull(total);
+  if (!startDate || !rate || !sessions) return "";
+  const [y, m, d] = startDate.split("-").map(Number);
+  const days = Math.ceil((sessions * 7) / rate);
+  return ymd(new Date(y, m - 1, d + days - 1));
 }
 
 export function dateOrNull(v: string): string | null {

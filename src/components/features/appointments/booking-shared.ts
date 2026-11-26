@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 export const DURATIONS = ["15", "30", "45", "60"] as const;
-export const OPEN_EPISODE_BLOCKED = ["DISCHARGED", "DISCONTINUED"];
+export const OPEN_DIAGNOSIS_BLOCKED = ["DISCHARGED", "DISCONTINUED"];
 
 export interface PatientOption {
   id: string;
@@ -12,7 +12,7 @@ export interface PatientOption {
   phone?: string | null;
 }
 
-export interface EpisodeOption {
+export interface DiagnosisOption {
   id: string;
   title: string;
   status: string;
@@ -21,7 +21,7 @@ export interface EpisodeOption {
 
 export const formSchema = z.object({
   patientId: z.string().min(1, "Select a patient"),
-  episodeId: z.string().optional(),
+  diagnosisId: z.string().optional(),
   therapistId: z.string().min(1, "Select a therapist"),
   date: z.string().min(1, "Pick a date"),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, "Pick a start time"),
@@ -38,18 +38,18 @@ export const formSchema = z.object({
 export type FormValues = z.infer<typeof formSchema>;
 
 /** Tolerant extraction — the Patients module API shape may evolve. */
-export function extractBundle(res: unknown): { patient: PatientOption | null; episodes: EpisodeOption[] } {
-  if (!res || typeof res !== "object") return { patient: null, episodes: [] };
+export function extractBundle(res: unknown): { patient: PatientOption | null; diagnoses: DiagnosisOption[] } {
+  if (!res || typeof res !== "object") return { patient: null, diagnoses: [] };
   const r = res as Record<string, unknown>;
   const src = (r.patient && typeof r.patient === "object" ? (r.patient as Record<string, unknown>) : r);
-  const rawEpisodes = (r.episodes ?? src.episodes ?? []) as Record<string, unknown>[];
-  const episodes = Array.isArray(rawEpisodes)
-    ? rawEpisodes.filter((e) => e && e.id).map((e) => ({ id: String(e.id), title: String(e.title ?? "Episode"), status: String(e.status ?? ""),
+  const rawDiagnoses = (r.diagnoses ?? src.diagnoses ?? []) as Record<string, unknown>[];
+  const diagnoses = Array.isArray(rawDiagnoses)
+    ? rawDiagnoses.filter((e) => e && e.id).map((e) => ({ id: String(e.id), title: String(e.title ?? "Diagnosis"), status: String(e.status ?? ""),
         therapistId: ((e.therapist as { id?: string } | null)?.id ?? (e.therapistId as string | null) ?? null) }))
     : [];
   const p = src as Record<string, unknown>;
   const patient = p.patientCode || p.firstName
     ? { id: String(p.id ?? ""), patientCode: String(p.patientCode ?? ""), firstName: String(p.firstName ?? ""), lastName: String(p.lastName ?? ""), phone: (p.phone as string) ?? null }
     : null;
-  return { patient, episodes };
+  return { patient, diagnoses };
 }

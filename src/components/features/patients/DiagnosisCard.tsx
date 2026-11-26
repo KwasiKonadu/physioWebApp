@@ -1,11 +1,11 @@
 "use client";
-// ============ Episode card: progress, hold/resume/discontinue actions, cross-module nav ============
+// ============ Diagnosis card: progress, hold/resume/discontinue actions, cross-module nav ============
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
 import { formatDate, fullName } from "@/lib/format";
-import { PERMS } from "@/lib/constants";
+import { PERMS, labelize } from "@/lib/constants";
 import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
@@ -24,18 +24,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import type { EpisodeDto } from "./hooks";
+import type { DiagnosisDto } from "./hooks";
 import { Field } from "@/components/molecules/field";
 
-const OPEN_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
+const OPEN_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
 
 interface Props {
-  episode: EpisodeDto;
+  diagnosis: DiagnosisDto;
   patientId: string;
   onChanged: () => void;
 }
 
-export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
+export default function DiagnosisCard({ diagnosis, patientId, onChanged }: Props) {
   const user = useAuthStore((s) => s.user);
   const navigate = useUIStore((s) => s.navigate);
   const canManage = hasPermission(user, PERMS.clinicalManage);
@@ -48,52 +48,51 @@ export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
 
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
-      apiFetch<EpisodeDto>(`/api/episodes/${episode.id}`, { method: "PATCH", json: body }),
+      apiFetch<DiagnosisDto>(`/api/diagnoses/${diagnosis.id}/status`, { method: "PATCH", json: body }),
     onSuccess: (_data, variables) => {
       const action = (variables as { action?: string }).action;
-      if (action === "place_on_hold") toast.success("Episode placed on hold");
-      else if (action === "resume") toast.success("Episode resumed");
-      else if (action === "discontinue") toast.success("Episode discontinued");
-      else toast.success("Episode updated");
+      if (action === "place_on_hold") toast.success("Diagnosis placed on hold");
+      else if (action === "resume") toast.success("Diagnosis resumed");
+      else if (action === "discontinue") toast.success("Diagnosis discontinued");
+      else toast.success("Diagnosis updated");
       onChanged();
     },
     onError: (e: Error) => toast.error("Update failed", { description: e.message }),
   });
 
-  const isOpen = OPEN_STATUSES.includes(episode.status);
-  const reviewPct = Math.min(100, Math.round(((episode.sessionsSinceReview || 0) / (episode.reviewThreshold || 15)) * 100));
-  const therapistName = episode.therapist ? fullName({ firstName: episode.therapist.firstName, lastName: episode.therapist.lastName }) : null;
+  const isOpen = OPEN_STATUSES.includes(diagnosis.status);
+  const reviewPct = Math.min(100, Math.round(((diagnosis.sessionsSinceReview || 0) / (diagnosis.reviewThreshold || 15)) * 100));
+  const therapistName = diagnosis.therapist ? fullName({ firstName: diagnosis.therapist.firstName, lastName: diagnosis.therapist.lastName }) : null;
 
   return (
     <div className="rounded-lg border bg-card p-4 transition-shadow hover:border-navy-300">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="code-chip">
-              EP{String(episode.episodeNumber).padStart(2, "0")}
-            </span>
-            <h3 className="truncate text-sm font-semibold">{episode.title}</h3>
-            <StatusBadge status={episode.status} />
-            {episode.reviewDue && isOpen ? (
+            <h3 className="truncate text-sm font-semibold">{diagnosis.title}</h3>
+            {diagnosis.provisional ? <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">Provisional</Badge> : null}
+            <StatusBadge status={diagnosis.status} />
+            {diagnosis.reviewDue && isOpen ? (
               <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">Review due</Badge>
             ) : null}
           </div>
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Opened {formatDate(episode.openedDate)}
-            {episode.closedDate ? ` · Closed ${formatDate(episode.closedDate)}` : ""}
+            {[labelize(diagnosis.category), diagnosis.bodyPart, diagnosis.affectedSide ? labelize(diagnosis.affectedSide) : "", diagnosis.severity ? labelize(diagnosis.severity) : ""].filter(Boolean).join(" · ")}
+            {" · "}Diagnosed {formatDate(diagnosis.diagnosisDate)}
+            {diagnosis.closedDate ? ` · Closed ${formatDate(diagnosis.closedDate)}` : ""}
             {therapistName ? ` · ${therapistName}` : " · No therapist assigned"}
-            {episode._count ? ` · ${episode._count.sessions} sessions` : ""}
+            {diagnosis._count ? ` · ${diagnosis._count.sessions} sessions` : ""}
           </p>
         </div>
 
         {canManage ? (
           <div className="flex flex-wrap items-center gap-2">
-            {episode.status === "ON_HOLD" ? (
+            {diagnosis.status === "ON_HOLD" ? (
               <Button size="sm" variant="outline" disabled={patch.isPending} onClick={() => patch.mutate({ action: "resume" })}>
                 <AtomIcon name="Play" className="mr-1.5 h-3.5 w-3.5" /> Resume
               </Button>
             ) : null}
-            {isOpen && episode.status !== "ON_HOLD" ? (
+            {isOpen && diagnosis.status !== "ON_HOLD" ? (
               <Button size="sm" variant="outline" onClick={() => { setHoldReason(""); setHoldNotes(""); setHoldOpen(true); }}>
                 <AtomIcon name="Pause" className="mr-1.5 h-3.5 w-3.5" /> Place on hold
               </Button>
@@ -112,16 +111,16 @@ export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel>Open in clinical module</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate("assessments", { episodeId: episode.id, patientId })}>
+                <DropdownMenuItem onClick={() => navigate("assessments", { diagnosisId: diagnosis.id, patientId })}>
                   <AtomIcon name="ClipboardList" className="mr-2 h-4 w-4" /> Assessments
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate("treatment-plans", { episodeId: episode.id, patientId })}>
+                <DropdownMenuItem onClick={() => navigate("treatment-plans", { diagnosisId: diagnosis.id, patientId })}>
                   <AtomIcon name="Map" className="mr-2 h-4 w-4" /> Treatment plans
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate("therapy-sessions", { episodeId: episode.id, patientId })}>
+                <DropdownMenuItem onClick={() => navigate("therapy-sessions", { diagnosisId: diagnosis.id, patientId })}>
                   <AtomIcon name="Activity" className="mr-2 h-4 w-4" /> Therapy sessions
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate("progress-reviews", { episodeId: episode.id, patientId })}>
+                <DropdownMenuItem onClick={() => navigate("progress-reviews", { diagnosisId: diagnosis.id, patientId })}>
                   <AtomIcon name="TrendingUp" className="mr-2 h-4 w-4" /> Progress reviews
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -134,9 +133,9 @@ export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
       <div className="mt-3">
         <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            {episode.sessionsSinceReview}/{episode.reviewThreshold} sessions since last review
+            {diagnosis.sessionsSinceReview}/{diagnosis.reviewThreshold} sessions since last review
             {" · "}
-            {episode.totalCompletedSessions} completed in total
+            {diagnosis.totalCompletedSessions} completed in total
           </span>
           <span>{reviewPct}%</span>
         </div>
@@ -144,13 +143,13 @@ export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
       </div>
 
       {/* hold history */}
-      {episode.holdHistory.length > 0 ? (
+      {diagnosis.holdHistory.length > 0 ? (
         <div className="mt-3 rounded-lg bg-muted/40 px-3 py-2">
           <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <AtomIcon name="PauseCircle" className="h-3.5 w-3.5" /> Hold history
           </p>
           <ul className="space-y-1">
-            {episode.holdHistory.map((h, i) => (
+            {diagnosis.holdHistory.map((h, i) => (
               <li key={i} className="text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{formatDate(h.date)}</span> — {h.reason}
                 {h.notes ? ` · ${h.notes}` : ""}
@@ -160,17 +159,17 @@ export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
         </div>
       ) : null}
 
-      {episode.notes ? (
-        <p className="mt-3 text-xs text-muted-foreground"><span className="font-medium">Notes:</span> {episode.notes}</p>
+      {diagnosis.notes ? (
+        <p className="mt-3 text-xs text-muted-foreground"><span className="font-medium">Notes:</span> {diagnosis.notes}</p>
       ) : null}
 
       {/* hold dialog */}
       <Dialog open={holdOpen} onOpenChange={setHoldOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Place episode on hold</DialogTitle>
+            <DialogTitle>Place diagnosis on hold</DialogTitle>
             <DialogDescription>
-              Pause this episode — e.g. patient travelling, awaiting surgery. The reason is recorded in the hold history.
+              Pause treatment for this diagnosis — e.g. patient travelling, awaiting surgery. The reason is recorded in the hold history.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -197,9 +196,9 @@ export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
       <AlertDialog open={discontinueOpen} onOpenChange={setDiscontinueOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Discontinue episode?</AlertDialogTitle>
+            <AlertDialogTitle>Discontinue diagnosis?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently closes the episode as discontinued. Discharged and discontinued episodes cannot be reopened.
+              This permanently closes the diagnosis as discontinued. Discharged and discontinued diagnoses cannot be reopened.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <Field label="Reason" required>
@@ -215,7 +214,7 @@ export default function EpisodeCard({ episode, patientId, onChanged }: Props) {
                 patch.mutate({ action: "discontinue", reason: discontinueReason.trim() }, { onSuccess: () => setDiscontinueOpen(false) });
               }}
             >
-              Discontinue episode
+              Discontinue diagnosis
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

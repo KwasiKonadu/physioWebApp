@@ -8,17 +8,21 @@ import { SessionsList } from "./SessionsList";
 // ---- Page root: list ↔ documentation view ----
 export default function TherapySessionsPage() {
   const router = useRouter();
-  const [episodeFilter, setEpisodeFilter] = useState<string | null>(null);
+  const [diagnosisFilter, setDiagnosisFilter] = useState<string | null>(null);
+  const [preset, setPreset] = useState<{ patientId: string; diagnosisId: string } | null>(null);
   const clearOpts = useUIStore((s) => s.clearOpts);
 
-  // Consume navOpts (sessionId / episodeId) via a store subscription so cross-module
+  // Consume navOpts (sessionId / diagnosisId) via a store subscription so cross-module
   // navigation links open the right view; appointmentId opts are left for the
   // appointments module.
   useEffect(() => {
     const consume = (opts: NavigateOpts | null) => {
       if (!opts) return;
       if (opts.sessionId) router.push(`/therapy-sessions/${opts.sessionId}`);
-      else if (opts.episodeId) setEpisodeFilter(opts.episodeId);
+      else if (opts.diagnosisId) {
+        setDiagnosisFilter(opts.diagnosisId);
+        if (opts.focusTab === "new" && opts.patientId) setPreset({ patientId: opts.patientId, diagnosisId: opts.diagnosisId });
+      }
       else return;
       clearOpts();
     };
@@ -31,8 +35,10 @@ export default function TherapySessionsPage() {
   return (
     <SessionsList
       onOpen={(id) => router.push(`/therapy-sessions/${id}`)}
-      episodeFilter={episodeFilter}
-      onClearEpisodeFilter={() => setEpisodeFilter(null)}
+      diagnosisFilter={diagnosisFilter}
+      preset={preset}
+      onPresetDone={() => setPreset(null)}
+      onClearDiagnosisFilter={() => setDiagnosisFilter(null)}
     />
   );
 }

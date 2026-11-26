@@ -5,6 +5,7 @@ import {
   requirePermission, nextInvoiceNumber,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
+import { getInsuranceDiscount, discountOf } from "@/server/services/pricing";
 import { itemsSchema, buildInvoiceItems } from "./_lib";
 
 // ---- GET: paged list + overview stats ----
@@ -13,7 +14,7 @@ export const GET = route(async (req) => {
   const page = getQueryInt(req, "page", 1);
   const pageSize = Math.min(getQueryInt(req, "pageSize", 20), 200);
   const patientId = getQuery(req, "patientId");
-  const episodeId = getQuery(req, "episodeId");
+  const diagnosisId = getQuery(req, "diagnosisId");
   const status = getQuery(req, "status");
   const arrangement = getQuery(req, "arrangement");
   const from = getQuery(req, "from");
@@ -22,7 +23,7 @@ export const GET = route(async (req) => {
 
   const where: Record<string, unknown> = { clinicId: auth.clinicId };
   if (patientId) where.patientId = patientId;
-  if (episodeId) where.episodeId = episodeId;
+  if (diagnosisId) where.diagnosisId = diagnosisId;
   if (status) where.status = status;
   if (arrangement) where.arrangement = arrangement;
   if (from || to) {
@@ -55,7 +56,7 @@ export const GET = route(async (req) => {
           take: pageSize,
           include: {
             patient: { select: { id: true, firstName: true, middleName: true, lastName: true, patientCode: true } },
-            episode: { select: { id: true, title: true, episodeNumber: true } },
+            diagnosis: { select: { id: true, title: true } },
             _count: { select: { items: true } },
             claim: { select: { id: true, claimNumber: true, status: true } },
             payments: { select: { amountCents: true, method: true } },
@@ -151,7 +152,7 @@ async function computeInvoiceStats(clinicId: string) {
 // ---- POST: create invoice (DRAFT or issue immediately) ----
 const createSchema = z.object({
   patientId: z.string().min(1),
-  episodeId: z.string().min(1).optional().nullable(),
+  diagnosisId: z.string().min(1).optional().nullable(),
   arrangement: z.enum(["PAYG", "PACKAGE", "INSURANCE"]),
   items: itemsSchema,
   discountCents: z.number().int().min(0).default(0),
@@ -167,13 +168,16 @@ export const POST = route(async (req) => {
   const patient = await db.patient.findFirst({ where: { id: body.patientId, clinicId: auth.clinicId } });
   if (!patient) throw new ApiError(404, "Patient not found");
 
-  if (body.episodeId) {
-    const episode = await db.treatmentEpisode.findFirst({ where: { id: body.episodeId, patientId: patient.id } });
-    if (!episode) throw new ApiError(404, "Episode not found for this patient");
+  if (body.diagnosisId) {
+    const diagnosis = await db.diagnosis.findFirst({ where: { id: body.diagnosisId, patientId: patient.id } });
+    if (!diagnosis) throw new ApiError(404, "Diagnosis not found for this patient");
   }
 
   const { rows, subtotalCents, insuranceCoveredCents } = await buildInvoiceItems(auth.clinicId, body.items);
-  const discountCents = Math.min(body.discountCents, subtotalCents);
+  // insurance is a discount on top of whatever plan the patient chose
+  const insurance = await getInsuranceDiscount(patient.id);
+  const insuranceDiscountCents = discountOf(subtotalCents, insurance.percent);
+  const discountCents = Math.min(body.discountCents + insuranceDiscountCents, subtotalCents);
   const totalCents = subtotalCents - discountCents;
   const invoiceNumber = await nextInvoiceNumber(auth.clinicId);
   const now = new Date();
@@ -183,14 +187,14 @@ export const POST = route(async (req) => {
       clinicId: auth.clinicId,
       invoiceNumber,
       patientId: patient.id,
-      episodeId: body.episodeId || null,
+      diagnosisId: body.diagnosisId || null,
       arrangement: body.arrangement,
       status: body.issue ? "UNPAID" : "DRAFT",
       subtotalCents,
       discountCents,
       totalCents,
       paidCents: 0,
-      insuranceCoveredCents: body.arrangement === "INSURANCE" ? insuranceCoveredCents : 0,
+      insuranceCoveredCents: insuranceDiscountCents,
       notes: body.notes || null,
       issuedById: body.issue ? auth.userId : null,
       issuedAt: now,

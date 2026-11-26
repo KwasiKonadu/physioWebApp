@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/molecules/page-header";
-import { TopBarTitle } from "@/components/templates/topbar-slots";
 import { DataToolbar } from "@/components/molecules/data-toolbar";
 import { CardGrid } from "@/components/molecules/card-grid";
 import { ViewToggle } from "@/components/molecules/view-toggle";
@@ -132,7 +131,6 @@ export default function PatientsDirectory({ onOpen }: Props) {
 
   return (
     <div>
-      <TopBarTitle><h1 className="truncate text-lg font-semibold text-navy-800">Patient Management</h1></TopBarTitle>
       <PageHeader
         title="Patient Management"
         description="Register new patients, manage records and open treatment profiles"

@@ -1,5 +1,5 @@
 "use client";
-// ============ Patient profile: header + 7 tabs (overview, episodes, appointments, billing, history, contacts, referrals) ============
+// ============ Patient profile: header + 5 tabs (overview, care, appointments, billing, history) ============
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,17 +21,14 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, UnderlineTabsList, UnderlineTabsTrigger } from "@/components/ui/tabs";
 import { usePatient, type InsuranceDto } from "./hooks";
-import { PAYMENT_TONES, ContactDraft, HistoryDraft } from "./patient-profile-shared";
-import { NewEpisodeDialog } from "./NewEpisodeDialog";
+import { PAYMENT_TONES, HistoryDraft } from "./patient-profile-shared";
 import { EditPatientDialog } from "./EditPatientDialog";
 import { InsuranceDialog } from "./InsuranceDialog";
 import { OverviewTab } from "./OverviewTab";
-import { EpisodesTab } from "./EpisodesTab";
+import { CareTab } from "./CareTab";
 import { AppointmentsTab } from "./AppointmentsTab";
 import { BillingTab } from "./BillingTab";
 import { HistoryTab } from "./HistoryTab";
-import { ContactsTab } from "./ContactsTab";
-import { ReferralsTab } from "./ReferralsTab";
 
 interface Props {
   patientId: string;
@@ -49,11 +46,9 @@ export default function PatientProfile({ patientId, onBack }: Props) {
   const canBook = hasPermission(user, PERMS.appointmentsManage);
   const canBill = hasPermission(user, PERMS.billingManage);
 
-  const [newEpisodeOpen, setNewEpisodeOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const appointmentTherapists = useAppointmentTherapists();
-  const [contactDraft, setContactDraft] = useState<ContactDraft[] | null>(null);
   const [historyDraft, setHistoryDraft] = useState<HistoryDraft[] | null>(null);
   const [insuranceDialog, setInsuranceDialog] = useState<{ open: boolean; entry: InsuranceDto | null }>({ open: false, entry: null });
 
@@ -99,18 +94,6 @@ export default function PatientProfile({ patientId, onBack }: Props) {
   const name = fullName({ firstName: patient.firstName, middleName: patient.middleName, lastName: patient.lastName });
   const consent = bundle.consents[0];
   const contacts = bundle.emergencyContacts;
-
-  // ---- contacts editing ----
-  const startContactEdit = () => setContactDraft(contacts.map((c) => ({ fullName: c.fullName, relationship: c.relationship, phone: c.phone, altPhone: c.altPhone || "", address: c.address || "", isNextOfKin: c.isNextOfKin })));
-  const saveContacts = () => {
-    const draft = (contactDraft || []).filter((c) => c.fullName.trim() || c.relationship.trim() || c.phone.trim());
-    const invalid = draft.find((c) => !c.fullName.trim() || !c.relationship.trim() || !c.phone.trim());
-    if (invalid) {
-      toast.error("Every contact needs a name, relationship and phone — or remove the empty row.");
-      return;
-    }
-    patchMutation.mutate({ emergencyContacts: draft }, { onSuccess: () => setContactDraft(null) });
-  };
 
   // ---- medical history editing ----
   const startHistoryEdit = () => setHistoryDraft(bundle.medicalHistory.map((m) => ({ type: m.type, name: m.name, details: m.details || "" })));
@@ -212,9 +195,9 @@ export default function PatientProfile({ patientId, onBack }: Props) {
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <StatusBadge status={patient.currentStatus} />
                 <Badge variant="outline" className={PAYMENT_TONES[patient.paymentArrangement] || ""}>{labelize(patient.paymentArrangement)}</Badge>
-                {bundle.stats.openEpisodes > 0 ? (
+                {bundle.stats.openDiagnoses > 0 ? (
                   <Badge variant="outline" className="border-slate-200 bg-slate-100 text-slate-600">
-                    {bundle.stats.openEpisodes} open episode{bundle.stats.openEpisodes > 1 ? "s" : ""}
+                    {bundle.stats.openDiagnoses} open diagnos{bundle.stats.openDiagnoses > 1 ? "es" : "is"}
                   </Badge>
                 ) : null}
               </div>
@@ -227,13 +210,8 @@ export default function PatientProfile({ patientId, onBack }: Props) {
               </Button>
             ) : null}
             {canClinicalManage ? (
-              <Button onClick={() => setNewEpisodeOpen(true)}>
-                <AtomIcon name="Stethoscope" className="mr-2 h-4 w-4" /> New episode
-              </Button>
-            ) : null}
-            {canBook ? (
-              <Button variant="outline" onClick={() => setBookingOpen(true)}>
-                <AtomIcon name="CalendarPlus" className="mr-2 h-4 w-4" /> Book appointment
+              <Button onClick={() => navigate("assessments", { patientId, newAssessment: true })}>
+                <AtomIcon name="ClipboardPlus" className="mr-2 h-4 w-4" /> Make assessment
               </Button>
             ) : null}
             {canBill ? (
@@ -246,38 +224,29 @@ export default function PatientProfile({ patientId, onBack }: Props) {
         </div>
         <UnderlineTabsList className="border-0 px-4 md:px-6">
           <UnderlineTabsTrigger value="overview"><AtomIcon name="User" className="h-4 w-4" />Overview</UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="episodes"><AtomIcon name="Stethoscope" className="h-4 w-4" />Episodes ({bundle.episodes.length})</UnderlineTabsTrigger>
+          <UnderlineTabsTrigger value="care"><AtomIcon name="Stethoscope" className="h-4 w-4" />Care ({bundle.diagnoses.length})</UnderlineTabsTrigger>
           <UnderlineTabsTrigger value="appointments"><AtomIcon name="CalendarDays" className="h-4 w-4" />Appointments</UnderlineTabsTrigger>
           <UnderlineTabsTrigger value="billing"><AtomIcon name="Receipt" className="h-4 w-4" />Billing</UnderlineTabsTrigger>
           <UnderlineTabsTrigger value="history"><AtomIcon name="HeartPulse" className="h-4 w-4" />Medical history</UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="contacts"><AtomIcon name="PhoneCall" className="h-4 w-4" />Contacts & consent</UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="referrals"><AtomIcon name="Share2" className="h-4 w-4" />Referrals</UnderlineTabsTrigger>
         </UnderlineTabsList>
       </div>
 
         {/* ============ OVERVIEW ============ */}
-        <OverviewTab bundle={bundle} canManagePatients={canManagePatients} consent={consent} contacts={contacts} name={name} patient={patient} />
+        <OverviewTab bundle={bundle} canManagePatients={canManagePatients} consent={consent} contacts={contacts} name={name} patient={patient} savingContacts={patchMutation.isPending} onSaveContacts={(emergencyContacts, done) => patchMutation.mutate({ emergencyContacts }, { onSuccess: done })} />
 
-        {/* ============ EPISODES ============ */}
-        <EpisodesTab bundle={bundle} canClinicalManage={canClinicalManage} invalidate={invalidate} name={name} patient={patient} patientId={patientId} setNewEpisodeOpen={setNewEpisodeOpen} />
+        {/* ============ CARE: assessments + diagnoses ============ */}
+        <CareTab bundle={bundle} canClinicalManage={canClinicalManage} invalidate={invalidate} patientId={patientId} />
 
         {/* ============ APPOINTMENTS ============ */}
-        <AppointmentsTab bundle={bundle} navigate={navigate} patientId={patientId} />
+        <AppointmentsTab bundle={bundle} navigate={navigate} patientId={patientId} canBook={canBook} onBook={() => setBookingOpen(true)} />
 
         {/* ============ BILLING ============ */}
         <BillingTab bundle={bundle} name={name} navigate={navigate} patient={patient} patientId={patientId} canBill={canBill} canManagePatients={canManagePatients} removeInsurance={removeInsurance} setInsuranceDialog={setInsuranceDialog} onChangeArrangement={() => setEditOpen(true)} />
 
         {/* ============ MEDICAL HISTORY ============ */}
         <HistoryTab bundle={bundle} canManagePatients={canManagePatients} historyByType={historyByType} historyDraft={historyDraft} name={name} patchMutation={patchMutation} patient={patient} saveHistory={saveHistory} setHistoryDraft={setHistoryDraft} startHistoryEdit={startHistoryEdit} />
-
-        {/* ============ CONTACTS & CONSENT ============ */}
-        <ContactsTab canManagePatients={canManagePatients} consent={consent} contactDraft={contactDraft} contacts={contacts} name={name} patchMutation={patchMutation} saveContacts={saveContacts} setContactDraft={setContactDraft} startContactEdit={startContactEdit} />
-
-        {/* ============ REFERRALS ============ */}
-        <ReferralsTab bundle={bundle} patient={patient} />
       </Tabs>
 
-      {/* ---------- new episode dialog ---------- */}
       <BookingDialog
         open={bookingOpen}
         onOpenChange={(o) => { setBookingOpen(o); if (!o) invalidate(); }}
@@ -285,7 +254,6 @@ export default function PatientProfile({ patientId, onBack }: Props) {
         therapists={appointmentTherapists.data || []}
       />
       <EditPatientDialog open={editOpen} onOpenChange={setEditOpen} patient={patient} onSaved={invalidate} />
-      <NewEpisodeDialog open={newEpisodeOpen} onOpenChange={setNewEpisodeOpen} patientId={patientId} patientName={name} onCreated={invalidate} />
 
       {/* ---------- insurance dialog (remounted per target entry) ---------- */}
       {insuranceDialog.open ? (

@@ -65,13 +65,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
 // ---- Patient ----
 export const GENDERS = ["MALE", "FEMALE", "OTHER"] as const;
 export const MARITAL_STATUSES = ["SINGLE", "MARRIED", "DIVORCED", "WIDOWED"] as const;
-export const PAYMENT_ARRANGEMENTS = ["PAYG", "PACKAGE", "INSURANCE"] as const;
+// Insurance is not a payment plan: it is a discount that applies on top of either plan.
+export const PAYMENT_ARRANGEMENTS = ["PAYG", "PACKAGE"] as const;
 export const REFERRAL_SOURCES = ["DOCTOR", "HOSPITAL", "PROFESSIONAL", "PATIENT", "FAMILY_FRIEND", "SOCIAL_MEDIA", "WEBSITE", "WALK_IN", "OTHER"] as const;
 export const MEDICAL_HISTORY_TYPES = ["CONDITION", "SURGERY", "INJURY", "MEDICATION", "ALLERGY", "OTHER"] as const;
-export const PATIENT_STATUSES = ["NO_EPISODE", "AWAITING_ASSESSMENT", "IN_TREATMENT", "ON_HOLD", "UNDER_REVIEW", "DISCHARGED"] as const;
+export const PATIENT_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "IN_TREATMENT", "ON_HOLD", "UNDER_REVIEW", "DISCHARGED"] as const;
 
-// ---- Episodes ----
-export const EPISODE_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW", "DISCHARGED", "DISCONTINUED"] as const;
+// ---- Diagnoses (the clinical case: plans, sessions, reviews and discharge hang off it) ----
+export const DIAGNOSIS_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW", "DISCHARGED", "DISCONTINUED"] as const;
 
 // ---- Appointments ----
 export const APPOINTMENT_STATUSES = ["SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW", "RESCHEDULED", "ATTENDED_NO_TREATMENT"] as const;
@@ -83,7 +84,6 @@ export const SESSION_STATUSES = ["PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELL
 // ---- Plans ----
 export const PLAN_STATUSES = ["DRAFT", "ACTIVE", "UNDER_REVIEW", "REVISED", "COMPLETED", "DISCONTINUED"] as const;
 export const OBJECTIVE_STATUSES = ["PENDING", "IN_PROGRESS", "ACHIEVED", "NOT_ACHIEVED", "NLA"] as const;
-export const MILESTONE_STATUSES = ["PENDING", "IN_PROGRESS", "ACHIEVED", "NOT_ACHIEVED"] as const;
 export const PLAN_INTERVENTIONS = ["Manual therapy", "Therapeutic exercises", "Electrotherapy", "Ultrasound", "Heat therapy", "Cold therapy", "Stretching", "Strengthening", "Gait training", "Balance training", "Postural correction"] as const;
 
 // ---- Assessments ----
@@ -145,10 +145,10 @@ export const STATUS_TONE: Record<string, "neutral" | "info" | "success" | "warni
   NO_SHOW: "danger", RESCHEDULED: "warning", ATTENDED_NO_TREATMENT: "warning",
   // sessions
   PLANNED: "info", IN_PROGRESS: "teal",
-  // episodes / patients
+  // diagnoses / patients
   AWAITING_ASSESSMENT: "warning", ASSESSMENT_IN_PROGRESS: "info", AWAITING_PLAN: "warning",
   ACTIVE_TREATMENT: "success", ON_HOLD: "warning", UNDER_REVIEW: "info",
-  DISCHARGED: "neutral", DISCONTINUED: "danger", NO_EPISODE: "neutral", IN_TREATMENT: "success",
+  DISCHARGED: "neutral", DISCONTINUED: "danger", IN_TREATMENT: "success",
   // billing
   UNPAID: "danger", PARTIAL: "warning", PAID: "success", DRAFT: "neutral", ACTIVE: "success",
   EXHAUSTED: "warning", EXPIRED: "neutral", EXHAUSTED_PKG: "warning",

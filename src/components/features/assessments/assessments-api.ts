@@ -9,12 +9,10 @@ export interface ListRes<T> { items: T[]; total: number; page: number; pageSize:
 
 export interface PatientLite {
   id: string; patientCode?: string | null; firstName?: string | null; lastName?: string | null;
-  currentStatus?: string | null; phone?: string | null;
+  currentStatus?: string | null; phone?: string | null; assignedTherapistId?: string | null;
 }
-export interface EpisodeLite {
-  id: string; title?: string | null; status?: string | null; episodeNumber?: number;
-  openedDate?: string | null; patient?: PatientLite | null; therapist?: { id?: string; firstName?: string; lastName?: string } | null;
-}
+/** A diagnosis as shown next to an assessment. */
+export interface DiagnosisLite { id: string; title: string; status: string; provisional: boolean }
 export interface StaffLite {
   id: string; firstName: string; lastName: string; jobTitle?: string | null;
   isTherapist?: boolean; employmentStatus?: string; staffRole?: string;
@@ -32,17 +30,19 @@ export interface FunctionalRow { id?: string; activity: string; difficulty?: num
 export interface TherapistInfo { id?: string; firstName?: string | null; lastName?: string | null; jobTitle?: string | null }
 
 export interface AssessmentListItem {
-  id: string; episodeId: string; therapistId: string; assessmentDate: string; status: string;
+  id: string; patientId: string; correctedFromId?: string | null; therapistId: string; assessmentDate: string; status: string;
   primaryComplaint?: string | null; bodyPart?: string | null; affectedSide?: string | null;
   painCurrent?: number | null; painWorst?: number | null; painLowest?: number | null;
   completedAt?: string | null; createdAt?: string;
-  episode?: EpisodeLite | null;
+  patient?: PatientLite | null;
+  diagnoses?: DiagnosisLite[];
   therapist?: TherapistInfo | null;
   therapistName?: string | null;
   _count?: { romMeasurements?: number; strengthMeasurements?: number; functionalItems?: number };
 }
 
 export interface AssessmentDetail extends AssessmentListItem {
+  diagnoses?: DiagnosisListItem[];
   duration?: string | null; onset?: string | null; cause?: string | null;
   aggravating?: string | null; relieving?: string | null;
   previousTreatment?: string | null; additionalHistory?: string | null;
@@ -57,14 +57,25 @@ export interface AssessmentDetail extends AssessmentListItem {
   romMeasurements?: RomRow[]; strengthMeasurements?: StrengthRow[]; functionalItems?: FunctionalRow[];
 }
 
-export interface DiagnosisChangeEntry { date: string; from: string; justification: string; by: string }
+export interface DiagnosisChangeEntry {
+  date: string; from: string; justification: string; by: string;
+  previous?: { title: string; category: string; bodyPart?: string | null; affectedSide?: string | null; severity?: string | null; explanation?: string | null; provisional: boolean };
+}
+
+/** A diagnosis row inside the assessment form (not yet, or already, saved). */
+export interface DiagnosisDraft {
+  id?: string; title: string; category: string; bodyPart: string; affectedSide: string; severity: string;
+  explanation: string; provisional: boolean;
+}
 
 export interface DiagnosisListItem {
-  id: string; episodeId: string; title: string; category: string;
+  id: string; patientId: string; assessmentId: string; title: string; category: string;
   bodyPart?: string | null; affectedSide?: string | null; severity?: string | null;
   explanation?: string | null; provisional: boolean; diagnosisDate: string; status: string;
   therapistId: string; changeHistory?: string | null; createdAt?: string;
-  episode?: EpisodeLite | null;
+  totalCompletedSessions?: number; sessionsSinceReview?: number; reviewThreshold?: number; reviewDue?: boolean;
+  patient?: PatientLite | null;
+  assessment?: { id: string; status: string; assessmentDate: string; painCurrent?: number | null; painWorst?: number | null } | null;
   therapistName?: string | null;
 }
 
@@ -80,7 +91,7 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
 
 // ---- assessments ----
 export function fetchAssessments(params: {
-  episodeId?: string; patientId?: string; status?: string; search?: string; page?: number; pageSize?: number; stats?: boolean;
+  patientId?: string; status?: string; search?: string; page?: number; pageSize?: number; stats?: boolean;
 }): Promise<ListRes<AssessmentListItem> & { stats?: { total: number; drafts: number; completed: number } }> {
   return apiFetch<ListRes<AssessmentListItem> & { stats?: { total: number; drafts: number; completed: number } }>(`/api/assessments${qs(params)}`);
 }
@@ -94,9 +105,18 @@ export function updateAssessment(id: string, body: Record<string, unknown>): Pro
   return apiFetch<AssessmentDetail>(`/api/assessments/${id}`, { method: "PATCH", json: body });
 }
 
+// ---- pending (to-do) list ----
+export interface PendingAssessment {
+  stage: "AWAITING" | "DRAFT"; since: string; assessmentId: string | null; patient: PatientLite;
+  therapistName: string | null; complaint: string | null; correction: boolean;
+}
+export function fetchPendingAssessments(params: { stage?: string; search?: string; page?: number; pageSize?: number }) {
+  return apiFetch<ListRes<PendingAssessment> & { stats: { awaiting: number; drafts: number } }>(`/api/assessments/pending${qs(params)}`);
+}
+
 // ---- diagnoses ----
 export function fetchDiagnoses(params: {
-  episodeId?: string; patientId?: string; status?: string; category?: string; search?: string; page?: number; pageSize?: number;
+  assessmentId?: string; patientId?: string; status?: string; category?: string; search?: string; page?: number; pageSize?: number;
 }): Promise<ListRes<DiagnosisListItem>> {
   return apiFetch<ListRes<DiagnosisListItem>>(`/api/diagnoses${qs(params)}`);
 }
@@ -121,28 +141,28 @@ function extractItems<T>(payload: unknown): T[] {
   if (Array.isArray(payload)) return payload as T[];
   const p = payload as Record<string, unknown> | null | undefined;
   if (!p) return [];
-  const arr = p.items ?? p.patients ?? p.staff ?? p.episodes ?? p.data;
+  const arr = p.items ?? p.patients ?? p.staff ?? p.diagnoses ?? p.data;
   return Array.isArray(arr) ? (arr as T[]) : [];
 }
 
-export async function searchPatients(search: string): Promise<PatientLite[]> {
+export async function searchPatients(search: string, hasActivePlan?: boolean): Promise<PatientLite[]> {
   try {
-    const res = await apiFetch<unknown>(`/api/patients${qs({ search, page: 1, pageSize: 20 })}`);
+    const res = await apiFetch<unknown>(`/api/patients${qs({ search, page: 1, pageSize: 20, hasActivePlan: hasActivePlan ? "true" : undefined })}`);
     return extractItems<PatientLite>(res);
   } catch {
     return [];
   }
 }
 
-export interface PatientBundle { patient: PatientLite; episodes: EpisodeLite[] }
+export interface PatientBundle { patient: PatientLite; diagnoses: DiagnosisLite[] }
 
 export async function fetchPatientBundle(patientId: string): Promise<PatientBundle | null> {
   try {
     const res = await apiFetch<Record<string, unknown>>(`/api/patients/${patientId}?view=summary`);
     const root = (res ?? {}) as Record<string, unknown>;
     const maybePatient = (root.patient ?? root) as Record<string, unknown>;
-    const rawEps = root.episodes ?? maybePatient?.episodes ?? [];
-    const episodes = Array.isArray(rawEps) ? (rawEps as EpisodeLite[]) : [];
+    const rawDx = root.diagnoses ?? maybePatient?.diagnoses ?? [];
+    const diagnoses = Array.isArray(rawDx) ? (rawDx as DiagnosisLite[]) : [];
     const patient: PatientLite = {
       id: (maybePatient?.id as string) || patientId,
       patientCode: (maybePatient?.patientCode as string) ?? null,
@@ -150,8 +170,9 @@ export async function fetchPatientBundle(patientId: string): Promise<PatientBund
       lastName: (maybePatient?.lastName as string) ?? "",
       currentStatus: (maybePatient?.currentStatus as string) ?? null,
       phone: (maybePatient?.phone as string) ?? null,
+      assignedTherapistId: (maybePatient?.assignedTherapistId as string) ?? null,
     };
-    return { patient, episodes };
+    return { patient, diagnoses };
   } catch {
     return null;
   }
@@ -164,11 +185,6 @@ export const activeTherapists = (items: StaffLite[]): StaffLite[] =>
 export function useActiveTherapists(enabled = true) {
   return useTherapistOptions(activeTherapists, enabled);
 }
-
-// Episode statuses that accept new assessments / diagnoses
-export const OPEN_EPISODE_STATUSES = [
-  "AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW",
-];
 
 // ---- small debounce hook ----
 export function useDebounced<T>(value: T, delay = 300): T {

@@ -1,5 +1,5 @@
 "use client";
-// FEATURE: discharges module — stats, discharge records table, initiation workflow (episode → reason).
+// FEATURE: discharges module — stats, discharge records table, initiation workflow (diagnosis → reason).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
@@ -18,8 +18,8 @@ import { DataToolbar } from "@/components/molecules/data-toolbar";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
-import { EpisodePickerDialog } from "../progress-reviews/EpisodePickerDialog";
-import type { DischargesListResponse, PickerEpisode } from "../progress-reviews/types";
+import { DiagnosisPickerDialog } from "../progress-reviews/DiagnosisPickerDialog";
+import type { DischargesListResponse, PickerDiagnosis } from "../progress-reviews/types";
 import { useUrlState } from "@/hooks/use-url-state";
 
 export default function DischargesPage() {
@@ -34,7 +34,7 @@ export default function DischargesPage() {
   const [pageSize] = useState(10);
   const [statusFilter, setStatusFilter] = useUrlState("dc_status", "ALL");
   const [initiateOpen, setInitiateOpen] = useState(false);
-  const [pendingEpisode, setPendingEpisode] = useState<PickerEpisode | null>(null);
+  const [pendingDiagnosis, setPendingDiagnosis] = useState<PickerDiagnosis | null>(null);
   const [reason, setReason] = useState("");
 
   const listQuery = useQuery({
@@ -48,28 +48,28 @@ export default function DischargesPage() {
   });
 
   const initiate = useMutation({
-    mutationFn: (opts: { episodeId: string; reason: string }) =>
-      apiFetch<{ discharge: { id: string } }>("/api/discharges", { method: "POST", json: { episodeId: opts.episodeId, reason: opts.reason } }),
+    mutationFn: (opts: { diagnosisId: string; reason: string }) =>
+      apiFetch<{ discharge: { id: string } }>("/api/discharges", { method: "POST", json: { diagnosisId: opts.diagnosisId, reason: opts.reason } }),
     onSuccess: (data) => {
       toast.success("Discharge record created");
       qc.invalidateQueries({ queryKey: ["discharges"] });
-      qc.invalidateQueries({ queryKey: ["picker-episodes"] });
-      if (navEpisodeId) clearOpts();
+      qc.invalidateQueries({ queryKey: ["picker-diagnoses"] });
+      if (navDiagnosisId) clearOpts();
       router.push(`/discharges/${data.discharge.id}`);
-      setPendingEpisode(null);
+      setPendingDiagnosis(null);
       setReason("");
     },
     onError: (err: Error) => toast.error(err.message || "Could not initiate discharge"),
   });
 
-  // Cross-module navigation (e.g. review decision DISCHARGE) → open the picker preselected to that episode.
+  // Cross-module navigation (e.g. review decision DISCHARGE) → open the picker preselected to that diagnosis.
   // Derived from the store (no effect/setState): closing the picker clears navOpts.
-  const navEpisodeId = navOpts?.episodeId ?? null;
-  const pickerOpen = initiateOpen || !!navEpisodeId;
+  const navDiagnosisId = navOpts?.diagnosisId ?? null;
+  const pickerOpen = initiateOpen || !!navDiagnosisId;
   const closePicker = (open: boolean) => {
     if (!open) {
       setInitiateOpen(false);
-      if (navEpisodeId) clearOpts();
+      if (navDiagnosisId) clearOpts();
     } else {
       setInitiateOpen(true);
     }
@@ -83,14 +83,14 @@ export default function DischargesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Discharges"
-        description="Therapist-led discharge records — final assessment, outcomes, home programme and episode closure"
+        description="Therapist-led discharge records — final assessment, outcomes, home programme and diagnosis closure"
         icon="LogOut"
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Draft" value={stats ? stats.draft : "—"} icon="FileEdit" tone="sky" loading={listQuery.isLoading} hint="Records being prepared" />
         <StatCard label="Pending sign-off" value={stats ? stats.pending : "—"} icon="PenLine" tone="amber" loading={listQuery.isLoading} hint="Awaiting therapist signature" />
-        <StatCard label="Completed" value={stats ? stats.completed : "—"} icon="CheckCircle2" tone="emerald" loading={listQuery.isLoading} hint="Signed — episodes closed" />
+        <StatCard label="Completed" value={stats ? stats.completed : "—"} icon="CheckCircle2" tone="emerald" loading={listQuery.isLoading} hint="Signed — diagnoses closed" />
       </div>
 
       <div className="mb-1.5">
@@ -125,7 +125,7 @@ export default function DischargesPage() {
           <EmptyState
             icon="LogOut"
             title="No discharge records"
-            description="Initiate a discharge from any open episode — outstanding payments never block the process."
+            description="Initiate a discharge from any open diagnosis — outstanding payments never block the process."
           />
         }
         pagination={{ page: data?.page || page, pageSize: data?.pageSize || pageSize, total: data?.total || 0, onPageChange: setPage }}
@@ -140,33 +140,33 @@ export default function DischargesPage() {
               </>
             ),
           },
-          { id: "episode", header: "Episode", className: "max-w-56 truncate", cell: (d) => d.episode.title },
+          { id: "diagnosis", header: "Diagnosis", className: "max-w-56 truncate", cell: (d) => d.diagnosis.title },
           { id: "reason", header: "Reason", className: "max-w-56 truncate", cell: (d) => <span className="text-sm text-muted-foreground">{d.reason}</span> },
           { id: "status", header: "Status", cell: (d) => <StatusBadge status={d.status} /> },
           { id: "followup", header: "Follow-up", cell: (d) => <span className="text-sm text-muted-foreground">{d.followUpType ? labelize(d.followUpType) : "—"}</span> },
         ]}
       />
 
-      {/* Initiate: pick an open episode */}
-      <EpisodePickerDialog
+      {/* Initiate: pick an open diagnosis */}
+      <DiagnosisPickerDialog
         open={pickerOpen}
         onOpenChange={closePicker}
-        endpoint="/api/discharges/episodes"
+        endpoint="/api/discharges/diagnoses"
         title="Initiate discharge"
-        description="Search any open episode — closed episodes cannot be discharged."
-        preselectedEpisodeId={navEpisodeId}
-        onPicked={(ep) => setPendingEpisode(ep)}
+        description="Search any open diagnosis — closed diagnoses cannot be discharged."
+        preselectedDiagnosisId={navDiagnosisId}
+        onPicked={(ep) => setPendingDiagnosis(ep)}
       />
 
       {/* Confirm: reason + create */}
-      <Dialog open={!!pendingEpisode} onOpenChange={(open) => { if (!open) setPendingEpisode(null); }}>
+      <Dialog open={!!pendingDiagnosis} onOpenChange={(open) => { if (!open) setPendingDiagnosis(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Start discharge record</DialogTitle>
             <DialogDescription>
-              {pendingEpisode
-                ? `${fullName(pendingEpisode.patient)} (${pendingEpisode.patient.patientCode || "—"}) · ${pendingEpisode.title}${pendingEpisode.therapist ? ` · therapist ${pendingEpisode.therapist.firstName} ${pendingEpisode.therapist.lastName}` : ""}`
-                : "Selected episode could not be resolved — it may already be closed."}
+              {pendingDiagnosis
+                ? `${fullName(pendingDiagnosis.patient)} (${pendingDiagnosis.patient.patientCode || "—"}) · ${pendingDiagnosis.title}${pendingDiagnosis.therapist ? ` · therapist ${pendingDiagnosis.therapist.firstName} ${pendingDiagnosis.therapist.lastName}` : ""}`
+                : "Selected diagnosis could not be resolved — it may already be closed."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -180,11 +180,11 @@ export default function DischargesPage() {
           </div>
           <p className="text-xs text-muted-foreground">Outstanding payments do not block discharge — any balance stays visible in billing.</p>
           <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => setPendingEpisode(null)}>Cancel</Button>
+            <Button variant="ghost" size="sm" onClick={() => setPendingDiagnosis(null)}>Cancel</Button>
             <Button
               size="sm"
               disabled={!reason || initiate.isPending}
-              onClick={() => pendingEpisode && initiate.mutate({ episodeId: pendingEpisode.id, reason })}
+              onClick={() => pendingDiagnosis && initiate.mutate({ diagnosisId: pendingDiagnosis.id, reason })}
             >
               {initiate.isPending ? "Creating…" : "Create record"}
             </Button>

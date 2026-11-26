@@ -6,10 +6,10 @@ export const PRESETS: RangePreset[] = ["today", "week", "month", "quarter", "cus
 
 // ---- Report response shapes ----
 export interface PatientsReport {
-  stats: { totalRegistered: number; newPatients: number; returningPatients: number; activeEpisodes: number; dischargedCount: number };
+  stats: { totalRegistered: number; newPatients: number; returningPatients: number; activeDiagnoses: number; dischargedCount: number };
   referralSources: { source: string; count: number }[];
   registrationsByMonth: { month: string; count: number }[];
-  discharged: { id: string; patientName: string; patientCode: string; episodeTitle: string; sessions: number; therapist: string; closedDate: string }[];
+  discharged: { id: string; patientName: string; patientCode: string; diagnosisTitle: string; sessions: number; therapist: string; closedDate: string }[];
 }
 export interface AppointmentsReport {
   stats: { total: number; completed: number; cancelled: number; noShows: number; attendedNoTreatment: number; upcoming: number };
@@ -18,9 +18,9 @@ export interface AppointmentsReport {
   byDay: { day: string; total: number; completed: number }[];
 }
 export interface ClinicalReport {
-  stats: { completedSessions: number; activeEpisodes: number; reviewsDue: number; discharges: number; averageSessionsPerEpisode: number };
+  stats: { completedSessions: number; activeDiagnoses: number; reviewsDue: number; discharges: number; averageSessionsPerDiagnosis: number };
   sessionsByMonth: { month: string; count: number }[];
-  reviewsDueList: { id: string; patientName: string; patientCode: string; episodeTitle: string; sessionsSinceReview: number; threshold: number; totalSessions: number; therapist: string }[];
+  reviewsDueList: { id: string; patientName: string; patientCode: string; diagnosisTitle: string; sessionsSinceReview: number; threshold: number; totalSessions: number; therapist: string }[];
   dischargeStats: { discharges: number; byReason: { reason: string; count: number }[]; treatmentOutcomes: { objectivesAchieved: number; other: number } };
 }
 export interface FinancialReport {
@@ -33,7 +33,7 @@ export interface FinancialReport {
 }
 export interface StaffReport {
   stats: { therapists: number; totalCompletedSessions: number; uniquePatientsSeen: number; estimatedRemunerationCents: number; staffSalariesCents?: number };
-  rows: { id: string; name: string; jobTitle: string; completedSessions: number; uniquePatients: number; activeEpisodes: number; remunerationMethod: string; rateCents: number | null; computedCents: number | null }[];
+  rows: { id: string; name: string; jobTitle: string; completedSessions: number; uniquePatients: number; activeDiagnoses: number; remunerationMethod: string; rateCents: number | null; computedCents: number | null }[];
 }
 export interface InventoryReport {
   stats: {

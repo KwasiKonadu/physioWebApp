@@ -18,9 +18,9 @@ export const GET = route(async (req, ctx) => {
       patient: {
         select: { id: true, patientCode: true, firstName: true, middleName: true, lastName: true, phone: true, paymentArrangement: true, currentStatus: true },
       },
-      episode: {
+      diagnosis: {
         select: {
-          id: true, title: true, status: true, openedDate: true, closedDate: true,
+          id: true, title: true, status: true, diagnosisDate: true, closedDate: true,
           totalCompletedSessions: true, sessionsSinceReview: true, reviewThreshold: true,
         },
       },
@@ -29,7 +29,7 @@ export const GET = route(async (req, ctx) => {
   });
   if (!discharge) throw new ApiError(404, "Discharge record not found");
 
-  const baseline = await buildClinicalBaseline(discharge.episodeId, auth.clinicId);
+  const baseline = await buildClinicalBaseline(discharge.diagnosisId, auth.clinicId);
   return json({
     discharge: { ...discharge, baselineComparison: parseJson<ComparisonRow[]>(discharge.baselineComparison, []) },
     baseline,

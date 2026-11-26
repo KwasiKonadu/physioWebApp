@@ -9,12 +9,13 @@ export interface BookingDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   presetPatientId?: string | null;
+  presetDiagnosisId?: string | null;
   presetWalkIn?: boolean;
   defaultDate?: string;
   therapists: TherapistOption[];
 }
 
-export function BookingDialog({ open, onOpenChange, presetPatientId, presetWalkIn, defaultDate, therapists }: BookingDialogProps) {
+export function BookingDialog({ open, onOpenChange, presetPatientId, presetDiagnosisId, presetWalkIn, defaultDate, therapists }: BookingDialogProps) {
   return (
     <SidePanel
       open={open}
@@ -29,6 +30,7 @@ export function BookingDialog({ open, onOpenChange, presetPatientId, presetWalkI
           key={`${presetPatientId || ""}|${presetWalkIn ? 1 : 0}|${defaultDate || ""}`}
           onDone={() => onOpenChange(false)}
           presetPatientId={presetPatientId || null}
+          presetDiagnosisId={presetDiagnosisId || null}
           presetWalkIn={!!presetWalkIn}
           defaultDate={defaultDate || ymd(new Date())}
           therapists={therapists}

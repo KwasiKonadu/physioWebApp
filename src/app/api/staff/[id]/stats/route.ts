@@ -5,7 +5,7 @@ import { PERMS } from "@/lib/constants";
 import { staffIdForUser } from "@/server/leave";
 import { fixedSalaryForPeriod } from "@/lib/remuneration";
 
-const OPEN_EPISODE_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
+const OPEN_DIAGNOSIS_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
 
 function startOfMonth(d: Date): Date {
   const x = new Date(d);
@@ -38,7 +38,7 @@ export const GET = route(async (req, ctx) => {
   const sixMonthsAgo = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 5, 1));
 
   const where = { clinicId: auth.clinicId, therapistId: staff.id };
-  const [periodSessions, activeEpisodes, upcomingAppointments, trendRows, apptMonthGroups, apptPeriodGroups] =
+  const [periodSessions, activeDiagnoses, upcomingAppointments, trendRows, apptMonthGroups, apptPeriodGroups] =
     await Promise.all([
       // completed sessions in the selected period — loaded ONCE; the session count, unique patients and the
       // weekday pattern are all derived from these rows (previously three separate queries)
@@ -46,7 +46,7 @@ export const GET = route(async (req, ctx) => {
         where: { ...where, status: "COMPLETED", date: { gte: from, lte: to } },
         select: { date: true, patientId: true },
       }),
-      db.treatmentEpisode.count({ where: { ...where, status: { in: OPEN_EPISODE_STATUSES } } }),
+      db.diagnosis.count({ where: { ...where, status: { in: OPEN_DIAGNOSIS_STATUSES } } }),
       db.appointment.count({
         where: { ...where, date: { gt: to }, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULED"] } },
       }),
@@ -128,7 +128,7 @@ export const GET = route(async (req, ctx) => {
     stats: {
       completedSessions,
       uniquePatients,
-      activeEpisodes,
+      activeDiagnoses,
       appointmentsCompleted,
       noShows,
       upcomingAppointments,

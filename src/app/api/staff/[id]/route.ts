@@ -8,7 +8,7 @@ import { staffIdForUser } from "@/server/leave";
 import { resolveStaffRole } from "@/server/staff-role";
 import { PERMS, EMPLOYMENT_STATUSES, REMUNERATION_METHODS } from "@/lib/constants";
 
-const OPEN_EPISODE_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
+const OPEN_DIAGNOSIS_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
 
 const availabilitySchema = z.array(
   z.object({
@@ -64,7 +64,7 @@ export const GET = route(async (req, ctx) => {
   // anyone may open their own profile; other profiles need staff.view
   if ((await staffIdForUser(auth.userId)) !== staff.id) requirePermission(req, PERMS.staffView);
 
-  const [branch, linkedUser, completedSessions, uniquePatients, activeEpisodes] = await Promise.all([
+  const [branch, linkedUser, completedSessions, uniquePatients, activeDiagnoses] = await Promise.all([
     staff.branchId
       ? db.branch.findUnique({ where: { id: staff.branchId }, select: { id: true, name: true } })
       : Promise.resolve(null),
@@ -79,7 +79,7 @@ export const GET = route(async (req, ctx) => {
       distinct: ["patientId"],
       select: { patientId: true },
     }),
-    db.treatmentEpisode.count({ where: { clinicId: auth.clinicId, therapistId: staff.id, status: { in: OPEN_EPISODE_STATUSES } } }),
+    db.diagnosis.count({ where: { clinicId: auth.clinicId, therapistId: staff.id, status: { in: OPEN_DIAGNOSIS_STATUSES } } }),
   ]);
 
   return json({
@@ -91,7 +91,7 @@ export const GET = route(async (req, ctx) => {
     stats: {
       completedSessions,
       uniquePatients: uniquePatients.length,
-      activeEpisodes,
+      activeDiagnoses,
     },
   });
 });

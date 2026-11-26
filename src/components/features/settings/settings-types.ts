@@ -21,8 +21,13 @@ export interface SettingsData {
     workingHoursEnd: string;
     currency: string;
     timezone: string;
+    sessionPriceCents: number;
+    packageSessions: number;
+    packagePriceCents: number;
+    packageValidityDays: number;
+    registrationFeeCents: number;
   };
-  billingCounts?: { services: number; serviceCategories: number; packages: number; providers: number };
+  billingCounts?: { providers: number };
 }
 
 export type TabKey = "clinic" | "users" | "audit";

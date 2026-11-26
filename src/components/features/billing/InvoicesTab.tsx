@@ -150,7 +150,7 @@ export default function InvoicesTab({ prefillPatientId }: { prefillPatientId?: s
               </>
             ),
           },
-          { id: "episode", header: "Episode", hideBelow: "md", className: "max-w-40 truncate", cell: (inv) => <span className="text-sm text-muted-foreground">{inv.episode ? inv.episode.title : "—"}</span> },
+          { id: "diagnosis", header: "Diagnosis", hideBelow: "md", className: "max-w-40 truncate", cell: (inv) => <span className="text-sm text-muted-foreground">{inv.diagnosis ? inv.diagnosis.title : "—"}</span> },
           { id: "arrangement", header: "Arrangement", cell: (inv) => <ArrangementBadge arrangement={inv.arrangement} /> },
           { id: "total", header: "Total", align: "right", cell: (inv) => <span className="tabular-nums">{formatMoney(inv.totalCents)}</span> },
           {

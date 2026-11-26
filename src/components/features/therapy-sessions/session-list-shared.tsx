@@ -4,14 +4,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTherapistOptions } from "@/components/features/staff/use-therapists";
 import { AtomIcon } from "@/components/atoms/icon";
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 // ---- Types ----
 export interface SessionListItem {
   id: string;
-  episodeId: string;
+  diagnosisId: string;
   patientId: string;
   therapistId: string;
   appointmentId: string | null;
@@ -20,7 +19,13 @@ export interface SessionListItem {
   durationMin: number | null;
   status: string;
   painLevel: number | null;
-  episode: {
+  painLevelEnd?: number | null;
+  /** only on the list grouped by diagnosis */
+  completedCount?: number;
+  sessionCount?: number;
+  expectedTotal?: number | null;
+  treatmentStatus?: string;
+  diagnosis: {
     id: string;
     title: string;
     status: string;
@@ -56,11 +61,10 @@ export interface PatientOption {
   currentStatus?: string | null;
 }
 
-export interface EpisodeOption {
+export interface DiagnosisOption {
   id: string;
   title: string;
   status: string;
-  episodeNumber?: number;
   therapistId?: string | null;
 }
 
@@ -70,21 +74,6 @@ const toSessionTherapists = (items: { id: string; firstName: string; lastName: s
 
 export function useTherapists() {
   return useTherapistOptions(toSessionTherapists);
-}
-
-export function PainBadge({ level }: { level: number | null }) {
-  if (level === null || level === undefined) return <span className="text-xs text-muted-foreground">—</span>;
-  const tone =
-    level <= 3
-      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-      : level <= 6
-        ? "bg-amber-50 text-amber-700 border-amber-200"
-        : "bg-rose-50 text-rose-700 border-rose-200";
-  return (
-    <Badge variant="outline" className={cn("font-medium", tone)}>
-      {level}/10
-    </Badge>
-  );
 }
 
 export function ReviewProgress({ since, threshold, due }: { since: number; threshold: number; due: boolean }) {

@@ -2,19 +2,18 @@
 import { Prisma } from "@prisma/client";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError, audit, notify,
-  requireAuth, requirePermission, syncPatientStatus, transferEpisodeTherapist, tokenizedSearchAnd,
+  requireAuth, requirePermission, syncPatientStatus, transferPatientTherapist, tokenizedSearchAnd,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import {
   assessmentInputSchema, assessmentFields, romRows, strengthRows, functionalRows,
-  completeAssessmentTx, markAssessmentInProgressTx, assertEpisodeOpen, resolveTherapistId,
-  assessmentDetail, staffNames, patientSelect, resolveBodyPart,
+  completeAssessmentTx, syncAssessmentDiagnosesTx, resolveTherapistId,
+  assessmentDetail, staffNames, patientSelect, resolveBodyPart, shapeDiagnoses,
 } from "./_shared";
 
-// GET /api/assessments?episodeId&patientId&status&search&page&pageSize
+// GET /api/assessments?patientId&status&search&page&pageSize
 export const GET = route(async (req) => {
   const auth = requireAuth(req);
-  const episodeId = getQuery(req, "episodeId");
   const patientId = getQuery(req, "patientId");
   const status = getQuery(req, "status");
   const search = getQuery(req, "search");
@@ -23,18 +22,17 @@ export const GET = route(async (req) => {
 
   const where: Prisma.AssessmentWhereInput = {
     clinicId: auth.clinicId,
-    ...(episodeId ? { episodeId } : {}),
-    ...(patientId ? { episode: { patientId } } : {}),
+    ...(patientId ? { patientId } : {}),
     ...(status ? { status } : {}),
     ...(search ? {
       AND: tokenizedSearchAnd(search, (t) => [
-        { episode: { title: { contains: t, mode: "insensitive" } } },
-        { episode: { patient: { OR: [
+        { diagnoses: { some: { title: { contains: t, mode: "insensitive" } } } },
+        { patient: { OR: [
           { firstName: { contains: t, mode: "insensitive" } },
           { middleName: { contains: t, mode: "insensitive" } },
           { lastName: { contains: t, mode: "insensitive" } },
           { patientCode: { contains: t, mode: "insensitive" } },
-        ] } } },
+        ] } },
         { primaryComplaint: { contains: t, mode: "insensitive" } },
       ]),
     } : {}),
@@ -49,7 +47,9 @@ export const GET = route(async (req) => {
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {
-        episode: { include: { patient: patientSelect } },
+        patient: patientSelect,
+        diagnoses: { select: { id: true, title: true, status: true, provisional: true }, orderBy: { createdAt: "asc" } },
+        // (draftDiagnoses is a scalar, so it is already part of the row)
         _count: { select: { romMeasurements: true, strengthMeasurements: true, functionalItems: true } },
       },
     }),
@@ -61,7 +61,7 @@ export const GET = route(async (req) => {
   ]);
 
   const names = await staffNames(auth.clinicId, rows.map((r) => r.therapistId));
-  const items = rows.map((r) => ({ ...r, therapistName: names.get(r.therapistId) || null }));
+  const items = rows.map(({ draftDiagnoses: _d, ...r }) => ({ ...r, diagnoses: shapeDiagnoses({ ...r, draftDiagnoses: _d }), therapistName: names.get(r.therapistId) || null }));
   const stats = statusGroups
     ? (() => {
         const by = Object.fromEntries(statusGroups.map((g) => [g.status, g._count._all]));
@@ -71,31 +71,25 @@ export const GET = route(async (req) => {
   return json({ items, total, page, pageSize, ...(stats ? { stats } : {}) });
 });
 
-// POST /api/assessments — create DRAFT or COMPLETED assessment with nested measurement rows
+// POST /api/assessments — create DRAFT or COMPLETED assessment with nested measurement rows and its diagnoses
 export const POST = route(async (req) => {
   const auth = requirePermission(req, PERMS.clinicalManage);
   const b = await parseBody(req, assessmentInputSchema);
 
-  const episode = await db.treatmentEpisode.findFirst({
-    where: { id: b.episodeId, clinicId: auth.clinicId },
-    include: { patient: patientSelect },
-  });
-  if (!episode) throw new ApiError(404, "Treatment episode not found");
-  assertEpisodeOpen(episode.status);
+  const patient = await db.patient.findFirst({ where: { id: b.patientId, clinicId: auth.clinicId }, select: { id: true } });
+  if (!patient) throw new ApiError(404, "Patient not found");
   const therapistId = await resolveTherapistId(auth.clinicId, b.therapistId, auth.userId);
   const status = b.status || "DRAFT";
   const bodyPart = await resolveBodyPart(auth.clinicId, b.bodyPart);
-  await transferEpisodeTherapist(episode, therapistId, auth);
 
   const result = await db.$transaction(async (tx) => {
     const created = await tx.assessment.create({
       data: {
         clinicId: auth.clinicId,
-        episodeId: b.episodeId,
+        patientId: b.patientId,
         therapistId,
         assessmentDate: b.assessmentDate ? new Date(b.assessmentDate) : new Date(),
-        status,
-        ...(status === "COMPLETED" ? { completedAt: new Date() } : {}),
+        status: "DRAFT",
         ...assessmentFields(b, false),
         bodyPart,
         ...(romRows(b.rom).length ? { romMeasurements: { create: romRows(b.rom) } } : {}),
@@ -103,13 +97,9 @@ export const POST = route(async (req) => {
         ...(functionalRows(b.functional).length ? { functionalItems: { create: functionalRows(b.functional) } } : {}),
       } as Prisma.AssessmentUncheckedCreateInput,
     });
-
-    if (status === "COMPLETED") {
-      const completion = await completeAssessmentTx(tx, created.id);
-      return { id: created.id, completion };
-    }
-    await markAssessmentInProgressTx(tx, b.episodeId);
-    return { id: created.id, completion: null };
+    await syncAssessmentDiagnosesTx(tx, created, b.diagnoses ?? []);
+    const completion = status === "COMPLETED" ? await completeAssessmentTx(tx, created.id) : null;
+    return { id: created.id, completion };
   });
 
   if (status === "COMPLETED" && result.completion) {
@@ -117,15 +107,14 @@ export const POST = route(async (req) => {
     await audit({
       clinicId: auth.clinicId, userId: auth.userId, userName: auth.name,
       action: "ASSESSMENT_COMPLETED", entityType: "Assessment", entityId: result.id,
-      previousValues: { episodeStatus: episode.status },
-      newValues: { status: "COMPLETED", episodeId: b.episodeId, therapistId },
+      newValues: { status: "COMPLETED", patientId: b.patientId, therapistId, diagnoses: c.diagnosisTitles },
     });
     await notify({
       clinicId: auth.clinicId,
       audienceRole: "PHYSIOTHERAPIST",
       type: "ASSESSMENT_COMPLETED",
       title: "Assessment completed",
-      message: `${auth.name} completed the assessment for ${c.patientName} — "${c.episodeTitle}". Episode is awaiting a treatment plan.`,
+      message: `${auth.name} completed the assessment for ${c.patientName} — ${c.diagnosisTitles.map((t) => `"${t}"`).join(", ")}. Awaiting a treatment plan.`,
       entityType: "Assessment",
       entityId: result.id,
     });
@@ -133,10 +122,10 @@ export const POST = route(async (req) => {
     await audit({
       clinicId: auth.clinicId, userId: auth.userId, userName: auth.name,
       action: "DRAFT_SAVED", entityType: "Assessment", entityId: result.id,
-      newValues: { status: "DRAFT", episodeId: b.episodeId, therapistId },
+      newValues: { status: "DRAFT", patientId: b.patientId, therapistId },
     });
   }
-  await syncPatientStatus(episode.patientId);
+  await transferPatientTherapist(b.patientId, therapistId, auth);
 
   const detail = await assessmentDetail(result.id, auth.clinicId);
   return json(detail, 201);

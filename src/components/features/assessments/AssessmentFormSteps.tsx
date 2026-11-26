@@ -8,11 +8,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SectionCard } from "@/components/molecules/section-card";
 import { DetailGrid } from "@/components/molecules/detail-row";
 import { AtomIcon } from "@/components/atoms/icon";
-import { BODY_PARTS, SIDES, FUNCTIONAL_ACTIVITIES, FUNCTIONAL_DIFFICULTY_LABELS, labelize } from "@/lib/constants";
+import { Switch } from "@/components/ui/switch";
+import { BODY_PARTS, SIDES, SEVERITIES, DIAGNOSIS_CATEGORIES, FUNCTIONAL_ACTIVITIES, FUNCTIONAL_DIFFICULTY_LABELS, labelize } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
 import type { UseFieldArrayReturn, UseFormReturn } from "react-hook-form";
-import { FormValues, ROM_PRESETS, MRC_GRADES, MRC_LABELS, validateForComplete } from "./assessment-form-model";
+import { FormValues, ROM_PRESETS, MRC_GRADES, MRC_LABELS, EMPTY_DIAGNOSIS, validateForComplete } from "./assessment-form-model";
 import { BodyPartCombobox } from "./BodyPartCombobox";
 import { Field, DRow, PainSlider, MeasurementTable } from "./AssessmentFormParts";
 
@@ -374,7 +375,90 @@ export function FindingsStep({ form }: { form: UseFormReturn<FormValues> }) {
   );
 }
 
-export function ReviewStep({ values, problem, episode, goTo, complete }: { values: FormValues; problem: ReturnType<typeof validateForComplete>; episode: API.EpisodeLite | null; goTo: (i: number) => void; complete: () => void }) {
+export function DiagnosisStep({ form, values, dxArr, locked }: {
+  form: UseFormReturn<FormValues>; values: FormValues; dxArr: UseFieldArrayReturn<FormValues, "diagnoses">; locked: boolean;
+}) {
+  const rows = values.diagnoses || [];
+  const set = (i: number, key: keyof API.DiagnosisDraft, v: string | boolean) =>
+    form.setValue(`diagnoses.${i}.${key}` as `diagnoses.${number}.title`, v as never, { shouldDirty: true });
+  const add = () => dxArr.append({ ...EMPTY_DIAGNOSIS, bodyPart: values.bodyPart || "", affectedSide: values.affectedSide || "" });
+
+  return (
+    <SectionCard
+      title="Diagnosis"
+      description="Each diagnosis becomes its own case — the treatment plan, sessions, reviews and discharge are all tracked against it."
+      icon="FileText"
+      actions={locked ? undefined : <Button size="sm" variant="outline" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>}
+    >
+      {locked ? (
+        <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          This is a correction draft. Diagnoses stay with the original assessment — revise them from the Diagnoses tab.
+        </p>
+      ) : rows.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-6 text-center">
+          <p className="text-sm font-medium">No diagnosis yet</p>
+          <p className="mt-1 text-xs text-muted-foreground">At least one diagnosis is required to complete the assessment. Mark it provisional if it is pending confirmation.</p>
+          <Button className="mt-3" size="sm" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {dxArr.fields.map((f, i) => {
+            const d = rows[i];
+            if (!d) return null;
+            return (
+              <div key={f.id} className="space-y-4 rounded-lg border bg-card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">Diagnosis {i + 1}</p>
+                  <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => dxArr.remove(i)}>
+                    <AtomIcon name="Trash2" className="h-4 w-4" />Remove
+                  </Button>
+                </div>
+                <Field label="Diagnosis title">
+                  <Input value={d.title} onChange={(e) => set(i, "title", e.target.value)} placeholder="e.g. Lumbar disc herniation with radiculopathy (L4-L5, left)" />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
+                  <Field label="Category">
+                    <Select value={d.category || undefined} onValueChange={(v) => set(i, "category", v)}>
+                      <SelectTrigger className="w-full"><SelectValue placeholder="Category…" /></SelectTrigger>
+                      <SelectContent>{DIAGNOSIS_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{labelize(c)}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="Body part">
+                    <BodyPartCombobox value={d.bodyPart} onChange={(v) => set(i, "bodyPart", v)} />
+                  </Field>
+                  <Field label="Affected side">
+                    <Select value={d.affectedSide || undefined} onValueChange={(v) => set(i, "affectedSide", v)}>
+                      <SelectTrigger className="w-full"><SelectValue placeholder="Side…" /></SelectTrigger>
+                      <SelectContent>{SIDES.map((x) => <SelectItem key={x} value={x}>{labelize(x)}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="Severity">
+                    <Select value={d.severity || undefined} onValueChange={(v) => set(i, "severity", v)}>
+                      <SelectTrigger className="w-full"><SelectValue placeholder="Severity…" /></SelectTrigger>
+                      <SelectContent>{SEVERITIES.map((x) => <SelectItem key={x} value={x}>{labelize(x)}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+                <Field label="Clinical explanation">
+                  <Textarea rows={3} value={d.explanation} onChange={(e) => set(i, "explanation", e.target.value)} placeholder="Supporting findings, imaging, clinical reasoning…" />
+                </Field>
+                <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
+                  <div>
+                    <p className="text-sm font-medium">Provisional diagnosis</p>
+                    <p className="text-xs text-muted-foreground">Pending confirmation — can still be edited directly</p>
+                  </div>
+                  <Switch checked={d.provisional} onCheckedChange={(v) => set(i, "provisional", v)} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </SectionCard>
+  );
+}
+
+export function ReviewStep({ values, problem, goTo, complete }: { values: FormValues; problem: ReturnType<typeof validateForComplete>; goTo: (i: number) => void; complete: () => void }) {
   return (
     <SectionCard title="Review" description="Verify all captured information, then complete the assessment" icon="ListChecks">
       <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2 *:min-w-0">
@@ -449,8 +533,18 @@ export function ReviewStep({ values, problem, episode, goTo, complete }: { value
             <DRow label="Precautions" value={values.precautions} />
           </DetailGrid>
         </div>
+        <div>
+          <h4 className="mb-2 text-sm font-semibold">Diagnoses — {values.diagnoses?.length || 0}</h4>
+          {(values.diagnoses?.length || 0) > 0 ? (
+            <MeasurementTable rows={values.diagnoses || []} columns={[
+              ["Diagnosis", (r) => r.title || "—"], ["Category", (r) => (r.category ? labelize(r.category) : "—")],
+              ["Body part", (r) => [r.bodyPart, r.affectedSide ? labelize(r.affectedSide) : ""].filter(Boolean).join(" · ") || "—"],
+              ["Severity", (r) => (r.severity ? labelize(r.severity) : "—")], ["Provisional", (r) => (r.provisional ? "Yes" : "No")],
+            ]} />
+          ) : <p className="text-sm text-muted-foreground">None added yet.</p>}
+        </div>
         <p className="rounded-lg border border-navy-200 bg-navy-50 px-3 py-2 text-xs text-navy-800 xl:col-span-2">
-          Completing the assessment marks the episode <strong>awaiting plan</strong> and locks this record. Corrections create a new draft linked in the audit trail.
+          Completing the assessment starts each diagnosis at <strong>awaiting plan</strong> and locks this record. Corrections create a new draft linked in the audit trail.
         </p>
       </div>
     </SectionCard>

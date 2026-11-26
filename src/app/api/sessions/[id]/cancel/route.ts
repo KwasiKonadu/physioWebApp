@@ -1,4 +1,5 @@
 // ============ API: Cancel therapy session / mark no-show (never deducts packages — sessions only deduct on completion) ============
+import { syncUpcomingSession } from "@/server/services/session-course";
 import { z } from "zod";
 import { PERMS, labelize } from "@/lib/constants";
 import {
@@ -12,7 +13,7 @@ const cancelSchema = z.object({
 });
 
 const detailInclude = {
-  episode: {
+  diagnosis: {
     select: {
       id: true,
       title: true,
@@ -51,6 +52,8 @@ export const POST = route(async (req, ctx) => {
     data: { status: markAs, notes },
     include: detailInclude,
   });
+
+  await syncUpcomingSession(session.diagnosisId);
 
   await audit({
     clinicId: auth.clinicId,

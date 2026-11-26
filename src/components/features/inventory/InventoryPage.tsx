@@ -1,7 +1,6 @@
 "use client";
 // ============ Inventory: Stock + Movements + Sales tabs. Front-end only — data lives in localStorage (see inventory-store). ============
 import { PageHeader } from "@/components/molecules/page-header";
-import { TopBarTitle } from "@/components/templates/topbar-slots";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlState } from "@/hooks/use-url-state";
 import MovementsTab from "./MovementsTab";
@@ -15,7 +14,6 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-1">
-      <TopBarTitle><h1 className="truncate text-lg font-semibold text-navy-800">Inventory Management</h1></TopBarTitle>
       <PageHeader
         title="Inventory Management"
         description="Stock, movements and sales"

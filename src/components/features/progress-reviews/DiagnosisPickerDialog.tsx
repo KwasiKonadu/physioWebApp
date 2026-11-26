@@ -1,5 +1,5 @@
 "use client";
-// FEATURE: episode picker dialog — shared by progress reviews (early review) and discharges
+// FEATURE: diagnosis picker dialog — shared by progress reviews (early review) and discharges
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
@@ -11,19 +11,19 @@ import { AtomIcon } from "@/components/atoms/icon";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PickerEpisode } from "./types";
+import type { PickerDiagnosis } from "./types";
 
-interface EpisodePickerDialogProps {
+interface DiagnosisPickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  endpoint: "/api/reviews/episodes" | "/api/discharges/episodes";
+  endpoint: "/api/reviews/diagnoses" | "/api/discharges/diagnoses";
   title: string;
   description?: string;
-  preselectedEpisodeId?: string | null;
-  onPicked: (episode: PickerEpisode) => void;
+  preselectedDiagnosisId?: string | null;
+  onPicked: (diagnosis: PickerDiagnosis) => void;
 }
 
-export function EpisodePickerDialog({ open, onOpenChange, endpoint, title, description, preselectedEpisodeId, onPicked }: EpisodePickerDialogProps) {
+export function DiagnosisPickerDialog({ open, onOpenChange, endpoint, title, description, preselectedDiagnosisId, onPicked }: DiagnosisPickerDialogProps) {
   const [q, setQ] = useState("");
 
   const handleOpenChange = (o: boolean) => {
@@ -38,20 +38,20 @@ export function EpisodePickerDialog({ open, onOpenChange, endpoint, title, descr
     return () => clearTimeout(t);
   }, [q]);
 
-  // Nothing is listed until something is searched — except when opened for one specific episode.
+  // Nothing is listed until something is searched — except when opened for one specific diagnosis.
   const searching = dq.length > 0;
   const query = useQuery({
-    queryKey: ["picker-episodes", endpoint, dq, preselectedEpisodeId, open],
+    queryKey: ["picker-diagnoses", endpoint, dq, preselectedDiagnosisId, open],
     queryFn: () => {
       const params = new URLSearchParams();
       if (dq) params.set("q", dq);
-      else if (preselectedEpisodeId) params.set("episodeId", preselectedEpisodeId);
-      return apiFetch<{ items: PickerEpisode[] }>(`${endpoint}?${params.toString()}`);
+      else if (preselectedDiagnosisId) params.set("diagnosisId", preselectedDiagnosisId);
+      return apiFetch<{ items: PickerDiagnosis[] }>(`${endpoint}?${params.toString()}`);
     },
-    enabled: open && (searching || !!preselectedEpisodeId),
+    enabled: open && (searching || !!preselectedDiagnosisId),
   });
 
-  const items = searching || preselectedEpisodeId ? query.data?.items || [] : [];
+  const items = searching || preselectedDiagnosisId ? query.data?.items || [] : [];
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -62,17 +62,17 @@ export function EpisodePickerDialog({ open, onOpenChange, endpoint, title, descr
         </DialogHeader>
         <div className="relative">
           <AtomIcon name="Search" className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search patient name, code or episode…" className="pl-8" />
+          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search patient name, code or diagnosis…" className="pl-8" />
         </div>
         <div className="custom-scrollbar max-h-80 space-y-2 overflow-y-auto">
-          {!searching && !preselectedEpisodeId ? (
-            <p className="px-1 py-6 text-center text-sm text-muted-foreground">Start typing a patient name, code or episode to find an open episode.</p>
+          {!searching && !preselectedDiagnosisId ? (
+            <p className="px-1 py-6 text-center text-sm text-muted-foreground">Start typing a patient name, code or diagnosis to find an open diagnosis.</p>
           ) : query.isLoading || (searching && query.isFetching && !query.data) ? (
             <div className="space-y-2">
               {[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
             </div>
           ) : items.length === 0 ? (
-            <EmptyState icon="FolderOpen" title="No open episodes found" description="Try a different search term." />
+            <EmptyState icon="FolderOpen" title="No open diagnoses found" description="Try a different search term." />
           ) : (
             items.map((ep) => (
               <button

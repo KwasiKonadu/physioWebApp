@@ -1,5 +1,5 @@
 "use client";
-// Ellipsis menu for a patient table row: edit, new episode, book appointment, new invoice.
+// Ellipsis menu for a patient table row: edit, make assessment, book appointment, new invoice.
 // Each action is permission-gated, mirroring the buttons on the patient profile.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,7 +12,6 @@ import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
 import { BookingDialog } from "../appointments/BookingDialog";
 import { useTherapists as useAppointmentTherapists } from "../appointments/appointments-shared";
 import { EditPatientDialog } from "./EditPatientDialog";
-import { NewEpisodeDialog } from "./NewEpisodeDialog";
 import { usePatient, type PatientListItem } from "./hooks";
 
 export function PatientRowActions({ patient }: { patient: PatientListItem }) {
@@ -25,7 +24,6 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
   const canBill = hasPermission(user, PERMS.billingManage);
 
   const [editOpen, setEditOpen] = useState(false);
-  const [episodeOpen, setEpisodeOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   // the list item has no full record; load it only once edit is requested
   const full = usePatient(editOpen ? patient.id : null);
@@ -54,8 +52,8 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
             </DropdownMenuItem>
           ) : null}
           {canClinical ? (
-            <DropdownMenuItem onSelect={() => setEpisodeOpen(true)}>
-              <AtomIcon name="Stethoscope" className="mr-2 h-4 w-4" /> New episode
+            <DropdownMenuItem onSelect={() => navigate("assessments", { patientId: patient.id, newAssessment: true })}>
+              <AtomIcon name="ClipboardPlus" className="mr-2 h-4 w-4" /> Make assessment
             </DropdownMenuItem>
           ) : null}
           {canBook ? (
@@ -73,9 +71,6 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
 
       {editOpen && full.data ? (
         <EditPatientDialog open={editOpen} onOpenChange={setEditOpen} patient={full.data.patient} onSaved={refresh} />
-      ) : null}
-      {episodeOpen ? (
-        <NewEpisodeDialog open={episodeOpen} onOpenChange={setEpisodeOpen} patientId={patient.id} patientName={name} onCreated={refresh} />
       ) : null}
       {bookingOpen ? (
         <BookingDialog

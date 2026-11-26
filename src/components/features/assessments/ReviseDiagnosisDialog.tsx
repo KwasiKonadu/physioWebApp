@@ -1,6 +1,13 @@
 "use client";
-// Revise-diagnosis dialog (creates an audited new version).
+// Revise-diagnosis dialog (edits in place, keeping the previous version in the change history),
+// then offers to revise the treatment plan that goes with the diagnosis.
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { plansApi } from "../treatment-plans/plan-api";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,6 +36,7 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
 
   // prefill whenever a new item is targeted
   const [lastId, setLastId] = useState<string | null>(null);
+  if (!item && lastId) setLastId(null);
   if (item && item.id !== lastId) {
     setLastId(item.id);
     setTitle(item.title);
@@ -40,6 +48,9 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
     setProvisional(item.provisional);
     setJustification("");
   }
+
+  const router = useRouter();
+  const [followUp, setFollowUp] = useState<{ planId: string; version: number; title: string } | null>(null);
 
   const reviseQ = useMutation({
     mutationFn: () => API.updateDiagnosis(item!.id, {
@@ -53,10 +64,16 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
       provisional,
       justification: justification.trim(),
     }),
-    onSuccess: (data) => {
-      toast.success("Diagnosis revised", { description: `${item?.title} → ${data.title}. Previous record marked superseded.` });
+    onSuccess: async (data) => {
+      toast.success("Diagnosis revised", { description: `${item?.title} → ${data.title}. The previous version is kept in the change history.` });
+      const diagnosisId = item!.id;
       onSaved();
       onClose();
+      // the revision is already saved — if the plan lookup fails we simply don't prompt
+      try {
+        const plans = await plansApi.list({ diagnosisId, status: "ACTIVE", pageSize: 1 });
+        if (plans.items[0]) setFollowUp({ planId: plans.items[0].id, version: plans.items[0].version, title: data.title });
+      } catch { /* no prompt */ }
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to revise diagnosis"),
   });
@@ -69,6 +86,21 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
   };
 
   return (
+    <>
+    <AlertDialog open={!!followUp} onOpenChange={(v) => { if (!v) setFollowUp(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Revise the treatment plan too?</AlertDialogTitle>
+          <AlertDialogDescription>
+            “{followUp?.title}” has an active treatment plan (v{followUp?.version}). Keep it as it is, or create a new version that matches the revised diagnosis.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep current plan</AlertDialogCancel>
+          <AlertDialogAction onClick={() => router.push(`/treatment-plans/${followUp!.planId}/revise`)}>Revise plan</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     <Dialog open={!!item} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto custom-scrollbar sm:max-w-lg">
         {item ? (
@@ -76,7 +108,7 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
             <DialogHeader>
               <DialogTitle>Revise diagnosis</DialogTitle>
               <DialogDescription>
-                “{item.title}” will be marked <strong>superseded</strong> and a new active record created with these changes.
+                “{item.title}” is updated with these changes. The previous version is kept in the change history.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
@@ -134,11 +166,12 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button disabled={reviseQ.isPending} onClick={submit}>{reviseQ.isPending ? "Revising…" : "Create revised diagnosis"}</Button>
+              <Button disabled={reviseQ.isPending} onClick={submit}>{reviseQ.isPending ? "Revising…" : "Save revision"}</Button>
             </DialogFooter>
           </>
         ) : null}
       </DialogContent>
     </Dialog>
+    </>
   );
 }

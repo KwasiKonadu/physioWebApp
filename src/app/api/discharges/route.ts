@@ -7,19 +7,19 @@ import {
 import { PERMS, DISCHARGE_REASONS, DISCHARGE_STATUSES } from "@/lib/constants";
 import { buildClinicalBaseline } from "@/app/api/reviews/_lib/baseline";
 
-// GET: params: patientId?, episodeId?, status?, page, pageSize
+// GET: params: patientId?, diagnosisId?, status?, page, pageSize
 export const GET = route(async (req) => {
   const auth = requireAuth(req);
   const page = getQueryInt(req, "page", 1);
   const pageSize = Math.min(100, Math.max(1, getQueryInt(req, "pageSize", 10)));
   const patientId = getQuery(req, "patientId");
-  const episodeId = getQuery(req, "episodeId");
+  const diagnosisId = getQuery(req, "diagnosisId");
   const status = getQuery(req, "status");
 
   const where = {
     clinicId: auth.clinicId,
     ...(patientId ? { patientId } : {}),
-    ...(episodeId ? { episodeId } : {}),
+    ...(diagnosisId ? { diagnosisId } : {}),
     ...(status && (DISCHARGE_STATUSES as readonly string[]).includes(status) ? { status } : {}),
   };
 
@@ -31,7 +31,7 @@ export const GET = route(async (req) => {
       take: pageSize,
       include: {
         patient: { select: { id: true, patientCode: true, firstName: true, lastName: true } },
-        episode: { select: { id: true, title: true, status: true } },
+        diagnosis: { select: { id: true, title: true, status: true } },
       },
     }),
     db.discharge.count({ where }),
@@ -48,7 +48,7 @@ export const GET = route(async (req) => {
 
 // POST: initiate a discharge record (therapist-led; outstanding payments never block)
 const initiateSchema = z.object({
-  episodeId: z.string().min(1, "episodeId is required"),
+  diagnosisId: z.string().min(1, "diagnosisId is required"),
   reason: z.enum(DISCHARGE_REASONS, { message: "A discharge reason is required" }),
   dischargeDate: z.string().optional(),
   finalAssessment: z.string().max(5000).optional(),
@@ -58,25 +58,25 @@ export const POST = route(async (req) => {
   const auth = requirePermission(req, PERMS.clinicalManage);
   const body = await parseBody(req, initiateSchema);
 
-  const episode = await db.treatmentEpisode.findFirst({
-    where: { id: body.episodeId, clinicId: auth.clinicId },
+  const diagnosis = await db.diagnosis.findFirst({
+    where: { id: body.diagnosisId, clinicId: auth.clinicId },
   });
-  if (!episode) throw new ApiError(404, "Treatment episode not found");
-  if (["DISCHARGED", "DISCONTINUED"].includes(episode.status)) {
-    throw new ApiError(409, "This episode is already closed — a discharge record cannot be started");
+  if (!diagnosis) throw new ApiError(404, "Diagnosis not found");
+  if (["DISCHARGED", "DISCONTINUED"].includes(diagnosis.status)) {
+    throw new ApiError(409, "This diagnosis is already closed — a discharge record cannot be started");
   }
 
   const therapistId =
-    episode.therapistId ||
+    diagnosis.therapistId ||
     (await db.staffProfile.findFirst({ where: { clinicId: auth.clinicId, userId: auth.userId }, select: { id: true } }))?.id;
-  if (!therapistId) throw new ApiError(400, "Episode has no assigned therapist — assign a therapist before discharge");
+  if (!therapistId) throw new ApiError(400, "Diagnosis has no assigned therapist — assign a therapist before discharge");
 
-  const baseline = await buildClinicalBaseline(episode.id, auth.clinicId);
+  const baseline = await buildClinicalBaseline(diagnosis.id, auth.clinicId);
   const discharge = await db.discharge.create({
     data: {
       clinicId: auth.clinicId,
-      episodeId: episode.id,
-      patientId: episode.patientId,
+      diagnosisId: diagnosis.id,
+      patientId: diagnosis.patientId,
       therapistId,
       dischargeDate: body.dischargeDate ? new Date(body.dischargeDate) : new Date(),
       status: "DRAFT",
@@ -93,7 +93,7 @@ export const POST = route(async (req) => {
     action: "DISCHARGE_INITIATED",
     entityType: "Discharge",
     entityId: discharge.id,
-    newValues: { episodeId: episode.id, reason: body.reason },
+    newValues: { diagnosisId: diagnosis.id, reason: body.reason },
   });
 
   return json({ discharge, baseline }, 201);

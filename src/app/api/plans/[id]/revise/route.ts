@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { db, route, json, parseBody, ApiError, audit, requirePermission } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
-import { createPlanTx, findPlan, maxPlanVersion, type InterventionInput, type MilestoneInput, type ObjectiveInput } from "../../plan-service";
+import { createPlanTx, findPlan, maxPlanVersion, type InterventionInput, type ObjectiveInput } from "../../plan-service";
 
 const optInt = z.union([z.number(), z.string(), z.null()]).optional()
   .transform((v) => (v === null || v === undefined || v === "" ? null : Number(v)))
@@ -14,18 +14,15 @@ const optStr = z.union([z.string(), z.null()]).optional()
   .transform((v) => (v === undefined || v === null || v.trim() === "" ? null : v.trim()));
 
 const objectiveSchema = z.object({
-  description: z.string().min(1, "Objective description is required"),
-  baseline: optStr, target: optStr, unit: optStr,
+  description: z.string().min(1, "Goal name is required"),
+  baseline: optStr, target: optStr, unit: optStr, timeline: optStr,
   priority: z.union([z.literal("HIGH"), z.literal("MEDIUM"), z.literal("LOW"), z.null()]).optional(),
   expectedDate: optDate, status: z.string().optional(), notes: optStr,
-});
-const milestoneSchema = z.object({
-  description: z.string().min(1, "Milestone description is required"),
-  objectiveIdx: optInt, expectedDate: optDate, status: z.string().optional(), notes: optStr,
 });
 const interventionSchema = z.object({
   name: z.string().min(1, "Intervention name is required"),
   description: optStr, frequency: optStr, duration: optStr, instructions: optStr, notes: optStr,
+  targetArea: optStr, intensity: optStr,
 });
 
 const scheduleObjectSchema = z.object({
@@ -42,7 +39,6 @@ const precautionsSchema = precautionsObjectSchema.optional();
 
 const reviseSchema = z.object({
   objectives: z.array(objectiveSchema).max(30).optional(),
-  milestones: z.array(milestoneSchema).max(30).optional(),
   interventions: z.array(interventionSchema).max(30).optional(),
   schedule: scheduleSchema,
   precautions: precautionsSchema,
@@ -64,7 +60,6 @@ export const POST = route(async (req, ctx) => {
     where: { id: source.id },
     include: {
       objectives: { orderBy: { id: "asc" as const } },
-      milestones: { orderBy: { id: "asc" as const } },
       interventions: { orderBy: { id: "asc" as const } },
     },
   });
@@ -91,30 +86,23 @@ export const POST = route(async (req, ctx) => {
   };
 
   // objectives: provided or copied (including live status/notes)
-  const srcObjectiveIds = src.objectives.map((o) => o.id);
   const objectives: ObjectiveInput[] = (body.objectives ?? src.objectives.map((o) => ({
-    description: o.description, baseline: o.baseline, target: o.target, unit: o.unit,
+    description: o.description, baseline: o.baseline, target: o.target, unit: o.unit, timeline: o.timeline,
     priority: o.priority as "HIGH" | "MEDIUM" | "LOW" | null,
     expectedDate: o.expectedDate, status: o.status, notes: o.notes,
   }))) as ObjectiveInput[];
 
-  // milestones: provided (objectiveIdx) or copied with objective links remapped by position
-  const milestones: MilestoneInput[] = (body.milestones ?? src.milestones.map((m) => ({
-    description: m.description,
-    objectiveIdx: m.objectiveId ? srcObjectiveIds.indexOf(m.objectiveId) : null,
-    expectedDate: m.expectedDate, status: m.status, notes: m.notes,
-  }))) as MilestoneInput[];
-
   const interventions: InterventionInput[] = (body.interventions ?? src.interventions.map((iv) => ({
     name: iv.name, description: iv.description, frequency: iv.frequency,
     duration: iv.duration, instructions: iv.instructions, notes: iv.notes,
+    targetArea: iv.targetArea, intensity: iv.intensity,
   }))) as InterventionInput[];
 
   const newPlan = await db.$transaction(async (tx) => {
-    const version = (await maxPlanVersion(tx, source.episodeId)) + 1;
+    const version = (await maxPlanVersion(tx, source.diagnosisId)) + 1;
     return createPlanTx(tx, {
       clinicId: auth.clinicId,
-      episodeId: source.episodeId,
+      diagnosisId: source.diagnosisId,
       version,
       status: "DRAFT",
       revisedFromId: source.id,
@@ -122,7 +110,6 @@ export const POST = route(async (req, ctx) => {
       schedule,
       precautions,
       objectives,
-      milestones,
       interventions,
     });
   });
@@ -138,8 +125,8 @@ export const POST = route(async (req, ctx) => {
   const detail = await db.treatmentPlan.findUnique({
     where: { id: newPlan.id },
     include: {
-      objectives: true, milestones: true, interventions: true,
-      episode: { select: { id: true, title: true, status: true, patient: true } },
+      objectives: true, interventions: true,
+      diagnosis: { select: { id: true, title: true, status: true, patient: true } },
     },
   });
   if (!detail) throw new ApiError(500, "Revision failed");

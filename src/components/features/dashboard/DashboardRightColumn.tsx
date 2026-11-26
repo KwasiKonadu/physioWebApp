@@ -29,7 +29,7 @@ export function DashboardRightColumn({ data, isLoading, quickActions }: { data: 
                     <span className="w-16 shrink-0 rounded-md bg-navy-50 py-1 text-center text-xs font-semibold text-navy-800">{minutesToTime(a.time)}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{a.patientName} <span className="text-xs text-muted-foreground">{a.patientCode}</span></p>
-                      <p className="truncate text-xs text-muted-foreground">{a.purpose || "Session"} · {a.therapist}{a.episodeTitle ? ` · ${a.episodeTitle}` : ""}</p>
+                      <p className="truncate text-xs text-muted-foreground">{a.purpose || "Session"} · {a.therapist}{a.diagnosisTitle ? ` · ${a.diagnosisTitle}` : ""}</p>
                     </div>
                     <StatusBadge status={a.status} />
                   </button>
@@ -58,7 +58,7 @@ export function DashboardRightColumn({ data, isLoading, quickActions }: { data: 
       </SectionCard>
 
       <SectionCard title="Recent activity" icon="History" loading={isLoading} className="flex-1">
-          <ScrollArea className="max-h-96 custom-scrollbar">
+          <div className="max-h-96 overflow-y-auto pr-2 custom-scrollbar">
             <div className="space-y-2.5">
               {(data?.activity.registrations || []).slice(0, 3).map((r) => (
                 <ActivityRow key={`reg-${r.id}`} icon="UserPlus" title={`${r.name} registered`} subtitle={r.code} date={r.date} />
@@ -73,7 +73,7 @@ export function DashboardRightColumn({ data, isLoading, quickActions }: { data: 
                 <ActivityRow key={`aud-${a.id}`} icon="ShieldCheck" title={a.action.replaceAll("_", " ")} subtitle={a.userName || "System"} date={a.date} />
               ))}
             </div>
-          </ScrollArea>
+          </div>
         </SectionCard>
     </div>
   );

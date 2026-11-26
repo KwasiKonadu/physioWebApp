@@ -22,9 +22,9 @@ import { DataToolbar } from "@/components/molecules/data-toolbar";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
-import { EpisodePickerDialog } from "./EpisodePickerDialog";
+import { DiagnosisPickerDialog } from "./DiagnosisPickerDialog";
 import { DECISION_TONE } from "./types";
-import type { PickerEpisode, ReviewsListResponse } from "./types";
+import type { PickerDiagnosis, ReviewsListResponse } from "./types";
 import { useUrlState } from "@/hooks/use-url-state";
 
 export default function ProgressReviewsPage() {
@@ -39,7 +39,7 @@ export default function ProgressReviewsPage() {
   const [pageSize] = useState(10);
   const [statusFilter, setStatusFilter] = useUrlState("rv_status", "ALL");
   const [earlyOpen, setEarlyOpen] = useState(false);
-  const [pendingEpisode, setPendingEpisode] = useState<PickerEpisode | null>(null);
+  const [pendingDiagnosis, setPendingDiagnosis] = useState<PickerDiagnosis | null>(null);
   const [earlyReason, setEarlyReason] = useState("");
 
   const listQuery = useQuery({
@@ -53,34 +53,34 @@ export default function ProgressReviewsPage() {
   });
 
   const startReview = useMutation({
-    mutationFn: (opts: { episodeId: string; early?: boolean; reason?: string }) =>
+    mutationFn: (opts: { diagnosisId: string; early?: boolean; reason?: string }) =>
       apiFetch<{ review: { id: string } }>("/api/reviews", {
         method: "POST",
-        json: { episodeId: opts.episodeId, ...(opts.early ? { early: true, reason: opts.reason || undefined } : {}) },
+        json: { diagnosisId: opts.diagnosisId, ...(opts.early ? { early: true, reason: opts.reason || undefined } : {}) },
       }),
     onSuccess: (data) => {
       toast.success("Review started — draft created");
       qc.invalidateQueries({ queryKey: ["reviews"] });
-      qc.invalidateQueries({ queryKey: ["picker-episodes"] });
+      qc.invalidateQueries({ queryKey: ["picker-diagnoses"] });
       router.push(`/progress-reviews/${data.review.id}`);
-      setPendingEpisode(null);
+      setPendingDiagnosis(null);
       setEarlyReason("");
     },
     onError: (err: Error) => toast.error(err.message || "Could not start review"),
   });
 
-  // Cross-module navigation (e.g. dashboard "review due", sessions module) → start a review for that episode
+  // Cross-module navigation (e.g. dashboard "review due", sessions module) → start a review for that diagnosis
   useEffect(() => {
-    if (navOpts?.episodeId) {
-      const episodeId = navOpts.episodeId;
+    if (navOpts?.diagnosisId) {
+      const diagnosisId = navOpts.diagnosisId;
       clearOpts();
-      startReview.mutate({ episodeId });
+      startReview.mutate({ diagnosisId });
     }
   }, [navOpts]);
 
   const data = listQuery.data;
   const stats = data?.stats;
-  const dueEpisodes = data?.dueEpisodes || [];
+  const dueDiagnoses = data?.dueDiagnoses || [];
   const items = data?.items || [];
 
   return (
@@ -92,7 +92,7 @@ export default function ProgressReviewsPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Due now" value={stats ? stats.due : "—"} icon="BellRing" tone="amber" loading={listQuery.isLoading} hint="Episodes at/over review threshold" />
+        <StatCard label="Due now" value={stats ? stats.due : "—"} icon="BellRing" tone="amber" loading={listQuery.isLoading} hint="Diagnoses at/over review threshold" />
         <StatCard label="In draft" value={stats ? stats.draft : "—"} icon="FileEdit" tone="sky" loading={listQuery.isLoading} hint="Reviews not yet signed off" />
         <StatCard label="Completed (30 days)" value={stats ? stats.completed : "—"} icon="CheckCircle2" tone="emerald" loading={listQuery.isLoading} hint="Signed reviews in the last 30 days" />
       </div>
@@ -104,11 +104,11 @@ export default function ProgressReviewsPage() {
         description="Sessions completed since last review vs threshold — start a review to evaluate progress and reset the counter"
         loading={listQuery.isLoading}
       >
-        {dueEpisodes.length === 0 ? (
-          <EmptyState icon="CheckCheck" title="No reviews due" description="Episodes will appear here when they reach their review threshold (default every 15 sessions)." />
+        {dueDiagnoses.length === 0 ? (
+          <EmptyState icon="CheckCheck" title="No reviews due" description="Diagnoses will appear here when they reach their review threshold (default every 15 sessions)." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {dueEpisodes.map((ep) => {
+            {dueDiagnoses.map((ep) => {
               const pct = Math.min(100, Math.round((ep.sessionsSinceReview / (ep.reviewThreshold || 15)) * 100));
               return (
                 <div key={ep.id} className="flex flex-col justify-between rounded-lg border p-4">
@@ -143,7 +143,7 @@ export default function ProgressReviewsPage() {
                         size="sm"
                         className="w-full"
                         disabled={!canManage || startReview.isPending}
-                        onClick={() => startReview.mutate({ episodeId: ep.id })}
+                        onClick={() => startReview.mutate({ diagnosisId: ep.id })}
                       >
                         <AtomIcon name="Play" className="mr-2 h-4 w-4" />
                         Start review
@@ -195,42 +195,42 @@ export default function ProgressReviewsPage() {
             id: "patient", header: "Patient",
             cell: (r) => (
               <>
-                <p className="font-medium">{fullName(r.episode.patient)}</p>
-                <p className="text-xs text-muted-foreground">{r.episode.patient.patientCode}</p>
+                <p className="font-medium">{fullName(r.diagnosis.patient)}</p>
+                <p className="text-xs text-muted-foreground">{r.diagnosis.patient.patientCode}</p>
               </>
             ),
           },
-          { id: "episode", header: "Episode", className: "max-w-56 truncate", cell: (r) => r.episode.title },
+          { id: "diagnosis", header: "Diagnosis", className: "max-w-56 truncate", cell: (r) => r.diagnosis.title },
           { id: "trigger", header: "Trigger sessions", align: "right", cell: (r) => <span className="tabular-nums">{r.triggerSessions}</span> },
           { id: "decision", header: "Decision", cell: (r) => (r.decision ? <Badge variant="outline" className={DECISION_TONE[r.decision]}>{labelize(r.decision)}</Badge> : <span className="text-xs text-muted-foreground">—</span>) },
           { id: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
-          { id: "therapist", header: "Therapist", cell: (r) => <span className="text-sm text-muted-foreground">{r.episode.therapist ? `${r.episode.therapist.firstName} ${r.episode.therapist.lastName}` : "—"}</span> },
+          { id: "therapist", header: "Therapist", cell: (r) => <span className="text-sm text-muted-foreground">{r.diagnosis.therapist ? `${r.diagnosis.therapist.firstName} ${r.diagnosis.therapist.lastName}` : "—"}</span> },
         ]}
       />
 
-      {/* Early review: pick any open episode */}
-      <EpisodePickerDialog
+      {/* Early review: pick any open diagnosis */}
+      <DiagnosisPickerDialog
         open={earlyOpen}
         onOpenChange={setEarlyOpen}
-        endpoint="/api/reviews/episodes"
+        endpoint="/api/reviews/diagnoses"
         title="Start an early review"
-        description="Search any open episode — early reviews do not reset the session threshold requirement, they evaluate progress now."
-        onPicked={(ep) => setPendingEpisode(ep)}
+        description="Search any open diagnosis — early reviews do not reset the session threshold requirement, they evaluate progress now."
+        onPicked={(ep) => setPendingDiagnosis(ep)}
       />
 
-      {/* Confirm initiation for the picked episode */}
-      <Dialog open={!!pendingEpisode} onOpenChange={(open) => { if (!open) setPendingEpisode(null); }}>
+      {/* Confirm initiation for the picked diagnosis */}
+      <Dialog open={!!pendingDiagnosis} onOpenChange={(open) => { if (!open) setPendingDiagnosis(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Initiate early review</DialogTitle>
             <DialogDescription>
-              {pendingEpisode ? `${fullName(pendingEpisode.patient)} (${pendingEpisode.patient.patientCode}) · ${pendingEpisode.title}` : ""}
+              {pendingDiagnosis ? `${fullName(pendingDiagnosis.patient)} (${pendingDiagnosis.patient.patientCode}) · ${pendingDiagnosis.title}` : ""}
             </DialogDescription>
           </DialogHeader>
-          {pendingEpisode ? (
+          {pendingDiagnosis ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <StatusBadge status={pendingEpisode.status} />
-              <span>{pendingEpisode.sessionsSinceReview}/{pendingEpisode.reviewThreshold} sessions since review</span>
+              <StatusBadge status={pendingDiagnosis.status} />
+              <span>{pendingDiagnosis.sessionsSinceReview}/{pendingDiagnosis.reviewThreshold} sessions since review</span>
             </div>
           ) : null}
           <div className="space-y-1.5">
@@ -238,8 +238,8 @@ export default function ProgressReviewsPage() {
             <Input value={earlyReason} onChange={(e) => setEarlyReason(e.target.value)} placeholder="e.g. Patient reports significant improvement" />
           </div>
           <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => setPendingEpisode(null)}>Cancel</Button>
-            <Button size="sm" disabled={startReview.isPending} onClick={() => pendingEpisode && startReview.mutate({ episodeId: pendingEpisode.id, early: true, reason: earlyReason })}>
+            <Button variant="ghost" size="sm" onClick={() => setPendingDiagnosis(null)}>Cancel</Button>
+            <Button size="sm" disabled={startReview.isPending} onClick={() => pendingDiagnosis && startReview.mutate({ diagnosisId: pendingDiagnosis.id, early: true, reason: earlyReason })}>
               {startReview.isPending ? "Starting…" : "Start review"}
             </Button>
           </DialogFooter>

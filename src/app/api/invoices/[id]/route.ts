@@ -11,7 +11,7 @@ const includeDetail = {
   payments: { orderBy: { paidAt: "desc" as const } },
   refunds: { orderBy: { refundedAt: "desc" as const } },
   patient: { select: { id: true, firstName: true, middleName: true, lastName: true, patientCode: true, phone: true, email: true, paymentArrangement: true } },
-  episode: { select: { id: true, title: true, episodeNumber: true, status: true } },
+  diagnosis: { select: { id: true, title: true, status: true } },
   claim: true,
 };
 

@@ -6,7 +6,6 @@ import { useAuthStore, useUIStore, hasPermission } from "@/stores/app-store";
 import { PERMS } from "@/lib/constants";
 import { ymd } from "@/lib/format";
 import { PageHeader } from "@/components/molecules/page-header";
-import { TopBarTitle } from "@/components/templates/topbar-slots";
 import { SectionCard } from "@/components/molecules/section-card";
 import { StatCard } from "@/components/molecules/stat-card";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -31,6 +30,7 @@ export default function AppointmentsPage() {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingWalkIn, setBookingWalkIn] = useState(false);
   const [presetPatientId, setPresetPatientId] = useState<string | null>(null);
+  const [presetDiagnosisId, setPresetDiagnosisId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
 
   // consume navigation options from other modules (Patients → prefill booking; anywhere → open details).
@@ -44,6 +44,7 @@ export default function AppointmentsPage() {
       if (opts.appointmentId) setDetailsId(opts.appointmentId);
       if (opts.patientId) {
         setPresetPatientId(opts.patientId);
+        setPresetDiagnosisId(opts.diagnosisId ?? null);
         setBookingWalkIn(false);
         setBookingOpen(true);
       }
@@ -87,6 +88,7 @@ export default function AppointmentsPage() {
   const openBooking = (walkIn: boolean) => {
     setBookingWalkIn(walkIn);
     setPresetPatientId(null);
+    setPresetDiagnosisId(null);
     setBookingOpen(true);
   };
 
@@ -95,7 +97,6 @@ export default function AppointmentsPage() {
 
   return (
     <div>
-      <TopBarTitle><h1 className="truncate text-lg font-semibold text-navy-800">Appointments</h1></TopBarTitle>
       <PageHeader
         title="Appointments"
         description="Booking calendar and schedule management"
@@ -173,6 +174,7 @@ export default function AppointmentsPage() {
         open={bookingOpen}
         onOpenChange={setBookingOpen}
         presetPatientId={presetPatientId}
+        presetDiagnosisId={presetDiagnosisId}
         presetWalkIn={bookingWalkIn}
         defaultDate={anchor}
         therapists={therapists.data || []}

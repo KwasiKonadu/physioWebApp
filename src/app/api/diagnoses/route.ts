@@ -1,14 +1,15 @@
 // ============ /api/diagnoses: list + create clinical diagnoses ============
+import { hasRunningPlan } from "@/server/services/session-course";
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError, audit,
-  requireAuth, requirePermission, tokenizedSearchAnd,
+  requireAuth, requirePermission, tokenizedSearchAnd, syncPatientStatus, getSetting,
 } from "@/server/api-exports";
 import { PERMS, DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { str, resolveTherapistId, staffNames, patientSelect } from "../assessments/_shared";
 
 const dxCreateSchema = z.object({
-  episodeId: z.string().min(1, "episodeId is required"),
+  assessmentId: z.string().min(1, "assessmentId is required"),
   title: z.string().min(2, "Diagnosis title is required"),
   category: z.string().min(1, "Category is required"),
   bodyPart: z.string().nullish(),
@@ -20,10 +21,10 @@ const dxCreateSchema = z.object({
   therapistId: z.string().optional(),
 });
 
-// GET /api/diagnoses?episodeId&patientId&status&category&search&page&pageSize
+// GET /api/diagnoses?assessmentId&patientId&status&category&search&page&pageSize
 export const GET = route(async (req) => {
   const auth = requireAuth(req);
-  const episodeId = getQuery(req, "episodeId");
+  const assessmentId = getQuery(req, "assessmentId");
   const patientId = getQuery(req, "patientId");
   const status = getQuery(req, "status");
   const category = getQuery(req, "category");
@@ -33,20 +34,21 @@ export const GET = route(async (req) => {
 
   const where = {
     clinicId: auth.clinicId,
-    ...(episodeId ? { episodeId } : {}),
-    ...(patientId ? { episode: { patientId } } : {}),
+    ...(assessmentId ? { assessmentId } : {}),
+    ...(patientId ? { patientId } : {}),
     ...(status ? { status } : {}),
+    // AND keeps this from overriding the status filter above
+    ...(getQuery(req, "hasActivePlan") === "true" ? { AND: [hasRunningPlan] } : {}),
     ...(category ? { category } : {}),
     ...(search ? {
       AND: tokenizedSearchAnd(search, (t) => [
         { title: { contains: t, mode: "insensitive" } },
-        { episode: { title: { contains: t, mode: "insensitive" } } },
-        { episode: { patient: { OR: [
+        { patient: { OR: [
           { firstName: { contains: t, mode: "insensitive" } },
           { middleName: { contains: t, mode: "insensitive" } },
           { lastName: { contains: t, mode: "insensitive" } },
           { patientCode: { contains: t, mode: "insensitive" } },
-        ] } } },
+        ] } },
       ]),
     } : {}),
   };
@@ -57,7 +59,7 @@ export const GET = route(async (req) => {
       orderBy: [{ diagnosisDate: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { episode: { include: { patient: patientSelect } } },
+      include: { patient: patientSelect, assessment: { select: { id: true, status: true, assessmentDate: true, painCurrent: true, painWorst: true } } },
     }),
     db.diagnosis.count({ where }),
   ]);
@@ -67,7 +69,7 @@ export const GET = route(async (req) => {
   return json({ items, total, page, pageSize });
 });
 
-// POST /api/diagnoses — create a new ACTIVE diagnosis (multiple diagnoses may coexist on an episode)
+// POST /api/diagnoses — add a diagnosis to an existing assessment (diagnoses are normally created inside the assessment form)
 export const POST = route(async (req) => {
   const auth = requirePermission(req, PERMS.clinicalManage);
   const b = await parseBody(req, dxCreateSchema);
@@ -82,17 +84,20 @@ export const POST = route(async (req) => {
     throw new ApiError(400, `Invalid affected side — expected one of: ${SIDES.join(", ")}`);
   }
 
-  const episode = await db.treatmentEpisode.findFirst({
-    where: { id: b.episodeId, clinicId: auth.clinicId },
+  const assessment = await db.assessment.findFirst({
+    where: { id: b.assessmentId, clinicId: auth.clinicId },
     include: { patient: patientSelect },
   });
-  if (!episode) throw new ApiError(404, "Treatment episode not found");
-  const therapistId = await resolveTherapistId(auth.clinicId, b.therapistId, auth.userId);
+  if (!assessment) throw new ApiError(404, "Assessment not found");
+  // default to the assessing therapist when the caller (e.g. an admin) has no therapist profile of their own
+  const therapistId = b.therapistId ? await resolveTherapistId(auth.clinicId, b.therapistId, auth.userId) : assessment.therapistId;
+  const threshold = Math.max(1, parseInt(await getSetting(auth.clinicId, "reviewThreshold", "15"), 10) || 15);
 
   const created = await db.diagnosis.create({
     data: {
       clinicId: auth.clinicId,
-      episodeId: b.episodeId,
+      patientId: assessment.patientId,
+      assessmentId: assessment.id,
       title: b.title.trim(),
       category: b.category,
       bodyPart: str(b.bodyPart),
@@ -102,7 +107,8 @@ export const POST = route(async (req) => {
       provisional: b.provisional ?? false,
       diagnosisDate: b.diagnosisDate ? new Date(b.diagnosisDate) : new Date(),
       therapistId,
-      status: "ACTIVE",
+      reviewThreshold: threshold,
+      status: "AWAITING_PLAN",
       changeHistory: "[]",
     },
   });
@@ -110,9 +116,10 @@ export const POST = route(async (req) => {
   await audit({
     clinicId: auth.clinicId, userId: auth.userId, userName: auth.name,
     action: "DIAGNOSIS_ADDED", entityType: "Diagnosis", entityId: created.id,
-    newValues: { title: created.title, category: created.category, episodeId: created.episodeId, provisional: created.provisional },
+    newValues: { title: created.title, category: created.category, assessmentId: created.assessmentId, provisional: created.provisional },
   });
+  await syncPatientStatus(assessment.patientId);
 
   const names = await staffNames(auth.clinicId, [created.therapistId]);
-  return json({ ...created, episode, therapistName: names.get(created.therapistId) || null }, 201);
+  return json({ ...created, patient: assessment.patient, therapistName: names.get(created.therapistId) || null }, 201);
 });

@@ -21,7 +21,7 @@ export function PatientCard({ patient: p, onOpen }: { patient: PatientListItem; 
       name={name}
       code={p.patientCode}
       status={<StatusBadge status={p.currentStatus} />}
-      subtitle={p.activeEpisodeTitle}
+      subtitle={p.activeDiagnosisTitle}
       details={[
         { icon: "Phone", text: p.phone || "—" },
         { icon: "User", text: `${p.gender ? labelize(p.gender) : "—"} · ${calcAge(p.dateOfBirth)}` },

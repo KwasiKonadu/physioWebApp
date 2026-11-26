@@ -61,7 +61,7 @@ export function ProviderDialog({
       <DialogContent className="max-h-[92vh] overflow-y-auto custom-scrollbar sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{initial ? "Edit insurance provider" : "New insurance provider"}</DialogTitle>
-          <DialogDescription>Negotiated service rates override the provider default coverage.</DialogDescription>
+          <DialogDescription>The discount % comes off every invoice of a patient insured with this provider.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2 *:min-w-0">
           <Field label="Name" required>
@@ -87,7 +87,7 @@ export function ProviderDialog({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Default coverage (%)">
+          <Field label="Discount (%)">
             <Input type="number" min={0} max={100} value={coverage} onChange={(e) => setCoverage(e.target.value)} />
           </Field>
           <Field label="Active">

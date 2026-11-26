@@ -1,52 +1,120 @@
 "use client";
-// Settings: billing setup summary card.
+// Settings: prices (session, package, registration fee) and the insurance providers link.
 
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
+import { formatMoney, fromCents } from "@/lib/format";
+import { DetailGrid, DetailRow } from "@/components/molecules/detail-row";
 import { SectionCard } from "@/components/molecules/section-card";
 import { AtomIcon } from "@/components/atoms/icon";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 import { useUIStore } from "@/stores/app-store";
 import type { SettingsData } from "./settings-types";
+import { EditableCard, Field } from "./SettingsShared";
+
+const toCents = (v: string) => Math.round((parseFloat(v) || 0) * 100);
 
 export function BillingSetupCard() {
+  const qc = useQueryClient();
   const navigate = useUIStore((s) => s.navigate);
   // shares the ["settings"] cache entry with SettingsPage — no extra requests
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsData>("/api/settings") });
-  const counts = settings.data?.billingCounts;
+  const cfg = settings.data?.settings;
+  const providers = settings.data?.billingCounts?.providers;
 
-  const tiles = [
-    { tab: "services", icon: "Briefcase", label: "Services", total: counts?.services, sub: counts ? `${counts.serviceCategories} categories` : "price list" },
-    { tab: "packages", icon: "Package", label: "Packages", total: counts?.packages, sub: "session bundles" },
-    { tab: "insurance", icon: "ShieldCheck", label: "Insurance providers", total: counts?.providers, sub: "rates & claims" },
-  ];
+  const [session, setSession] = useState("");
+  const [pkgSessions, setPkgSessions] = useState("");
+  const [pkgPrice, setPkgPrice] = useState("");
+  const [validity, setValidity] = useState("");
+  const [regFee, setRegFee] = useState("");
+
+  if (!cfg) return null;
+
+  const fullPrice = cfg.sessionPriceCents * cfg.packageSessions;
+  const saving = fullPrice - cfg.packagePriceCents;
+  const invalid = toCents(session) <= 0 || !(parseInt(pkgSessions, 10) >= 1) || toCents(pkgPrice) <= 0 || !(parseInt(validity, 10) >= 1);
+  const previewFull = toCents(session) * (parseInt(pkgSessions, 10) || 0);
 
   return (
-    <SectionCard title="Services, Packages & Insurance" icon="Receipt" description="Set up in the billing module — open one to add or edit">
-      <div className="grid gap-3 sm:grid-cols-3">
-        {tiles.map((t) => (
-          <button
-            key={t.tab}
-            type="button"
-            onClick={() => navigate("billing", { focusTab: t.tab })}
-            className="group flex items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:border-navy-600/60 hover:bg-navy-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-600"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-800">
-              <AtomIcon name={t.icon} className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              {settings.isLoading ? (
-                <Skeleton className="mb-1 h-5 w-10" />
-              ) : (
-                <span className="block text-xl font-semibold leading-tight">{t.total ?? "—"}</span>
-              )}
-              <span className="block truncate text-sm font-medium">{t.label}</span>
-              <span className="block truncate text-xs text-muted-foreground">{t.sub}</span>
-            </span>
-            <AtomIcon name="ChevronRight" className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-          </button>
-        ))}
-      </div>
-    </SectionCard>
+    <div className="grid gap-5 lg:grid-cols-2">
+      <EditableCard
+        title="Prices"
+        icon="Receipt"
+        description="Every session costs the same. The package is the same sessions paid upfront at a discount."
+        canSave={!invalid}
+        onStart={() => {
+          setSession(String(fromCents(cfg.sessionPriceCents)));
+          setPkgSessions(String(cfg.packageSessions));
+          setPkgPrice(String(fromCents(cfg.packagePriceCents)));
+          setValidity(String(cfg.packageValidityDays));
+          setRegFee(String(fromCents(cfg.registrationFeeCents)));
+        }}
+        onSave={async () => {
+          await apiFetch("/api/settings", {
+            method: "PATCH",
+            json: { settings: {
+              sessionPriceCents: toCents(session), packageSessions: parseInt(pkgSessions, 10),
+              packagePriceCents: toCents(pkgPrice), packageValidityDays: parseInt(validity, 10),
+              registrationFeeCents: toCents(regFee),
+            } },
+          });
+          toast.success("Prices saved");
+          await qc.invalidateQueries({ queryKey: ["settings"] });
+          await qc.invalidateQueries({ queryKey: ["pricing"] });
+        }}
+        preview={
+          <DetailGrid cols={1}>
+            <DetailRow label="Pay as you go" value={`${formatMoney(cfg.sessionPriceCents)} per session, paid after each session`} />
+            <DetailRow
+              label="Package"
+              value={`${cfg.packageSessions} sessions for ${formatMoney(cfg.packagePriceCents)} upfront${saving > 0 ? ` (instead of ${formatMoney(fullPrice)})` : ""}`}
+            />
+            <DetailRow label="Package validity" value={`${cfg.packageValidityDays} days`} />
+            <DetailRow label="Registration fee" value={cfg.registrationFeeCents > 0 ? formatMoney(cfg.registrationFeeCents) : "None"} />
+          </DetailGrid>
+        }
+        form={
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 *:min-w-0">
+            <Field label="Session price (₵)">
+              <Input type="number" min={0} step="0.01" value={session} onChange={(e) => setSession(e.target.value)} />
+            </Field>
+            <Field label="Registration fee (₵)">
+              <Input type="number" min={0} step="0.01" value={regFee} onChange={(e) => setRegFee(e.target.value)} />
+              <p className="text-xs text-muted-foreground">0 turns it off.</p>
+            </Field>
+            <Field label="Sessions in a package">
+              <Input type="number" min={1} step="1" value={pkgSessions} onChange={(e) => setPkgSessions(e.target.value)} />
+            </Field>
+            <Field label="Package price (₵)">
+              <Input type="number" min={0} step="0.01" value={pkgPrice} onChange={(e) => setPkgPrice(e.target.value)} />
+              {previewFull > 0 ? <p className="text-xs text-muted-foreground">Paying session by session would cost {formatMoney(previewFull)}.</p> : null}
+            </Field>
+            <Field label="Package valid for (days)">
+              <Input type="number" min={1} step="1" value={validity} onChange={(e) => setValidity(e.target.value)} />
+            </Field>
+          </div>
+        }
+      />
+
+      <SectionCard title="Insurance" icon="ShieldCheck" description="Insurance is a discount on every invoice, whichever plan the patient chose">
+        <button
+          type="button"
+          onClick={() => navigate("billing", { focusTab: "insurance" })}
+          className="group flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:border-navy-600/60 hover:bg-navy-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-600"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-800">
+            <AtomIcon name="ShieldCheck" className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xl font-semibold leading-tight">{providers ?? "—"}</span>
+            <span className="block truncate text-sm font-medium">Insurance providers</span>
+            <span className="block truncate text-xs text-muted-foreground">each with a discount %</span>
+          </span>
+          <AtomIcon name="ChevronRight" className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        </button>
+      </SectionCard>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 // ============ /api/reviews/[id]/complete — sign & complete a progress review ============
 // Calls completeProgressReviewTx: sets COMPLETED, stores objective results (updating
-// PlanObjective statuses), resets the episode review cycle (sessionsSinceReview=0, reviewDue=false).
+// PlanObjective statuses), resets the diagnosis review cycle (sessionsSinceReview=0, reviewDue=false).
 import { z } from "zod";
 import {
   db, route, json, parseBody, ApiError, notify,
@@ -53,7 +53,7 @@ export const POST = route(async (req, ctx) => {
 
   const review = await db.progressReview.findFirst({
     where: { id, clinicId: auth.clinicId },
-    include: { episode: { include: { patient: { select: { firstName: true, lastName: true } } } } },
+    include: { diagnosis: { include: { patient: { select: { firstName: true, lastName: true } } } } },
   });
   if (!review) throw new ApiError(404, "Progress review not found");
   if (review.status === "COMPLETED") throw new ApiError(409, "Review already completed");
@@ -92,10 +92,10 @@ export const POST = route(async (req, ctx) => {
     audienceRole: "PHYSIOTHERAPIST",
     type: "PROGRESS_REVIEW_COMPLETED",
     title: "Progress review completed",
-    message: `${review.episode.patient.firstName} ${review.episode.patient.lastName} — review completed with decision: ${labelize(body.decision)}. Review counter reset.`,
+    message: `${review.diagnosis.patient.firstName} ${review.diagnosis.patient.lastName} — review completed with decision: ${labelize(body.decision)}. Review counter reset.`,
     entityType: "ProgressReview",
     entityId: id,
   });
 
-  return json({ review: result.review, episode: result.episode });
+  return json({ review: result.review, diagnosis: result.diagnosis });
 });

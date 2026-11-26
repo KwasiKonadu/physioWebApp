@@ -139,38 +139,24 @@ export function BaselineSection({ baseline }: { baseline: ClinicalBaseline }) {
       <SectionCard
         title={`Current treatment plan${plan ? ` — v${plan.version}` : ""}`}
         icon="Map"
-        description={plan ? `${labelize(plan.status)} · ${plan.sessionsPerWeek ?? "—"}x/week · ${plan.expectedTotalSessions ?? "—"} expected sessions` : "No plan on this episode"}
+        description={plan ? `${labelize(plan.status)} · ${plan.sessionsPerWeek ?? "—"}x/week · ${plan.expectedTotalSessions ?? "—"} expected sessions` : "No plan on this diagnosis"}
       >
         {plan ? (
           <div className="space-y-4">
             <div>
-              <p className="label-caps mb-2">Objectives (baseline → target)</p>
+              <p className="label-caps mb-2">Goals</p>
               {plan.objectives.length === 0 ? <p className="text-xs text-muted-foreground">No objectives defined.</p> : (
                 <ul className="space-y-1.5">
                   {plan.objectives.map((o) => (
                     <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs">
                       <span className="font-medium">{o.description}</span>
-                      <span className="text-muted-foreground">{o.baseline || "—"} → {o.target || "—"} {o.unit || ""}</span>
+                      <span className="text-muted-foreground">{[o.target ? `Target: ${o.target}` : null, o.timeline].filter(Boolean).join(" · ") || "—"}</span>
                       <StatusBadge status={o.status} />
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            {plan.milestones.length > 0 ? (
-              <div>
-                <p className="label-caps mb-2">Milestones</p>
-                <ul className="space-y-1.5">
-                  {plan.milestones.map((m) => (
-                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs">
-                      <span className="font-medium">{m.description}</span>
-                      <span className="text-muted-foreground">Expected {formatDate(m.expectedDate)}</span>
-                      <StatusBadge status={m.status} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
             {baseline.previousReviews.length > 0 ? (
               <div>
                 <p className="label-caps mb-2">Previous reviews</p>
@@ -186,7 +172,7 @@ export function BaselineSection({ baseline }: { baseline: ClinicalBaseline }) {
             ) : null}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">No treatment plan has been created for this episode yet.</p>
+          <p className="text-sm text-muted-foreground">No treatment plan has been created for this diagnosis yet.</p>
         )}
       </SectionCard>
     </div>

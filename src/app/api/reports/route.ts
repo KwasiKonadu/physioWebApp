@@ -5,7 +5,7 @@ import { db, route, json, getQuery, ApiError, requirePermission } from "@/server
 import { PERMS, PAYMENT_METHODS } from "@/lib/constants";
 import { fixedSalaryForPeriod } from "@/lib/remuneration";
 
-const OPEN_EPISODE_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
+const OPEN_DIAGNOSIS_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
 const REPORT_TYPES = ["patients", "appointments", "clinical", "financial", "staff", "inventory"] as const;
 type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -78,20 +78,20 @@ const pname = (p: { firstName: string; lastName: string }) => `${p.firstName} ${
 async function patientsReport(clinicId: string, start: Date, end: Date, now: Date) {
   const sixMonthsAgo = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 5, 1));
 
-  const [totalRegistered, newPatients, activeEpisodes, dischargedEpisodes, referrals, multiEpisodeRows, earlierSessionRows, registrationRows] =
+  const [totalRegistered, newPatients, activeDiagnoses, dischargedDiagnoses, referrals, multiDiagnosisRows, earlierSessionRows, registrationRows] =
     await Promise.all([
       db.patient.count({ where: { clinicId } }),
       db.patient.count({ where: { clinicId, createdAt: { gte: start, lte: end } } }),
-      db.treatmentEpisode.count({ where: { clinicId, status: { in: OPEN_EPISODE_STATUSES } } }),
-      db.treatmentEpisode.findMany({
+      db.diagnosis.count({ where: { clinicId, status: { in: OPEN_DIAGNOSIS_STATUSES } } }),
+      db.diagnosis.findMany({
         where: { clinicId, status: "DISCHARGED", closedDate: { gte: start, lte: end } },
         orderBy: { closedDate: "desc" },
         take: 50,
         select: { id: true, closedDate: true, totalCompletedSessions: true, title: true, patient: { select: patientCols }, therapist: { select: therapistCols } },
       }),
       db.patientReferral.groupBy({ by: ["source"], where: { patient: { clinicId } }, _count: { _all: true } }),
-      // only patients with more than one episode come back (HAVING), not one row per patient
-      db.treatmentEpisode.groupBy({ by: ["patientId"], where: { clinicId }, having: { patientId: { _count: { gt: 1 } } }, _count: { patientId: true } }),
+      // only patients with more than one diagnosis come back (HAVING), not one row per patient
+      db.diagnosis.groupBy({ by: ["patientId"], where: { clinicId }, having: { patientId: { _count: { gt: 1 } } }, _count: { patientId: true } }),
       db.therapySession.findMany({
         where: { clinicId, date: { lt: start }, status: "COMPLETED" },
         distinct: ["patientId"],
@@ -100,9 +100,9 @@ async function patientsReport(clinicId: string, start: Date, end: Date, now: Dat
       db.patient.findMany({ where: { clinicId, createdAt: { gte: sixMonthsAgo } }, select: { createdAt: true } }),
     ]);
 
-  // returning = >1 episode ever OR has completed sessions before the range
+  // returning = >1 diagnosis ever OR has completed sessions before the range
   const returningIds = new Set<string>();
-  for (const r of multiEpisodeRows) if (r._count.patientId > 1) returningIds.add(r.patientId);
+  for (const r of multiDiagnosisRows) if (r._count.patientId > 1) returningIds.add(r.patientId);
   for (const r of earlierSessionRows) returningIds.add(r.patientId);
 
   return {
@@ -110,18 +110,18 @@ async function patientsReport(clinicId: string, start: Date, end: Date, now: Dat
       totalRegistered,
       newPatients,
       returningPatients: returningIds.size,
-      activeEpisodes,
-      dischargedCount: dischargedEpisodes.length,
+      activeDiagnoses,
+      dischargedCount: dischargedDiagnoses.length,
     },
     referralSources: referrals
       .map((r) => ({ source: r.source, count: r._count._all }))
       .sort((a, b) => b.count - a.count),
     registrationsByMonth: countByMonth(registrationRows, (r) => new Date(r.createdAt), now),
-    discharged: dischargedEpisodes.map((e) => ({
+    discharged: dischargedDiagnoses.map((e) => ({
       id: e.id,
       patientName: pname(e.patient),
       patientCode: e.patient.patientCode,
-      episodeTitle: e.title,
+      diagnosisTitle: e.title,
       sessions: e.totalCompletedSessions,
       therapist: e.therapist ? pname(e.therapist) : "—",
       closedDate: e.closedDate,
@@ -208,11 +208,11 @@ async function appointmentsReport(clinicId: string, start: Date, end: Date, now:
 async function clinicalReport(clinicId: string, start: Date, end: Date, now: Date) {
   const sixMonthsAgo = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 5, 1));
 
-  const [completedSessions, activeEpisodes, reviewDueEpisodes, monthSessionGroups, discharges, closedAgg, allAgg] =
+  const [completedSessions, activeDiagnoses, reviewDueDiagnoses, monthSessionGroups, discharges, closedAgg, allAgg] =
     await Promise.all([
       db.therapySession.count({ where: { clinicId, status: "COMPLETED", date: { gte: start, lte: end } } }),
-      db.treatmentEpisode.count({ where: { clinicId, status: { in: OPEN_EPISODE_STATUSES } } }),
-      db.treatmentEpisode.findMany({
+      db.diagnosis.count({ where: { clinicId, status: { in: OPEN_DIAGNOSIS_STATUSES } } }),
+      db.diagnosis.findMany({
         where: { clinicId, reviewDue: true },
         orderBy: { sessionsSinceReview: "desc" },
         take: 50,
@@ -230,16 +230,16 @@ async function clinicalReport(clinicId: string, start: Date, end: Date, now: Dat
         where: { clinicId, status: "COMPLETED", dischargeDate: { gte: start, lte: end } },
         select: { id: true, reason: true, objectiveOutcomes: true, therapistId: true, patient: { select: patientCols } },
       }),
-      db.treatmentEpisode.aggregate({
+      db.diagnosis.aggregate({
         where: { clinicId, status: "DISCHARGED", closedDate: { gte: start, lte: end } },
         _avg: { totalCompletedSessions: true },
         _count: { _all: true },
       }),
-      db.treatmentEpisode.aggregate({ where: { clinicId }, _avg: { totalCompletedSessions: true }, _count: { _all: true } }),
+      db.diagnosis.aggregate({ where: { clinicId }, _avg: { totalCompletedSessions: true }, _count: { _all: true } }),
     ]);
 
   const avgSource = closedAgg._count._all ? closedAgg : allAgg;
-  const averageSessionsPerEpisode = avgSource._count._all
+  const averageSessionsPerDiagnosis = avgSource._count._all
     ? Math.round((avgSource._avg.totalCompletedSessions ?? 0) * 10) / 10
     : 0;
 
@@ -256,17 +256,17 @@ async function clinicalReport(clinicId: string, start: Date, end: Date, now: Dat
   return {
     stats: {
       completedSessions,
-      activeEpisodes,
-      reviewsDue: reviewDueEpisodes.length,
+      activeDiagnoses,
+      reviewsDue: reviewDueDiagnoses.length,
       discharges: discharges.length,
-      averageSessionsPerEpisode,
+      averageSessionsPerDiagnosis,
     },
     sessionsByMonth: countByMonth(monthSessionGroups, (r) => new Date(r.date), now, (r) => r._count._all),
-    reviewsDueList: reviewDueEpisodes.map((e) => ({
+    reviewsDueList: reviewDueDiagnoses.map((e) => ({
       id: e.id,
       patientName: pname(e.patient),
       patientCode: e.patient.patientCode,
-      episodeTitle: e.title,
+      diagnosisTitle: e.title,
       sessionsSinceReview: e.sessionsSinceReview,
       threshold: e.reviewThreshold,
       totalSessions: e.totalCompletedSessions,
@@ -387,7 +387,7 @@ async function financialReport(clinicId: string, start: Date, end: Date) {
 }
 
 async function staffReport(clinicId: string, start: Date, end: Date) {
-  const [therapists, sessions, episodeRows, salaried] = await Promise.all([
+  const [therapists, sessions, diagnosisRows, salaried] = await Promise.all([
     db.staffProfile.findMany({
       where: { clinicId, isTherapist: true },
       select: { id: true, firstName: true, lastName: true, jobTitle: true, remunerationMethod: true, remunerationRateCents: true },
@@ -399,8 +399,8 @@ async function staffReport(clinicId: string, start: Date, end: Date) {
       where: { clinicId, status: "COMPLETED", date: { gte: start, lte: end } },
       _count: { _all: true },
     }),
-    db.treatmentEpisode.findMany({
-      where: { clinicId, status: { in: OPEN_EPISODE_STATUSES }, therapistId: { not: null } },
+    db.diagnosis.findMany({
+      where: { clinicId, status: { in: OPEN_DIAGNOSIS_STATUSES } },
       select: { therapistId: true },
     }),
     // non-clinical staff on a monthly salary
@@ -418,9 +418,9 @@ async function staffReport(clinicId: string, start: Date, end: Date) {
     row.patients.add(s.patientId);
     per.set(s.therapistId, row);
   }
-  const activeEpisodes = new Map<string, number>();
-  for (const e of episodeRows) {
-    if (e.therapistId) activeEpisodes.set(e.therapistId, (activeEpisodes.get(e.therapistId) || 0) + 1);
+  const activeDiagnoses = new Map<string, number>();
+  for (const e of diagnosisRows) {
+    if (e.therapistId) activeDiagnoses.set(e.therapistId, (activeDiagnoses.get(e.therapistId) || 0) + 1);
   }
 
   const rows = therapists.map((t) => {
@@ -437,7 +437,7 @@ async function staffReport(clinicId: string, start: Date, end: Date) {
       jobTitle: t.jobTitle,
       completedSessions: p.completedSessions,
       uniquePatients,
-      activeEpisodes: activeEpisodes.get(t.id) || 0,
+      activeDiagnoses: activeDiagnoses.get(t.id) || 0,
       remunerationMethod: t.remunerationMethod,
       rateCents,
       computedCents,

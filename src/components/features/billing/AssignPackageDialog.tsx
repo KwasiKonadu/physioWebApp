@@ -11,8 +11,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { apiFetch } from "@/lib/api-client";
 import { formatMoney, fromCents } from "@/lib/format";
 import { PAYMENT_METHODS, labelize } from "@/lib/constants";
-import { PatientPicker, inputToCents, dateInputValue, type ListResponse, type PackageDef, type PatientLite } from "./billing-shared";
+import { PatientPicker, inputToCents, dateInputValue, type PatientLite } from "./billing-shared";
 import { Field } from "@/components/molecules/field";
+
+interface Quote {
+  pricing: { packageValidityDays: number };
+  insurance: { percent: number; providerName: string | null };
+  package: { sessions: number; listCents: number; fullPriceCents: number; totalCents: number };
+}
 
 // ---- Assign (sell) a package to a patient ----
 export function AssignPackageDialog({
@@ -26,7 +32,6 @@ export function AssignPackageDialog({
 }) {
   const qc = useQueryClient();
   const [patient, setPatient] = useState<PatientLite | null>(null);
-  const [packageId, setPackageId] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(() => dateInputValue(new Date()));
   const [amountText, setAmountText] = useState("");
   const [createInvoice, setCreateInvoice] = useState(true);
@@ -34,11 +39,13 @@ export function AssignPackageDialog({
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const defsQ = useQuery({
-    queryKey: ["billing", "package-defs"],
-    queryFn: () => apiFetch<ListResponse<PackageDef>>("/api/packages?active=true&pageSize=100"),
-    enabled: open,
+  // the package (sessions + upfront price) is defined in Settings; insurance comes off its price
+  const quoteQ = useQuery({
+    queryKey: ["pricing", "quote", patient?.id ?? "none"],
+    queryFn: () => apiFetch<Quote>(`/api/pricing?patientId=${patient!.id}`),
+    enabled: open && !!patient,
   });
+  const quote = quoteQ.data ?? null;
 
   // prefill patient (cross-module navigation)
   useEffect(() => {
@@ -51,25 +58,16 @@ export function AssignPackageDialog({
       .catch(() => undefined);
   }, [open, prefillPatientId, patient]);
 
-  const selectedPkg = (defsQ.data?.items || []).find((p) => p.id === packageId) || null;
-
-  const onPackageSelect = (id: string) => {
-    setPackageId(id);
-    const pkg = (defsQ.data?.items || []).find((p) => p.id === id) || null;
-    if (pkg) setAmountText(String(fromCents(pkg.priceCents)));
-  };
-
   const purchaseM = useMutation({
     mutationFn: () => {
       if (!patient) throw new Error("Select a patient");
-      if (!selectedPkg) throw new Error("Select a package");
+      if (!quote) throw new Error("Select a patient");
       return apiFetch("/api/patient-packages", {
         method: "POST",
         json: {
           patientId: patient.id,
-          packageId: selectedPkg.id,
           purchaseDate: purchaseDate || undefined,
-          amountPaidCents: amountText === "" ? selectedPkg.priceCents : inputToCents(amountText),
+          amountPaidCents: amountText === "" ? quote.package.totalCents : inputToCents(amountText),
           createInvoice,
           method: createInvoice ? method : undefined,
           notes: notes.trim() || undefined,
@@ -90,33 +88,28 @@ export function AssignPackageDialog({
       <DialogContent className="max-h-[92vh] overflow-y-auto custom-scrollbar sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Assign package to patient</DialogTitle>
-          <DialogDescription>Creates the patient package, its PURCHASE ledger entry and optionally an invoice + payment.</DialogDescription>
+          <DialogDescription>Sells the package set in Settings: the patient pays upfront and each session is deducted.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <Field label="Patient" required>
             <PatientPicker value={patient} onChange={setPatient} />
           </Field>
-          <Field label="Package" required>
-            <Select value={packageId} onValueChange={onPackageSelect}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select package…" /></SelectTrigger>
-              <SelectContent className="custom-scrollbar max-h-64">
-                {(defsQ.data?.items || []).map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name} · {p.sessions} sessions · {formatMoney(p.priceCents)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {selectedPkg ? (
-              <p className="text-xs text-muted-foreground">Valid {selectedPkg.validityDays} days from purchase.</p>
-            ) : null}
-          </Field>
+          {quote ? (
+            <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+              <p className="font-medium">{quote.package.sessions} sessions · valid {quote.pricing.packageValidityDays} days</p>
+              <p className="text-xs text-muted-foreground">
+                {formatMoney(quote.package.listCents)} upfront (instead of {formatMoney(quote.package.fullPriceCents)} paying per session)
+                {quote.insurance.percent > 0 ? ` − ${quote.insurance.percent}% ${quote.insurance.providerName} discount = ` : ""}
+              </p>
+              <p className="mt-1 text-base font-semibold">{formatMoney(quote.package.totalCents)}</p>
+            </div>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2 *:min-w-0">
             <Field label="Purchase date">
               <Input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} />
             </Field>
             <Field label="Amount paid (₵)">
-              <Input type="number" min={0} step="0.01" value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder={selectedPkg ? String(fromCents(selectedPkg.priceCents)) : "0.00"} />
+              <Input type="number" min={0} step="0.01" value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder={quote ? String(fromCents(quote.package.totalCents)) : "0.00"} />
             </Field>
           </div>
           <label className="flex items-center gap-2 rounded-lg border p-3 text-sm">
@@ -143,7 +136,7 @@ export function AssignPackageDialog({
         {error && <p className="text-sm font-medium text-rose-600">{error}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => { setError(null); purchaseM.mutate(); }} disabled={purchaseM.isPending || !patient || !selectedPkg}>
+          <Button onClick={() => { setError(null); purchaseM.mutate(); }} disabled={purchaseM.isPending || !patient || !quote}>
             {purchaseM.isPending ? "Assigning…" : "Assign package"}
           </Button>
         </DialogFooter>

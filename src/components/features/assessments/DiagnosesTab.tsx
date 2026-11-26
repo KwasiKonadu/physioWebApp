@@ -1,28 +1,27 @@
 "use client";
-// ============ DiagnosesTab: clinical diagnoses list, detail + revision history ============
+// ============ DiagnosesTab: clinical diagnoses list (a row opens its assessment page) ============
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DataTable } from "@/components/molecules/data-table";
 import { DataToolbar } from "@/components/molecules/data-toolbar";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
-import { DIAGNOSIS_CATEGORIES, PERMS, labelize } from "@/lib/constants";
+import { DIAGNOSIS_CATEGORIES, DIAGNOSIS_STATUSES, PERMS, labelize } from "@/lib/constants";
 import { formatDate, fullName } from "@/lib/format";
 import { useAuthStore, hasPermission } from "@/stores/app-store";
 import * as API from "./assessments-api";
 import { severityBadge } from "./DiagnosisShared";
 import { AddDiagnosisDialog } from "./AddDiagnosisDialog";
-import { DiagnosisDetailDialog } from "./DiagnosisDetailDialog";
-import { ReviseDiagnosisDialog } from "./ReviseDiagnosisDialog";
 import { useUrlState } from "@/hooks/use-url-state";
 
 export default function DiagnosesTab() {
   const qc = useQueryClient();
+  const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const canManage = hasPermission(user, PERMS.clinicalManage);
 
@@ -34,8 +33,6 @@ export default function DiagnosesTab() {
   const [pageSize, setPageSize] = useUrlState("dx_size", 10);
 
   const [addOpen, setAddOpen] = useState(false);
-  const [detailItem, setDetailItem] = useState<API.DiagnosisListItem | null>(null);
-  const [reviseItem, setReviseItem] = useState<API.DiagnosisListItem | null>(null);
 
   const listQ = useQuery({
     queryKey: ["diagnoses", "list", { dq, category, status, page, pageSize }],
@@ -58,7 +55,7 @@ export default function DiagnosesTab() {
     <div className="space-y-4">
       <div className="mb-1.5">
         <DataToolbar
-          search={{ value: search, onChange: (v) => { setSearch(v); setPage(1); }, placeholder: "Search diagnosis, patient, episode…" }}
+          search={{ value: search, onChange: (v) => { setSearch(v); setPage(1); }, placeholder: "Search diagnosis, patient, code…" }}
           filters={(
             <>
               <Select value={category} onValueChange={(v) => { setCategory(v); setPage(1); }}>
@@ -72,8 +69,7 @@ export default function DiagnosesTab() {
                 <SelectTrigger className="h-9 w-40"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="ACTIVE">Active</SelectItem>
-                  <SelectItem value="SUPERSEDED">Superseded</SelectItem>
+                  {DIAGNOSIS_STATUSES.map((st) => <SelectItem key={st} value={st}>{labelize(st)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </>
@@ -92,12 +88,13 @@ export default function DiagnosesTab() {
           loading={listQ.isLoading}
           loadingRows={5}
           minWidth="min-w-240"
-          onRowClick={(dx) => setDetailItem(dx)}
+          // same page as a completed assessment, with this diagnosis in view
+          onRowClick={(dx) => router.push(`/assessments/${dx.assessmentId}?diagnosis=${dx.id}`)}
           empty={
             <EmptyState
             icon="FileText"
             title={dq || category !== "all" || status !== "all" ? "No diagnoses match your filters" : "No diagnoses recorded"}
-            description={dq || category !== "all" || status !== "all" ? "Try adjusting the search or filters." : "Add a diagnosis from an episode to get started."}
+            description={dq || category !== "all" || status !== "all" ? "Try adjusting the search or filters." : "Diagnoses are recorded in the assessment form."}
             action={(dq || category !== "all" || status !== "all") ? <Button variant="outline" onClick={resetFilters}>Clear filters</Button> : undefined}
             />
           }
@@ -108,26 +105,26 @@ export default function DiagnosesTab() {
               id: "patient", header: "Patient", className: "whitespace-nowrap",
               cell: (dx) => (
                 <>
-                  <p className="text-sm font-medium">{fullName(dx.episode?.patient || {}) || "—"}</p>
-                  <p className="text-xs text-muted-foreground">{dx.episode?.patient?.patientCode || ""}</p>
+                  <p className="text-sm font-medium">{fullName(dx.patient || {}) || "—"}</p>
+                  <p className="text-xs text-muted-foreground">{dx.patient?.patientCode || ""}</p>
                 </>
               ),
             },
-            { id: "episode", header: "Episode", className: "max-w-40 truncate", cell: (dx) => <span className="text-xs text-muted-foreground">{dx.episode?.title || "—"}</span> },
+            { id: "assessed", header: "Assessed", className: "whitespace-nowrap", cell: (dx) => <span className="text-xs text-muted-foreground">{dx.assessment ? formatDate(dx.assessment.assessmentDate) : "—"}</span> },
             { id: "diagnosis", header: "Diagnosis", className: "max-w-65", cell: (dx) => <p className="truncate text-sm font-medium">{dx.title}</p> },
             { id: "category", header: "Category", cell: (dx) => <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200 text-xs">{labelize(dx.category)}</Badge> },
             { id: "body", header: "Body / side", className: "whitespace-nowrap", cell: (dx) => <span className="text-xs">{[dx.bodyPart, dx.affectedSide ? labelize(dx.affectedSide) : ""].filter(Boolean).join(" · ") || "—"}</span> },
             { id: "severity", header: "Severity", cell: (dx) => severityBadge(dx.severity) },
             {
-              id: "prov", header: "Prov.",
+              id: "pain", header: "Pain (current / worst)", className: "whitespace-nowrap",
+              // pain recorded at the assessment the diagnosis was made in
               cell: (dx) =>
-                dx.provisional ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="inline-flex text-sky-600"><AtomIcon name="Info" className="h-4 w-4" /></span>
-                    </TooltipTrigger>
-                    <TooltipContent>Provisional diagnosis — pending confirmation</TooltipContent>
-                  </Tooltip>
+                dx.assessment?.painCurrent != null || dx.assessment?.painWorst != null ? (
+                  <span className="inline-flex items-center gap-1 text-xs">
+                    <Badge variant="outline" className="bg-navy-50 text-navy-800 border-navy-200">{dx.assessment.painCurrent ?? "—"}/10</Badge>
+                    <span className="text-muted-foreground">/</span>
+                    <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200">{dx.assessment.painWorst ?? "—"}/10</Badge>
+                  </span>
                 ) : (
                   <span className="text-xs text-muted-foreground">—</span>
                 ),
@@ -138,17 +135,6 @@ export default function DiagnosesTab() {
         />
 
       <AddDiagnosisDialog open={addOpen} onOpenChange={setAddOpen} onSaved={() => qc.invalidateQueries({ queryKey: ["diagnoses"] })} />
-      <DiagnosisDetailDialog
-        item={detailItem}
-        onClose={() => setDetailItem(null)}
-        onRevise={() => { if (detailItem) { setReviseItem(detailItem); setDetailItem(null); } }}
-        canManage={canManage}
-      />
-      <ReviseDiagnosisDialog
-        item={reviseItem}
-        onClose={() => setReviseItem(null)}
-        onSaved={() => qc.invalidateQueries({ queryKey: ["diagnoses"] })}
-      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // ============ /api/discharges/[id]/complete — sign & complete a discharge ============
-// Calls completeDischargeTx (closes the episode: DISCHARGED + closedDate), then syncs the
+// Calls completeDischargeTx (closes the diagnosis: DISCHARGED + closedDate), then syncs the
 // patient's current status (patient is NOT deactivated — Business Rule 15) and notifies reception.
 // Outstanding payments do NOT block discharge (Business Rule 16).
 import { z } from "zod";
@@ -90,7 +90,7 @@ export const POST = route(async (req, ctx) => {
     });
   }
 
-  // Patient status sync: episode closed → patient DISCHARGED (never deactivated)
+  // Patient status sync: diagnosis closed → patient DISCHARGED (never deactivated)
   const patientStatus = await syncPatientStatus(discharge.patientId);
 
   await notify({
@@ -98,7 +98,7 @@ export const POST = route(async (req, ctx) => {
     audienceRole: "RECEPTIONIST",
     type: "DISCHARGE_COMPLETED",
     title: "Discharge completed",
-    message: `${discharge.patient.firstName} ${discharge.patient.lastName} has been discharged (${labelize(result.discharge.reason)}) — treatment episode closed. Patient status: ${labelize(patientStatus)}.`,
+    message: `${discharge.patient.firstName} ${discharge.patient.lastName} has been discharged (${labelize(result.discharge.reason)}) — diagnosis closed. Patient status: ${labelize(patientStatus)}.`,
     entityType: "Discharge",
     entityId: id,
   });
@@ -113,13 +113,13 @@ export const POST = route(async (req, ctx) => {
     newValues: { patientStatus },
   });
 
-  const [finalDischarge, episode] = await Promise.all([
+  const [finalDischarge, diagnosis] = await Promise.all([
     db.discharge.findUnique({ where: { id }, include: { recommendations: { orderBy: { id: "asc" } } } }),
-    db.treatmentEpisode.findUnique({ where: { id: discharge.episodeId } }),
+    db.diagnosis.findUnique({ where: { id: discharge.diagnosisId } }),
   ]);
 
   return json({
     discharge: { ...finalDischarge, baselineComparison: parseJson<ComparisonRow[]>(finalDischarge?.baselineComparison ?? "[]", []) },
-    episode,
+    diagnosis,
   });
 });

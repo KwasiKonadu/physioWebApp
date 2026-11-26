@@ -1,7 +1,8 @@
 "use client";
 // ============ AssessmentsPage: clinical assessments + diagnoses module (default export) ============
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useUrlState } from "@/hooks/use-url-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/molecules/page-header";
 import { AtomIcon } from "@/components/atoms/icon";
@@ -18,19 +19,17 @@ export default function AssessmentsPage() {
   const navOpts = useUIStore((s) => s.navOpts);
   const clearOpts = useUIStore((s) => s.clearOpts);
 
-  const [tab, setTab] = useState<"assessments" | "diagnoses">("assessments");
+  const [tab, setTab] = useUrlState("tab", "assessments", ["assessments", "diagnoses"]);
 
-  // consume navigation options (e.g. patients page → start an assessment for an episode)
+  // consume navigation options (e.g. patients page → make an assessment for a patient)
   useEffect(() => {
     if (!navOpts) return;
     // one-shot navigation hint from another page: switch tab, then clear it
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (navOpts.focusTab === "diagnoses") setTab("diagnoses");
-    if (navOpts.episodeId) {
-      const q = new URLSearchParams();
-      if (navOpts.patientId) q.set("patientId", navOpts.patientId);
-      q.set("episodeId", navOpts.episodeId);
-      router.push(`/assessments/new?${q.toString()}`);
+    if (navOpts.assessmentId) {
+      router.push(`/assessments/${navOpts.assessmentId}`);
+    } else if (navOpts.newAssessment || navOpts.patientId) {
+      router.push(navOpts.patientId ? `/assessments/new?patientId=${navOpts.patientId}` : "/assessments/new");
     }
     clearOpts();
   }, [navOpts, clearOpts, router]);
@@ -43,16 +42,15 @@ export default function AssessmentsPage() {
     }
     const q = new URLSearchParams();
     if (target.patientId) q.set("patientId", target.patientId);
-    if (target.episodeId) q.set("episodeId", target.episodeId);
     const qs = q.toString();
     router.push(qs ? `/assessments/new?${qs}` : "/assessments/new");
   };
 
   return (
-    <Tabs value={tab} onValueChange={(v) => setTab(v as "assessments" | "diagnoses")} className="space-y-1">
+    <Tabs value={tab} onValueChange={setTab} className="space-y-1">
       <PageHeader
         title="Assessments"
-        description="Clinical assessments and diagnoses for every treatment episode"
+        description="Clinical assessments and the diagnoses they produce — each diagnosis starts a treatment case"
         icon="ClipboardList"
         filters={
           <TabsList>

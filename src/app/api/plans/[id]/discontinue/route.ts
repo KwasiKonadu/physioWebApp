@@ -1,4 +1,5 @@
-// ============ /api/plans/[id]/discontinue — retire a plan (episode falls back to AWAITING_PLAN if unmanaged) ============
+// ============ /api/plans/[id]/discontinue — retire a plan (diagnosis falls back to AWAITING_PLAN if unmanaged) ============
+import { syncUpcomingSession } from "@/server/services/session-course";
 import { z } from "zod";
 import { db, route, json, parseBody, ApiError, audit, requirePermission, syncPatientStatus } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
@@ -26,18 +27,18 @@ export const POST = route(async (req, ctx) => {
       data: { status: "DISCONTINUED" },
     });
 
-    // if the episode loses its last governing plan, fall back to AWAITING_PLAN
+    // if the diagnosis loses its last governing plan, fall back to AWAITING_PLAN
     if (wasGoverning) {
       const remaining = await tx.treatmentPlan.count({
-        where: { episodeId: plan.episodeId, id: { not: plan.id }, status: { in: PLAN_GOVERNING_STATUSES } },
+        where: { diagnosisId: plan.diagnosisId, id: { not: plan.id }, status: { in: PLAN_GOVERNING_STATUSES } },
       });
       if (remaining === 0) {
-        const episode = await tx.treatmentEpisode.findUnique({
-          where: { id: plan.episodeId },
+        const diagnosis = await tx.diagnosis.findUnique({
+          where: { id: plan.diagnosisId },
           select: { status: true, patientId: true },
         });
-        if (episode && ["ACTIVE_TREATMENT", "UNDER_REVIEW"].includes(episode.status)) {
-          await tx.treatmentEpisode.update({ where: { id: plan.episodeId }, data: { status: "AWAITING_PLAN" } });
+        if (diagnosis && ["ACTIVE_TREATMENT", "UNDER_REVIEW"].includes(diagnosis.status)) {
+          await tx.diagnosis.update({ where: { id: plan.diagnosisId }, data: { status: "AWAITING_PLAN" } });
         }
       }
     }
@@ -45,8 +46,9 @@ export const POST = route(async (req, ctx) => {
   });
 
   if (wasGoverning) {
-    const episode = await db.treatmentEpisode.findUnique({ where: { id: plan.episodeId }, select: { patientId: true } });
-    if (episode) await syncPatientStatus(episode.patientId);
+    const diagnosis = await db.diagnosis.findUnique({ where: { id: plan.diagnosisId }, select: { patientId: true } });
+    if (diagnosis) await syncPatientStatus(diagnosis.patientId);
+    await syncUpcomingSession(plan.diagnosisId);
   }
 
   await audit({

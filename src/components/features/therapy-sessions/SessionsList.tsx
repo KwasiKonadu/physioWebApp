@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { formatDate, minutesToTime } from "@/lib/format";
-import { PERMS, SESSION_STATUSES, labelize } from "@/lib/constants";
+import { PERMS, labelize } from "@/lib/constants";
 import { hasPermission, useAuthStore } from "@/stores/app-store";
 import { PageHeader } from "@/components/molecules/page-header";
 import { StatCard } from "@/components/molecules/stat-card";
@@ -21,15 +21,17 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 
-import { SessionListItem, SessionsListResponse, useTherapists, PainBadge, ReviewProgress } from "./session-list-shared";
+import { SessionListItem, SessionsListResponse, useTherapists, ReviewProgress } from "./session-list-shared";
 import { NewSessionDialog } from "./NewSessionDialog";
 import { useUrlState } from "@/hooks/use-url-state";
 
 // ---- Sessions list ----
-export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
+export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, preset, onPresetDone }: {
   onOpen: (sessionId: string) => void;
-  episodeFilter: string | null;
-  onClearEpisodeFilter: () => void;
+  diagnosisFilter: string | null;
+  onClearDiagnosisFilter: () => void;
+  preset?: { patientId: string; diagnosisId: string } | null;
+  onPresetDone?: () => void;
 }) {
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
@@ -47,16 +49,17 @@ export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
   const therapistsQuery = useTherapists();
 
   const params = new URLSearchParams();
+  params.set("group", "diagnosis");
   params.set("page", String(page));
   params.set("pageSize", String(pageSize));
   if (status !== "all") params.set("status", status);
   if (therapistId !== "all") params.set("therapistId", therapistId);
   if (from) params.set("from", from);
   if (to) params.set("to", to);
-  if (episodeFilter) params.set("episodeId", episodeFilter);
+  if (diagnosisFilter) params.set("diagnosisId", diagnosisFilter);
 
   const listQuery = useQuery({
-    queryKey: ["sessions", status, therapistId, from, to, episodeFilter, page, pageSize],
+    queryKey: ["sessions", status, therapistId, from, to, diagnosisFilter, page, pageSize],
     queryFn: () => apiFetch<SessionsListResponse>(`/api/sessions?${params.toString()}`),
     placeholderData: (prev) => prev,
   });
@@ -66,7 +69,7 @@ export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
     const q = search.trim().toLowerCase();
     if (!q) return raw;
     return raw.filter((s) => {
-      const p = s.episode.patient;
+      const p = s.diagnosis.patient;
       return `${p.firstName} ${p.lastName} ${p.patientCode}`.toLowerCase().includes(q);
     });
   }, [listQuery.data, search]);
@@ -87,13 +90,13 @@ export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
         <StatCard label="Today" value={stats?.today ?? 0} icon="Clock" tone="teal" loading={!listQuery.data} hint="Excludes cancellations & no-shows" />
       </div>
 
-      {episodeFilter ? (
+      {diagnosisFilter ? (
         <div className="mb-3 flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Filtered by episode</span>
+          <span className="text-muted-foreground">Filtered by diagnosis</span>
           <Badge variant="outline" className="gap-1 bg-navy-50 text-navy-800">
-            <AtomIcon name="Layers" className="h-3 w-3" /> {episodeFilter.slice(0, 10)}…
+            <AtomIcon name="Layers" className="h-3 w-3" /> {diagnosisFilter.slice(0, 10)}…
           </Badge>
-          <Button variant="ghost" size="sm" onClick={onClearEpisodeFilter}>
+          <Button variant="ghost" size="sm" onClick={onClearDiagnosisFilter}>
             <AtomIcon name="X" className="h-3.5 w-3.5" /> Clear
           </Button>
         </div>
@@ -110,7 +113,7 @@ export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
                 <SelectTrigger className="w-37.5"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All statuses</SelectItem>
-                  {SESSION_STATUSES.map((s) => (
+                  {["IN_PROGRESS", "COMPLETED", "ON_HOLD", "DISCHARGED", "DISCONTINUED"].map((s) => (
                     <SelectItem key={s} value={s}>{labelize(s)}</SelectItem>
                   ))}
                 </SelectContent>
@@ -159,15 +162,31 @@ export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
           empty={
             <EmptyState
               icon="Activity"
-              title="No sessions found"
-              description="Sessions appear here once scheduled or created manually. Adjust the filters to widen your search."
+              title="No treatments found"
+              description="Each patient treatment appears here once it has a session. Adjust the filters to widen your search."
               action={canManage ? <Button variant="outline" onClick={() => setCreateOpen(true)}>Create a session</Button> : undefined}
             />
           }
           pagination={{ page: listQuery.data?.page ?? page, pageSize, total: listQuery.data?.total ?? 0, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}
           columns={[
             {
-              id: "when", header: "Date / time",
+              id: "patient", header: "Patient",
+              cell: (s) => (
+                <>
+                  <p className="text-sm font-medium">{s.diagnosis.patient.firstName} {s.diagnosis.patient.lastName}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{s.diagnosis.patient.patientCode}</p>
+                </>
+              ),
+            },
+            {
+              id: "diagnosis", header: "Diagnosis", hideBelow: "md", className: "max-w-55",
+              cell: (s) => <p className="truncate text-sm" title={s.diagnosis.title}>{s.diagnosis.title}</p>,
+            },
+            { id: "sessions", header: "Sessions", cell: (s) => (
+              <span className="whitespace-nowrap text-sm">{s.completedCount ?? 0}{s.expectedTotal ? <span className="text-muted-foreground"> of {s.expectedTotal}</span> : null} completed</span>
+            ) },
+            {
+              id: "when", header: "Current / last session",
               cell: (s) => (
                 <>
                   <p className="text-sm font-medium">{formatDate(s.date)}</p>
@@ -175,33 +194,13 @@ export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
                 </>
               ),
             },
-            {
-              id: "patient", header: "Patient",
-              cell: (s) => (
-                <>
-                  <p className="text-sm font-medium">{s.episode.patient.firstName} {s.episode.patient.lastName}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{s.episode.patient.patientCode}</p>
-                </>
-              ),
-            },
-            {
-              id: "episode", header: "Episode", hideBelow: "md", className: "max-w-55",
-              cell: (s) => (
-                <>
-                  <p className="truncate text-sm" title={s.episode.title}>{s.episode.title}</p>
-                  {s.interventions.length ? <p className="truncate text-xs text-muted-foreground">{s.interventions.map((i) => i.name).join(", ")}</p> : null}
-                </>
-              ),
-            },
             { id: "therapist", header: "Therapist", hideBelow: "lg", cell: (s) => <span className="text-sm">{s.therapist ? `${s.therapist.firstName} ${s.therapist.lastName}` : "—"}</span> },
-            { id: "pain", header: "Pain", hideBelow: "sm", cell: (s) => <PainBadge level={s.painLevel} /> },
-            { id: "duration", header: "Duration", hideBelow: "sm", cell: (s) => <span className="text-sm">{s.durationMin ? `${s.durationMin} min` : "—"}</span> },
-            { id: "review", header: "Review progress", hideBelow: "xl", cell: (s) => <ReviewProgress since={s.episode.sessionsSinceReview} threshold={s.episode.reviewThreshold} due={s.episode.reviewDue} /> },
-            { id: "status", header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
+            { id: "review", header: "Review progress", hideBelow: "xl", cell: (s) => <ReviewProgress since={s.diagnosis.sessionsSinceReview} threshold={s.diagnosis.reviewThreshold} due={s.diagnosis.reviewDue} /> },
+            { id: "status", header: "Treatment", cell: (s) => <StatusBadge status={s.treatmentStatus} /> },
             {
               id: "actions", header: "Actions", align: "right",
               cell: (s) => {
-                const active = s.status === "PLANNED" || s.status === "IN_PROGRESS";
+                const active = s.treatmentStatus === "IN_PROGRESS" && (s.status === "PLANNED" || s.status === "IN_PROGRESS");
                 return active ? (
                   <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); onOpen(s.id); }}>
                     <AtomIcon name="PenLine" className="h-3.5 w-3.5" /> Document
@@ -217,7 +216,12 @@ export function SessionsList({ onOpen, episodeFilter, onClearEpisodeFilter }: {
         />
       )}
 
-      <NewSessionDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={onOpen} />
+      <NewSessionDialog
+        open={createOpen || (!!preset && canManage)}
+        preset={preset}
+        onOpenChange={(v) => { setCreateOpen(v); if (!v) onPresetDone?.(); }}
+        onCreated={onOpen}
+      />
     </div>
   );
 }

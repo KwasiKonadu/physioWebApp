@@ -5,7 +5,7 @@ import {
   requireAuth, requirePermission,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
-import { fetchPlanDetail, findPlan, createPlanChildrenTx, type ObjectiveInput, type MilestoneInput, type InterventionInput } from "../plan-service";
+import { fetchPlanDetail, findPlan, createPlanChildrenTx, type ObjectiveInput, type InterventionInput } from "../plan-service";
 
 // same lenient transforms as collection route
 const optInt = z.union([z.number(), z.string(), z.null()]).optional()
@@ -18,18 +18,15 @@ const optStr = z.union([z.string(), z.null()]).optional()
   .transform((v) => (v === undefined || v === null || v.trim() === "" ? null : v.trim()));
 
 const objectiveSchema = z.object({
-  description: z.string().min(1, "Objective description is required"),
-  baseline: optStr, target: optStr, unit: optStr,
+  description: z.string().min(1, "Goal name is required"),
+  baseline: optStr, target: optStr, unit: optStr, timeline: optStr,
   priority: z.union([z.literal("HIGH"), z.literal("MEDIUM"), z.literal("LOW"), z.null()]).optional(),
   expectedDate: optDate, status: z.string().optional(), notes: optStr,
-});
-const milestoneSchema = z.object({
-  description: z.string().min(1, "Milestone description is required"),
-  objectiveIdx: optInt, expectedDate: optDate, status: z.string().optional(), notes: optStr,
 });
 const interventionSchema = z.object({
   name: z.string().min(1, "Intervention name is required"),
   description: optStr, frequency: optStr, duration: optStr, instructions: optStr, notes: optStr,
+  targetArea: optStr, intensity: optStr,
 });
 
 const patchSchema = z.object({
@@ -38,7 +35,6 @@ const patchSchema = z.object({
   contraindications: optStr, restrictions: optStr, activitiesToAvoid: optStr,
   specialPrecautions: optStr, patientRecommendations: optStr, referralInstructions: optStr,
   objectives: z.array(objectiveSchema).max(30).optional(),
-  milestones: z.array(milestoneSchema).max(30).optional(),
   interventions: z.array(interventionSchema).max(30).optional(),
   status: z.string().optional(), // rejected below — status changes go through /activate
 }).refine((b) => !b.status || b.status === "DRAFT", { message: "Plan status changes happen via the activate action" });
@@ -83,14 +79,12 @@ export const PATCH = route(async (req, ctx) => {
     });
 
     // replace nested collections when provided
-    if (body.objectives || body.milestones || body.interventions) {
+    if (body.objectives || body.interventions) {
       await tx.planObjective.deleteMany({ where: { planId: id } });
-      await tx.rehabilitationMilestone.deleteMany({ where: { planId: id } });
       await tx.planIntervention.deleteMany({ where: { planId: id } });
 
       await createPlanChildrenTx(tx, id, {
         objectives: (body.objectives || []) as ObjectiveInput[],
-        milestones: (body.milestones || []) as MilestoneInput[],
         interventions: (body.interventions || []) as InterventionInput[],
       });
     }

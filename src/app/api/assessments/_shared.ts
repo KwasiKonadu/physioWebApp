@@ -1,7 +1,8 @@
 // ============ Assessments module: internal helpers shared by route handlers (not a route) ============
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { db, ApiError } from "@/server/api-exports";
+import { db, ApiError, getSetting } from "@/server/api-exports";
+import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { canonicalBodyPart } from "@/lib/body-part";
 
 // ---- Normalizers (SQLite: trim, empty strings -> null) ----
@@ -21,8 +22,22 @@ export function clampInt(v: unknown, min: number, max: number): number | null {
 }
 
 // ---- Input schema (POST create + PATCH draft update share the same shape) ----
+/** A diagnosis entered inside the assessment form. `id` is present when it already exists (draft re-save). */
+export const diagnosisInputSchema = z.object({
+  id: z.string().optional(),
+  title: z.string().trim().min(2, "Diagnosis title is required"),
+  category: z.string().min(1, "Diagnosis category is required"),
+  bodyPart: z.string().nullish(),
+  affectedSide: z.string().nullish(),
+  severity: z.string().nullish(),
+  explanation: z.string().nullish(),
+  provisional: z.boolean().optional(),
+});
+export type DiagnosisInput = z.infer<typeof diagnosisInputSchema>;
+
 export const assessmentInputSchema = z.object({
-  episodeId: z.string().min(1, "episodeId is required"),
+  patientId: z.string().min(1, "patientId is required"),
+  diagnoses: z.array(diagnosisInputSchema).max(10).optional(),
   therapistId: z.string().min(1).optional(),
   status: z.enum(["DRAFT", "COMPLETED"]).optional(),
   assessmentDate: z.string().optional(),
@@ -163,49 +178,94 @@ export function functionalRows(rows: AssessmentInput["functional"]) {
   })).filter((r) => r.activity);
 }
 
-// ---- Episode lifecycle helpers (forward-only transitions) ----
-const COMPLETION_SOURCE_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS"];
-
-export function assertEpisodeOpen(status: string) {
-  if (status === "DISCHARGED" || status === "DISCONTINUED") {
-    throw new ApiError(409, `This episode is ${status.toLowerCase().replace(/_/g, " ")} — assessments can no longer be created or completed`);
+// ---- Diagnoses created inside the assessment form ----
+function validateDiagnosisEnums(d: DiagnosisInput) {
+  if (!(DIAGNOSIS_CATEGORIES as readonly string[]).includes(d.category)) {
+    throw new ApiError(400, `Invalid diagnosis category — expected one of: ${DIAGNOSIS_CATEGORIES.join(", ")}`);
   }
+  if (d.severity && !(SEVERITIES as readonly string[]).includes(d.severity)) {
+    throw new ApiError(400, `Invalid severity — expected one of: ${SEVERITIES.join(", ")}`);
+  }
+  if (d.affectedSide && !(SIDES as readonly string[]).includes(d.affectedSide)) {
+    throw new ApiError(400, `Invalid affected side — expected one of: ${SIDES.join(", ")}`);
+  }
+}
+
+/** Diagnoses typed into a draft assessment (stored as JSON on the assessment until it is completed). */
+export function parseDraftDiagnoses(raw: string | null | undefined): DiagnosisInput[] {
+  try {
+    const v = JSON.parse(raw || "[]");
+    return Array.isArray(v) ? (v as DiagnosisInput[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Diagnoses to show for an assessment: real rows once completed, the typed drafts before that. */
+export function shapeDiagnoses<T extends { status: string; draftDiagnoses: string; diagnoses: unknown[] }>(a: T) {
+  return a.status === "DRAFT" ? parseDraftDiagnoses(a.draftDiagnoses).map((d) => ({ ...d, status: "DRAFT", provisional: d.provisional ?? false })) : a.diagnoses;
+}
+
+/**
+ * Keep the diagnoses of a DRAFT assessment (validated, stored on the assessment).
+ * Correction drafts (correctedFromId) don't own diagnoses — those are revised from the Diagnoses tab.
+ */
+export async function syncAssessmentDiagnosesTx(
+  tx: Prisma.TransactionClient,
+  a: { id: string; correctedFromId: string | null },
+  diagnoses: DiagnosisInput[] | undefined,
+) {
+  if (a.correctedFromId || diagnoses === undefined) return;
+  diagnoses.forEach(validateDiagnosisEnums);
+  const cleaned = diagnoses.map((d) => ({
+    title: d.title.trim(), category: d.category, bodyPart: str(d.bodyPart), affectedSide: str(d.affectedSide),
+    severity: str(d.severity), explanation: str(d.explanation), provisional: d.provisional ?? false,
+  }));
+  await tx.assessment.update({ where: { id: a.id }, data: { draftDiagnoses: JSON.stringify(cleaned) } });
 }
 
 /**
  * Complete an assessment inside a transaction:
- * - marks COMPLETED with completedAt (idempotent)
- * - moves episode AWAITING_ASSESSMENT / ASSESSMENT_IN_PROGRESS -> AWAITING_PLAN (never downgrades other statuses)
+ * - at least one diagnosis is required (a correction draft keeps the diagnoses of the assessment it corrects)
+ * - each typed diagnosis becomes a Diagnosis row (a case) awaiting its treatment plan
+ * - marks COMPLETED with completedAt
  */
 export async function completeAssessmentTx(tx: Prisma.TransactionClient, assessmentId: string) {
   const a = await tx.assessment.findUnique({
     where: { id: assessmentId },
-    include: { episode: { include: { patient: { select: { id: true, firstName: true, lastName: true } } } } },
+    include: { patient: { select: { id: true, firstName: true, lastName: true } } },
   });
   if (!a) throw new ApiError(404, "Assessment not found");
-  await tx.assessment.update({ where: { id: assessmentId }, data: { status: "COMPLETED", completedAt: new Date() } });
-  let episodeMoved = false;
-  if (COMPLETION_SOURCE_STATUSES.includes(a.episode.status)) {
-    await tx.treatmentEpisode.update({ where: { id: a.episodeId }, data: { status: "AWAITING_PLAN" } });
-    episodeMoved = true;
+  const drafts = parseDraftDiagnoses(a.draftDiagnoses);
+  if (!a.correctedFromId && drafts.length === 0) {
+    throw new ApiError(400, "Add at least one diagnosis (it can be marked provisional) before completing the assessment");
+  }
+  const threshold = Math.max(1, parseInt(await getSetting(a.clinicId, "reviewThreshold", "15"), 10) || 15);
+  const created: string[] = [];
+  for (const d of drafts) {
+    validateDiagnosisEnums(d);
+    await tx.diagnosis.create({
+      data: {
+        clinicId: a.clinicId, patientId: a.patientId, assessmentId: a.id,
+        title: d.title.trim(), category: d.category,
+        bodyPart: str(d.bodyPart) ?? a.bodyPart ?? null, affectedSide: str(d.affectedSide) ?? a.affectedSide ?? null,
+        severity: str(d.severity), explanation: str(d.explanation), provisional: d.provisional ?? false,
+        diagnosisDate: new Date(), therapistId: a.therapistId, reviewThreshold: threshold, status: "AWAITING_PLAN",
+      },
+    });
+    created.push(d.title.trim());
+  }
+  await tx.assessment.update({ where: { id: assessmentId }, data: { status: "COMPLETED", completedAt: new Date(), draftDiagnoses: "[]" } });
+  // a correction replaces the record it corrects: its diagnoses move to the corrected version
+  if (a.correctedFromId) {
+    await tx.diagnosis.updateMany({ where: { assessmentId: a.correctedFromId }, data: { assessmentId } });
   }
   return {
-    episodeMoved,
-    patientId: a.episode.patientId,
-    patientName: `${a.episode.patient.firstName} ${a.episode.patient.lastName}`,
-    episodeTitle: a.episode.title,
+    patientId: a.patientId,
+    patientName: `${a.patient.firstName} ${a.patient.lastName}`,
+    diagnosisTitles: created,
     therapistId: a.therapistId,
   };
-}
-
-/** Draft saved on an AWAITING_ASSESSMENT episode -> ASSESSMENT_IN_PROGRESS (forward-only). */
-export async function markAssessmentInProgressTx(tx: Prisma.TransactionClient, episodeId: string) {
-  const ep = await tx.treatmentEpisode.findUnique({ where: { id: episodeId } });
-  if (ep && ep.status === "AWAITING_ASSESSMENT") {
-    await tx.treatmentEpisode.update({ where: { id: ep.id }, data: { status: "ASSESSMENT_IN_PROGRESS" } });
-    return { moved: true, patientId: ep.patientId };
-  }
-  return { moved: false, patientId: ep?.patientId ?? null };
 }
 
 // ---- Therapist resolution (body value wins; fallback to the auth user's staff profile) ----
@@ -223,7 +283,7 @@ export async function resolveTherapistId(clinicId: string, therapistId: string |
 }
 
 // ---- Shared selects & enrichment ----
-export const patientSelect = { select: { id: true, patientCode: true, firstName: true, lastName: true, currentStatus: true } } as const;
+export const patientSelect = { select: { id: true, patientCode: true, firstName: true, lastName: true, currentStatus: true, assignedTherapistId: true } } as const;
 
 export async function staffNames(clinicId: string, ids: string[]): Promise<Map<string, string>> {
   const uniq = [...new Set(ids.filter(Boolean))];
@@ -235,17 +295,13 @@ export async function staffNames(clinicId: string, ids: string[]): Promise<Map<s
   return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`]));
 }
 
-/** Full assessment detail: nested rows + episode (patient) + therapist profile. */
+/** Full assessment detail: nested rows + patient + diagnoses (the cases it produced) + therapist profile. */
 export async function assessmentDetail(id: string, clinicId: string) {
   const a = await db.assessment.findFirst({
     where: { id, clinicId },
     include: {
-      episode: {
-        include: {
-          patient: patientSelect,
-          therapist: { select: { id: true, firstName: true, lastName: true } },
-        },
-      },
+      patient: patientSelect,
+      diagnoses: { orderBy: { createdAt: "asc" }, include: { therapist: { select: { firstName: true, lastName: true } } } },
       romMeasurements: true,
       strengthMeasurements: true,
       functionalItems: true,
@@ -256,5 +312,6 @@ export async function assessmentDetail(id: string, clinicId: string) {
     where: { id: a.therapistId },
     select: { id: true, firstName: true, lastName: true, jobTitle: true },
   });
-  return { ...a, therapist };
+  const diagnoses = a.diagnoses.map(({ therapist: t, ...d }) => ({ ...d, therapistName: `${t.firstName} ${t.lastName}` }));
+  return { ...a, diagnoses: shapeDiagnoses({ ...a, diagnoses }), therapist };
 }

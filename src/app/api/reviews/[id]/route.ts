@@ -9,7 +9,7 @@ import { buildClinicalBaseline, ComparisonRow } from "../_lib/baseline";
 
 const ctx = { params: Promise<Record<string, string>> };
 
-// GET: full detail — review + baseline + plan objectives/milestones + diagnosis + previous reviews
+// GET: full detail — review + baseline + plan objectives + diagnosis + previous reviews
 export const GET = route(async (req, ctx) => {
   const auth = requireAuth(req);
   const { id } = await ctx.params;
@@ -17,7 +17,7 @@ export const GET = route(async (req, ctx) => {
   const review = await db.progressReview.findFirst({
     where: { id, clinicId: auth.clinicId },
     include: {
-      episode: {
+      diagnosis: {
         select: {
           id: true, title: true, status: true, totalCompletedSessions: true, sessionsSinceReview: true,
           reviewThreshold: true, reviewDue: true,
@@ -32,9 +32,9 @@ export const GET = route(async (req, ctx) => {
   if (!review) throw new ApiError(404, "Progress review not found");
 
   const [baseline, previousReviews] = await Promise.all([
-    buildClinicalBaseline(review.episodeId, auth.clinicId),
+    buildClinicalBaseline(review.diagnosisId, auth.clinicId),
     db.progressReview.findMany({
-      where: { episodeId: review.episodeId, clinicId: auth.clinicId, id: { not: review.id }, status: "COMPLETED" },
+      where: { diagnosisId: review.diagnosisId, clinicId: auth.clinicId, id: { not: review.id }, status: "COMPLETED" },
       orderBy: { reviewDate: "desc" },
       select: { id: true, reviewDate: true, decision: true, status: true, triggerSessions: true, painCurrent: true },
       take: 10,

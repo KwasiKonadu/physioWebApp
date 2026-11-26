@@ -1,5 +1,5 @@
 "use client";
-// Dashboard Left column: revenue, activity trend and active episodes.
+// Dashboard Left column: revenue, activity trend and active diagnoses.
 
 import { formatDate } from "@/lib/format";
 import { SectionCard } from "@/components/molecules/section-card";
@@ -41,13 +41,13 @@ export function DashboardLeftColumn({ windowLabel, windowRevenue, avgRevenue, to
           <div className="h-40"><ActivityAreaChart data={trend} /></div>
         </SectionCard>
 
-      <SectionCard title="Active treatment episodes" icon="Stethoscope" loading={isLoading} className="flex-1"
+      <SectionCard title="Active treatment diagnoses" icon="Stethoscope" loading={isLoading} className="flex-1"
           actions={<Button variant="outline" size="sm" onClick={() => navigate("patients")}>Patient directory</Button>}>
-          {(data?.activeEpisodesList || []).length === 0 ? (
-            <EmptyStateCompact title="No active episodes" />
+          {(data?.activeDiagnosesList || []).length === 0 ? (
+            <EmptyStateCompact title="No active diagnoses" />
           ) : (
             <div className="grid gap-3 2xl:grid-cols-2">
-              {(data?.activeEpisodesList || []).slice(0, 6).map((e) => (
+              {(data?.activeDiagnosesList || []).slice(0, 6).map((e) => (
                 <button key={e.id} type="button" className="rounded-lg border p-2.5 text-left transition-colors hover:border-navy-600 hover:bg-navy-50/40" onClick={() => navigate("patients", { patientId: e.patientId })}>
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-semibold">{e.patientName}</p>

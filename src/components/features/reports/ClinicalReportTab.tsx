@@ -17,10 +17,10 @@ export function ClinicalTab({ report, prev, prevLabel }: { report: ClinicalRepor
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Completed sessions" value={s.completedSessions} icon="Activity" tone="teal" hint="in period" trend={makeTrend(s.completedSessions, prev?.stats.completedSessions, { title: `vs ${prevLabel}` })} />
-        <StatCard label="Active episodes" value={s.activeEpisodes} icon="GitBranch" tone="navy" />
+        <StatCard label="Active diagnoses" value={s.activeDiagnoses} icon="GitBranch" tone="navy" />
         <StatCard label="Reviews due" value={s.reviewsDue} icon="TrendingUp" tone="amber" />
         <StatCard label="Discharges" value={s.discharges} icon="LogOut" tone="sky" trend={makeTrend(s.discharges, prev?.stats.discharges, { neutral: true, title: `vs ${prevLabel}` })} />
-        <StatCard label="Avg sessions / episode" value={s.averageSessionsPerEpisode} icon="Hash" tone="emerald" trend={makeTrend(s.averageSessionsPerEpisode, prev?.stats.averageSessionsPerEpisode, { neutral: true, title: `vs ${prevLabel}` })} />
+        <StatCard label="Avg sessions / diagnosis" value={s.averageSessionsPerDiagnosis} icon="Hash" tone="emerald" trend={makeTrend(s.averageSessionsPerDiagnosis, prev?.stats.averageSessionsPerDiagnosis, { neutral: true, title: `vs ${prevLabel}` })} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -72,7 +72,7 @@ export function ClinicalTab({ report, prev, prevLabel }: { report: ClinicalRepor
           empty={<EmptyStateCompact message="All caught up — no reviews due" />}
           columns={[
             { id: "patient", header: "Patient", cell: (e) => (<><p className="text-sm font-medium">{e.patientName}</p><p className="text-xs text-muted-foreground">{e.patientCode}</p></>) },
-            { id: "episode", header: "Episode", cell: (e) => <span className="text-sm">{e.episodeTitle}</span> },
+            { id: "diagnosis", header: "Diagnosis", cell: (e) => <span className="text-sm">{e.diagnosisTitle}</span> },
             { id: "since", header: "Sessions since review", cell: (e) => <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">{e.sessionsSinceReview}/{e.threshold}</Badge> },
             { id: "total", header: "Total sessions", hideBelow: "md", cell: (e) => <span className="text-sm">{e.totalSessions}</span> },
             { id: "therapist", header: "Therapist", cell: (e) => <span className="text-sm">{e.therapist}</span> },

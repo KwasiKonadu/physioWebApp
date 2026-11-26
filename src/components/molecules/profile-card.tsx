@@ -33,7 +33,7 @@ interface ProfileCardProps {
   code: string;
   /** status badge shown top-right */
   status?: React.ReactNode;
-  /** one line under the header (episode title, job title …) */
+  /** one line under the header (diagnosis title, job title …) */
   subtitle?: React.ReactNode;
   details: ProfileCardDetail[];
   /** badge shown bottom-left */

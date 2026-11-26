@@ -62,8 +62,8 @@ export function AppointmentActions({ appt, action, startSession, canStartSession
             <Button
               size="sm"
               className="ml-auto bg-navy-800 hover:bg-navy-900"
-              disabled={startSession.isPending || !appt.episodeId}
-              title={appt.episodeId ? "Create the therapy session" : "Link a treatment episode first"}
+              disabled={startSession.isPending || !appt.diagnosisId}
+              title={appt.diagnosisId ? "Create the therapy session" : "Link a diagnosis first"}
               onClick={() => startSession.mutate(appt.id, {
                 onSuccess: (res) => { onOpenChange(false); navigate("therapy-sessions", { sessionId: res.session.id }); },
               })}
@@ -72,8 +72,8 @@ export function AppointmentActions({ appt, action, startSession, canStartSession
               {startSession.isPending ? "Starting…" : "Start therapy session"}
             </Button>
           ) : null}
-          {!appt.episodeId && canStartSession && !linkedSession ? (
-            <p className="w-full text-xs text-amber-700">Starting a therapy session requires this appointment to be linked to a treatment episode.</p>
+          {!appt.diagnosisId && canStartSession && !linkedSession ? (
+            <p className="w-full text-xs text-amber-700">Starting a therapy session requires this appointment to be linked to a diagnosis.</p>
           ) : null}
       </SidePanelFooter>
   );

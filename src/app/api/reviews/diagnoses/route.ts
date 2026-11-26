@@ -1,21 +1,20 @@
-// ============ /api/discharges/episodes — episode picker for initiating discharges ============
+// ============ /api/reviews/diagnoses — diagnosis picker for starting (early) reviews ============
 import { db, route, json, getQuery, requireAuth, tokenizedSearchAnd } from "@/server/api-exports";
 import { Prisma } from "@prisma/client";
 
-// Open statuses only — closed (DISCHARGED / DISCONTINUED) episodes cannot be discharged
-const OPEN_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
+const OPEN_STATUSES = ["ACTIVE_TREATMENT", "UNDER_REVIEW", "ON_HOLD", "AWAITING_PLAN"];
 
 export const GET = route(async (req) => {
   const auth = requireAuth(req);
   const q = getQuery(req, "q");
   const patientId = getQuery(req, "patientId");
-  const episodeId = getQuery(req, "episodeId");
+  const diagnosisId = getQuery(req, "diagnosisId");
 
-  const where: Prisma.TreatmentEpisodeWhereInput = {
+  const where: Prisma.DiagnosisWhereInput = {
     clinicId: auth.clinicId,
     status: { in: OPEN_STATUSES },
     ...(patientId ? { patientId } : {}),
-    ...(episodeId ? { id: episodeId } : {}),
+    ...(diagnosisId ? { id: diagnosisId } : {}),
     ...(q
       ? {
           AND: tokenizedSearchAnd(q, (t) => [
@@ -31,9 +30,9 @@ export const GET = route(async (req) => {
       : {}),
   };
 
-  const items = await db.treatmentEpisode.findMany({
+  const items = await db.diagnosis.findMany({
     where,
-    orderBy: { openedDate: "desc" },
+    orderBy: { diagnosisDate: "desc" },
     take: 20,
     include: {
       patient: { select: { id: true, patientCode: true, firstName: true, lastName: true } },
@@ -46,7 +45,7 @@ export const GET = route(async (req) => {
       id: e.id,
       title: e.title,
       status: e.status,
-      openedDate: e.openedDate,
+      diagnosisDate: e.diagnosisDate,
       totalCompletedSessions: e.totalCompletedSessions,
       sessionsSinceReview: e.sessionsSinceReview,
       reviewThreshold: e.reviewThreshold,

@@ -18,7 +18,7 @@ export function StaffOverviewTab({ data, s, stats, name }: { data: StaffDetail; 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {s.isTherapist ? (
           <>
-            <StatCard label="Active episodes" value={data.stats.activeEpisodes} icon="GitBranch" tone="navy" />
+            <StatCard label="Active diagnoses" value={data.stats.activeDiagnoses} icon="GitBranch" tone="navy" />
             <StatCard label="Completed sessions" value={data.stats.completedSessions} icon="Activity" tone="teal" hint="all time" />
             <StatCard label="Unique patients" value={data.stats.uniquePatients} icon="Users" tone="sky" hint="all time" />
           </>

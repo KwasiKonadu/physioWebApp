@@ -8,11 +8,11 @@ export interface ComparisonRow {
   direction?: "higher" | "lower";
 }
 
-export interface PickerEpisode {
+export interface PickerDiagnosis {
   id: string;
   title: string;
   status: string;
-  openedDate?: string;
+  diagnosisDate?: string;
   totalCompletedSessions: number;
   sessionsSinceReview: number;
   reviewThreshold: number;
@@ -21,19 +21,19 @@ export interface PickerEpisode {
   therapist: { firstName: string; lastName: string } | null;
 }
 
-export interface DueEpisode extends PickerEpisode {
+export interface DueDiagnosis extends PickerDiagnosis {
   lastReviewDate: string | null;
   draftReviewId: string | null;
 }
 
 export interface ReviewListItem {
   id: string;
-  episodeId: string;
+  diagnosisId: string;
   triggerSessions: number;
   reviewDate: string;
   status: string;
   decision: string | null;
-  episode: {
+  diagnosis: {
     id: string;
     title: string;
     status: string;
@@ -48,7 +48,7 @@ export interface ReviewsListResponse {
   total: number;
   page: number;
   pageSize: number;
-  dueEpisodes: DueEpisode[];
+  dueDiagnoses: DueDiagnosis[];
   stats: { due: number; draft: number; completed: number };
 }
 
@@ -61,14 +61,7 @@ export interface PlanObjectiveDto {
   priority: string | null;
   status: string;
   expectedDate: string | null;
-}
-
-export interface MilestoneDto {
-  id: string;
-  description: string;
-  expectedDate: string | null;
-  status: string;
-  notes: string | null;
+  timeline: string | null;
 }
 
 export interface AssessmentBaseline {
@@ -98,7 +91,7 @@ export interface AssessmentBaseline {
 }
 
 export interface ClinicalBaseline {
-  episode: { id: string; title: string; status: string; openedDate: string; totalCompletedSessions: number; sessionsSinceReview: number; reviewThreshold: number; reviewDue: boolean };
+  diagnosis: { id: string; title: string; status: string; diagnosisDate: string; totalCompletedSessions: number; sessionsSinceReview: number; reviewThreshold: number; reviewDue: boolean };
   patient: { id: string; patientCode: string; firstName: string; middleName: string | null; lastName: string; phone: string; paymentArrangement: string; currentStatus: string };
   therapist: { id: string; firstName: string; lastName: string; jobTitle: string } | null;
   assessment: AssessmentBaseline | null;
@@ -113,8 +106,7 @@ export interface ClinicalBaseline {
     startDate: string | null;
     endDate: string | null;
     objectives: PlanObjectiveDto[];
-    milestones: MilestoneDto[];
-    interventions: { id: string; name: string; description: string | null; frequency: string | null; duration: string | null; instructions: string | null }[];
+    interventions: { id: string; name: string; description: string | null; frequency: string | null; duration: string | null; instructions: string | null; targetArea: string | null; intensity: string | null }[];
   } | null;
   previousReviews: { id: string; reviewDate: string; decision: string | null; status: string; triggerSessions: number; painCurrent: number | null; comparison: ComparisonRow[] }[];
   comparison: ComparisonRow[];
@@ -133,7 +125,7 @@ export interface ObjectiveResultDto {
 
 export interface ReviewDetail {
   id: string;
-  episodeId: string;
+  diagnosisId: string;
   planId: string | null;
   triggerSessions: number;
   reviewDate: string;
@@ -157,7 +149,7 @@ export interface ReviewDetail {
   therapistSignature: string | null;
   completedAt: string | null;
   createdAt: string;
-  episode: {
+  diagnosis: {
     id: string;
     title: string;
     status: string;
@@ -182,7 +174,7 @@ export interface ReviewDetailResponse {
 
 export interface DischargeListItem {
   id: string;
-  episodeId: string;
+  diagnosisId: string;
   patientId: string;
   dischargeDate: string;
   status: string;
@@ -190,7 +182,7 @@ export interface DischargeListItem {
   followUpType: string | null;
   completedAt: string | null;
   patient: { id: string; patientCode: string; firstName: string; lastName: string };
-  episode: { id: string; title: string; status: string };
+  diagnosis: { id: string; title: string; status: string };
 }
 
 export interface DischargesListResponse {
@@ -213,7 +205,7 @@ export interface DischargeRecommendationDto {
 
 export interface DischargeDetail {
   id: string;
-  episodeId: string;
+  diagnosisId: string;
   patientId: string;
   dischargeDate: string;
   status: string;
@@ -229,7 +221,7 @@ export interface DischargeDetail {
   completedAt: string | null;
   createdAt: string;
   patient: { id: string; patientCode: string; firstName: string; middleName: string | null; lastName: string; phone: string; paymentArrangement: string; currentStatus: string };
-  episode: { id: string; title: string; status: string; openedDate: string; closedDate: string | null; totalCompletedSessions: number; sessionsSinceReview: number; reviewThreshold: number };
+  diagnosis: { id: string; title: string; status: string; diagnosisDate: string; closedDate: string | null; totalCompletedSessions: number; sessionsSinceReview: number; reviewThreshold: number };
   recommendations: DischargeRecommendationDto[];
 }
 

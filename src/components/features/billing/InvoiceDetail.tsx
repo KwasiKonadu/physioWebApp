@@ -112,7 +112,7 @@ export default function InvoiceDetailSheet({
             <SectionCard title="Summary" icon="FileText">
               <DetailGrid>
                 <DetailRow label="Patient" value={`${patientName(invoice.patient)} (${invoice.patient.patientCode})`} />
-                <DetailRow label="Episode" value={invoice.episode ? `${invoice.episode.title} (#${invoice.episode.episodeNumber})` : "—"} />
+                <DetailRow label="Diagnosis" value={invoice.diagnosis ? invoice.diagnosis.title : "—"} />
                 <DetailRow label="Issued" value={formatDateTime(invoice.issuedAt)} />
                 <DetailRow label="Due date" value={invoice.dueDate ? formatDateTime(invoice.dueDate) : "—"} />
                 <DetailRow label="Notes" value={invoice.notes || "—"} />

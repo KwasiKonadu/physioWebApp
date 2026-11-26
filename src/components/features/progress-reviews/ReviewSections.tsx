@@ -55,13 +55,13 @@ export function DecisionSection({ form, review, isCompleted, decision, decisionB
             {decision === "REVISE_PLAN" ? (
               <Alert className="border-sky-200 bg-sky-50 text-sky-800">
                 <AlertTitle>Plan revision expected</AlertTitle>
-                <AlertDescription>After completing, you will be taken to Treatment Plans to create the revised plan for this episode.</AlertDescription>
+                <AlertDescription>After completing, you will be taken to Treatment Plans to create the revised plan for this diagnosis.</AlertDescription>
               </Alert>
             ) : null}
             {decision === "DISCHARGE" ? (
               <Alert className="border-rose-200 bg-rose-50 text-rose-800">
                 <AlertTitle>Discharge workflow next</AlertTitle>
-                <AlertDescription>After completing, you will be taken to Discharges to start the discharge record for this episode.</AlertDescription>
+                <AlertDescription>After completing, you will be taken to Discharges to start the discharge record for this diagnosis.</AlertDescription>
               </Alert>
             ) : null}
             {decision === "REFER" ? (
@@ -132,7 +132,7 @@ export function ObjectivesSection({ form, review, baseline, isCompleted, results
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{row?.objectiveDescription}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">Baseline: {row?.baseline || "—"} → Target: {row?.target || "—"}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Target: {row?.target || "—"}</p>
                     </div>
                   </div>
                   <Separator className="my-3" />
@@ -172,19 +172,6 @@ export function ObjectivesSection({ form, review, baseline, isCompleted, results
           </div>
         )}
       </SectionCard>
-      {baseline.plan && baseline.plan.milestones.length > 0 ? (
-        <SectionCard title="Milestone quick status" icon="Flag" description="Current milestone statuses on the active plan">
-          <ul className="space-y-1.5">
-            {baseline.plan.milestones.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
-                <span className="font-medium">{m.description}</span>
-                <span className="text-xs text-muted-foreground">Expected {formatDate(m.expectedDate)}</span>
-                <StatusBadge status={m.status} />
-              </li>
-            ))}
-          </ul>
-        </SectionCard>
-      ) : null}
     </section>
   );
 }
@@ -295,7 +282,7 @@ export function UpdatedAssessmentSection({ form, review, baseline, isCompleted }
 export function SignSection({ form, review, isCompleted, sessionPct }: { form: UseFormReturn<ReviewFormValues>; review: Review; isCompleted: boolean; sessionPct: number }) {
   return (
     <section className="flex flex-1 flex-col">
-      <SectionCard className="flex-1" title="Therapist sign-off" icon="Signature" description={isCompleted ? `Completed ${formatDate(review.completedAt)}` : "Completing the review is final and resets the episode review counter"}>
+      <SectionCard className="flex-1" title="Therapist sign-off" icon="Signature" description={isCompleted ? `Completed ${formatDate(review.completedAt)}` : "Completing the review is final and resets the diagnosis review counter"}>
         {isCompleted ? (
           <div className="space-y-1">
             <DetailRow label="Signature" value={review.therapistSignature} />
@@ -309,9 +296,9 @@ export function SignSection({ form, review, isCompleted, sessionPct }: { form: U
             <Field label="Review cycle">
               <div className="flex items-center gap-3">
                 <Progress value={sessionPct} className="flex-1" />
-                <span className="text-xs font-medium text-muted-foreground">{review.episode.sessionsSinceReview}/{review.episode.reviewThreshold} sessions</span>
+                <span className="text-xs font-medium text-muted-foreground">{review.diagnosis.sessionsSinceReview}/{review.diagnosis.reviewThreshold} sessions</span>
               </div>
-              <p className="text-xs text-muted-foreground">Completing resets the counter to 0/{review.episode.reviewThreshold}.</p>
+              <p className="text-xs text-muted-foreground">Completing resets the counter to 0/{review.diagnosis.reviewThreshold}.</p>
             </Field>
           </div>
         )}

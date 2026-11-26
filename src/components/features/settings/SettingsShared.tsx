@@ -1,13 +1,16 @@
 "use client";
-// Settings: editable card shell, time formatter and labelled field.
+// Settings: editable card (edits in a pop-up), time formatter and labelled field.
 
 import { useState } from "react";
 import { toast } from "sonner";
 import { SectionCard } from "@/components/molecules/section-card";
 import { AtomIcon } from "@/components/atoms/icon";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 
-// A settings card that shows a preview with an Edit button; Edit swaps in the fields with Cancel / Save.
+// A settings card that shows a preview with an Edit button; Edit opens the fields in a pop-up with Cancel / Save.
 export function EditableCard({
   title, icon, description, preview, form, canSave, onStart, onSave,
 }: {
@@ -23,17 +26,21 @@ export function EditableCard({
       icon={icon}
       description={description}
       actions={
-        editing ? null : (
-          <Button size="sm" variant="outline" onClick={() => { onStart(); setEditing(true); }}>
-            <AtomIcon name="Pencil" className="mr-1.5 h-3.5 w-3.5" /> Edit
-          </Button>
-        )
+        <Button size="sm" variant="outline" onClick={() => { onStart(); setEditing(true); }}>
+          <AtomIcon name="Pencil" className="mr-1.5 h-3.5 w-3.5" /> Edit
+        </Button>
       }
     >
-      {editing ? (
-        <>
-          {form}
-          <div className="mt-4 flex justify-end gap-2">
+      {preview}
+      {/* stays open while a save is in flight */}
+      <Dialog open={editing} onOpenChange={(open) => { if (!saving) setEditing(open); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto" {...(description ? {} : { "aria-describedby": undefined })}>
+          <DialogHeader>
+            <DialogTitle>Edit {title.toLowerCase()}</DialogTitle>
+            {description ? <DialogDescription>{description}</DialogDescription> : null}
+          </DialogHeader>
+          <div className="min-w-0">{form}</div>
+          <DialogFooter>
             <Button variant="outline" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
             <Button
               disabled={saving || !canSave}
@@ -51,11 +58,9 @@ export function EditableCard({
             >
               {saving ? "Saving…" : "Save changes"}
             </Button>
-          </div>
-        </>
-      ) : (
-        preview
-      )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </SectionCard>
   );
 }

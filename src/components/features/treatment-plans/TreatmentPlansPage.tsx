@@ -65,9 +65,9 @@ function ScheduleSummary({ item }: { item: PlanListItemDto }) {
 }
 
 function ReviewIndicator({ item }: { item: PlanListItemDto }) {
-  const threshold = item.reviewThresholdSessions || item.episode.reviewThreshold || 15;
-  const since = item.episode.sessionsSinceReview;
-  if (item.episode.reviewDue) {
+  const threshold = item.reviewThresholdSessions || item.diagnosis.reviewThreshold || 15;
+  const since = item.diagnosis.sessionsSinceReview;
+  if (item.diagnosis.reviewDue) {
     return (
       <Badge className="bg-amber-500 text-[10px] text-white">
         review due ({since}/{threshold})
@@ -93,8 +93,8 @@ function PlanRowMobile({ item, onOpen, onExpand, expanded, isOpen }: {
       <button type="button" className="w-full text-left" onClick={onOpen}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">{fullName(item.episode.patient)}</p>
-            <p className="truncate text-xs text-muted-foreground">{item.episode.patient.patientCode} · {item.episode.title}</p>
+            <p className="truncate text-sm font-semibold text-foreground">{fullName(item.diagnosis.patient)}</p>
+            <p className="truncate text-xs text-muted-foreground">{item.diagnosis.patient.patientCode} · {item.diagnosis.title}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Badge variant="outline" className="bg-navy-50 font-mono text-[10px] text-navy-800">v{item.version}</Badge>
@@ -130,15 +130,15 @@ export default function TreatmentPlansPage() {
   const openNew = () => {
     const q = new URLSearchParams();
     if (preselect.patientId) q.set("patientId", preselect.patientId);
-    if (preselect.episodeId) q.set("episodeId", preselect.episodeId);
+    if (preselect.diagnosisId) q.set("diagnosisId", preselect.diagnosisId);
     const qs = q.toString();
     router.push(qs ? `/treatment-plans/new?${qs}` : "/treatment-plans/new");
   };
   const [status, setStatus] = useUrlState("pl_status", "all");
   const [searchInput, setSearchInput] = useUrlState("pl_q", "");
   const [search, setSearch] = useState(searchInput); // starts from the URL value
-  const [scope, setScope] = useState<{ episodeId?: string; patientId?: string }>({});
-  const [preselect, setPreselect] = useState<{ patientId?: string; episodeId?: string }>({});
+  const [scope, setScope] = useState<{ diagnosisId?: string; patientId?: string }>({});
+  const [preselect, setPreselect] = useState<{ patientId?: string; diagnosisId?: string }>({});
   const [page, setPage] = useUrlState("pl_page", 1);
   const [pageSize, setPageSize] = useUrlState("pl_size", 10);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -152,13 +152,13 @@ export default function TreatmentPlansPage() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  // consume nav options (episodeId / patientId) once, then clear
+  // consume nav options (diagnosisId / patientId) once, then clear
   useEffect(() => {
     if (!navOpts) return;
     const opts = navOpts;
     const t = setTimeout(() => {
-      setScope({ episodeId: opts.episodeId || undefined, patientId: opts.patientId || undefined });
-      setPreselect({ patientId: opts.patientId || undefined, episodeId: opts.episodeId || undefined });
+      setScope({ diagnosisId: opts.diagnosisId || undefined, patientId: opts.patientId || undefined });
+      setPreselect({ patientId: opts.patientId || undefined, diagnosisId: opts.diagnosisId || undefined });
       setPage(1);
       clearOpts();
     }, 0);
@@ -172,7 +172,7 @@ export default function TreatmentPlansPage() {
       page, pageSize,
       status: status === "all" ? undefined : status,
       search: search || undefined,
-      episodeId: scope.episodeId,
+      diagnosisId: scope.diagnosisId,
       patientId: scope.patientId,
     }),
   });
@@ -183,7 +183,7 @@ export default function TreatmentPlansPage() {
   });
 
   const items = listQuery.data?.items || [];
-  const scoped = !!(scope.episodeId || scope.patientId);
+  const scoped = !!(scope.diagnosisId || scope.patientId);
   const toggleExpand = (id: string) => setExpanded((m) => ({ ...m, [id]: !m[id] }));
 
   // ================= LIST =================
@@ -191,7 +191,7 @@ export default function TreatmentPlansPage() {
     <div>
       <PageHeader
         title="Treatment Plans"
-        description="Versioned rehabilitation plans with objectives, milestones and precautions"
+        description="Versioned rehabilitation plans with objectives, interventions and precautions"
         icon="Map"
       />
 
@@ -220,7 +220,7 @@ export default function TreatmentPlansPage() {
         >
           {scoped ? (
             <Badge variant="outline" className="bg-sky-50 text-sky-700">
-              {scope.episodeId ? "scoped to episode" : "scoped to patient"}
+              {scope.diagnosisId ? "scoped to diagnosis" : "scoped to patient"}
               <button
                 type="button"
                 className="ml-1 inline-flex text-sky-700 hover:text-sky-900"
@@ -252,7 +252,7 @@ export default function TreatmentPlansPage() {
             <EmptyState
               icon="Map"
               title="No treatment plans found"
-              description={scoped || status !== "all" || search ? "Try adjusting the filters, or create a new plan." : "Create the first plan for an episode that has a completed assessment."}
+              description={scoped || status !== "all" || search ? "Try adjusting the filters, or create a new plan." : "Create the first plan for a diagnosis that has a completed assessment."}
               action={canManage ? (
                 <Button onClick={() => openNew()}>
                   <AtomIcon name="Plus" className="mr-1.5 h-4 w-4" /> New plan
@@ -266,17 +266,17 @@ export default function TreatmentPlansPage() {
               id: "patient", header: "Patient",
               cell: (item) => (
                 <>
-                  <p className="font-medium text-foreground">{fullName(item.episode.patient)}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{item.episode.patient.patientCode}</p>
+                  <p className="font-medium text-foreground">{fullName(item.diagnosis.patient)}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{item.diagnosis.patient.patientCode}</p>
                 </>
               ),
             },
             {
-              id: "episode", header: "Episode", className: "max-w-55",
+              id: "diagnosis", header: "Diagnosis", className: "max-w-55",
               cell: (item) => (
                 <>
-                  <p className="truncate text-sm" title={item.episode.title}>{item.episode.title}</p>
-                  {item.episode.therapist ? <p className="truncate text-xs text-muted-foreground">{fullName(item.episode.therapist)}</p> : null}
+                  <p className="truncate text-sm" title={item.diagnosis.title}>{item.diagnosis.title}</p>
+                  {item.diagnosis.therapist ? <p className="truncate text-xs text-muted-foreground">{fullName(item.diagnosis.therapist)}</p> : null}
                 </>
               ),
             },

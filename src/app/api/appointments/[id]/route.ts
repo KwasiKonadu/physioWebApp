@@ -18,7 +18,7 @@ function parseDateParam(v?: string | null): Date | null {
 const appointmentInclude = {
   patient: { select: { id: true, patientCode: true, firstName: true, middleName: true, lastName: true, phone: true, email: true } },
   therapist: { select: { id: true, firstName: true, lastName: true, jobTitle: true, professionalDesignation: true } },
-  episode: { select: { id: true, title: true, status: true } },
+  diagnosis: { select: { id: true, title: true, status: true } },
   sessions: { select: { id: true, status: true, date: true, timeMin: true, durationMin: true } },
 } as const;
 
@@ -49,7 +49,7 @@ const patchSchema = z.object({
   purpose: z.string().max(120).nullish(),
   notes: z.string().max(4000).nullish(),
   therapistId: z.string().nullish(),
-  episodeId: z.string().nullish(),
+  diagnosisId: z.string().nullish(),
 });
 
 export const PATCH = route(async (req, ctx) => {
@@ -202,13 +202,13 @@ export const PATCH = route(async (req, ctx) => {
       if (body.purpose !== undefined) data.purpose = body.purpose || null;
       if (body.notes !== undefined) data.notes = body.notes || null;
 
-      if (body.episodeId !== undefined) {
-        if (body.episodeId) {
-          const episode = await db.treatmentEpisode.findFirst({ where: { id: body.episodeId, clinicId: auth.clinicId } });
-          if (!episode) throw new ApiError(404, "Treatment episode not found");
-          if (episode.patientId !== appointment.patientId) throw new ApiError(400, "Episode does not belong to this appointment's patient");
+      if (body.diagnosisId !== undefined) {
+        if (body.diagnosisId) {
+          const diagnosis = await db.diagnosis.findFirst({ where: { id: body.diagnosisId, clinicId: auth.clinicId } });
+          if (!diagnosis) throw new ApiError(404, "Diagnosis not found");
+          if (diagnosis.patientId !== appointment.patientId) throw new ApiError(400, "Diagnosis does not belong to this appointment's patient");
         }
-        data.episodeId = body.episodeId || null;
+        data.diagnosisId = body.diagnosisId || null;
       }
 
       if (body.therapistId && body.therapistId !== appointment.therapistId) {

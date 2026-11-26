@@ -87,7 +87,7 @@ export default function StaffPatientsTab({ staffId, staffName }: { staffId: stri
                   </Avatar>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{name}</p>
-                    {p.activeEpisodeTitle ? <p className="truncate text-xs text-muted-foreground">{p.activeEpisodeTitle}</p> : null}
+                    {p.activeDiagnosisTitle ? <p className="truncate text-xs text-muted-foreground">{p.activeDiagnosisTitle}</p> : null}
                   </div>
                 </div>
               );

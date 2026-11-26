@@ -2,7 +2,8 @@
 // Editable session documentation form (vitals, interventions, complete / cancel).
 
 import { useEffect, useRef, useState } from "react";
-import { Controller, useFieldArray, useForm } from "react-hook-form";
+import { createPortal } from "react-dom";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
@@ -26,21 +27,29 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { CUSTOM, UNSET, SessionDetail, CompleteResponse, formSchema, FormValues, buildDefaults, payloadFrom } from "./session-form";
+import { CUSTOM, UNSET, SessionDetail, CompleteResponse, formSchema, FormValues, SessionPlan, buildDefaults, payloadFrom, plannedName } from "./session-form";
 import { Field } from "@/components/molecules/field";
 import { SessionVitalsEditor } from "./SessionVitalsEditor";
+import { VitalsSummary } from "./VitalsSummary";
+import { useTherapists } from "./session-list-shared";
 
 // ---- Editable documentation form (remounted per session via key) ----
-export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside, leaveRef }: {
+export function SessionEditForm({ session, plannedInterventions, onBack, onReviewDue, aside, hasAside, leaveRef, actionsEl }: {
   session: SessionDetail;
+  plannedInterventions: SessionPlan["interventions"];
   onBack: () => void;
   onReviewDue: () => void;
   aside: React.ReactNode;
   hasAside: boolean;
   leaveRef: React.MutableRefObject<((go: () => void) => boolean) | null>;
+  /** slot in the session summary card for the action buttons */
+  actionsEl: HTMLElement | null;
 }) {
   const qc = useQueryClient();
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
+  const [vitalsOpen, setVitalsOpen] = useState(false);
+  const flushVital = useRef<(() => void) | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [markAs, setMarkAs] = useState("CANCELLED");
@@ -49,10 +58,17 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: buildDefaults(session),
+    defaultValues: buildDefaults(session, plannedInterventions),
     mode: "onSubmit",
   });
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "interventions" });
+  const watchedVitals = useWatch({ control: form.control, name: "vitals" });
+  const watchedPain = useWatch({ control: form.control, name: "painLevel" });
+  // keep the session's own therapist selectable even while the list loads or if they left it
+  const listed = useTherapists().data ?? [];
+  const therapistOptions = !session.therapist || listed.some((t) => t.id === session.therapistId)
+    ? listed
+    : [{ id: session.therapistId, name: `${session.therapist.firstName} ${session.therapist.lastName}` }, ...listed];
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["session", session.id] });
@@ -64,8 +80,9 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
     mutationFn: (payload: Record<string, unknown>) =>
       apiFetch<SessionDetail>(`/api/sessions/${session.id}`, { method: "PATCH", json: payload }),
     onSuccess: (_data, payload) => {
-      const statusOnly = Object.keys(payload).length === 1 && "status" in payload;
-      toast.success(statusOnly ? "Session started" : "Session saved");
+      toast.success(payload.status === "IN_PROGRESS" ? "Session started" : "Session saved");
+      form.reset(form.getValues()); // what's on screen is now saved
+      setStartOpen(false);
       invalidate();
     },
     onError: (err: Error) => toast.error("Save failed", { description: err.message }),
@@ -117,18 +134,19 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
     saveMutation.mutate(payloadFrom(values));
   });
 
-  const handleStart = async () => {
-    await form.handleSubmit(() => {
-      saveMutation.mutate({ status: "IN_PROGRESS" });
-    })();
+  // Start and Complete each check the form, then ask for that moment's vitals in a pop-up
+  const openVitals = async (open: (v: boolean) => void) => {
+    if (await form.trigger()) open(true);
+    else toast.error("Please check the highlighted fields first");
   };
 
-  const handleComplete = async () => {
-    const ok = await form.trigger();
-    if (!ok) {
-      toast.error("Please check the highlighted fields before completing");
-      return;
-    }
+  const confirmStart = () => {
+    flushVital.current?.();
+    saveMutation.mutate({ ...payloadFrom(form.getValues()), status: "IN_PROGRESS" });
+  };
+
+  const confirmComplete = () => {
+    flushVital.current?.();
     completeMutation.mutate();
   };
 
@@ -155,17 +173,19 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
 
   return (
     <>
-      <div className="split-grid">
+      <div className={hasAside ? "split-grid" : "grid gap-4 *:min-w-0"}>
         <div className="flex min-w-0 flex-col gap-4">
       <SectionCard
         title="Interventions delivered"
         icon="Activity"
-        description="Document the treatment actually delivered — do not simply copy the planned interventions."
+        description={plannedInterventions.length
+          ? "Add what was done for each planned intervention — any with no details or notes aren't recorded. You can also add others."
+          : "Document the treatment actually delivered."}
         actions={
           <Button
             size="sm"
             variant="outline"
-            onClick={() => append({ preset: UNSET, customName: "", details: "" })}
+            onClick={() => append({ fromPlan: false, preset: UNSET, customName: "", details: "", notes: "" })}
           >
             <AtomIcon name="Plus" className="h-3.5 w-3.5" /> Add intervention
           </Button>
@@ -176,8 +196,28 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
             <p className="text-sm text-muted-foreground">No interventions — add at least one before completing the session.</p>
           ) : null}
           {fields.map((f, index) => {
+            if (f.fromPlan) {
+              // planned rows come first, in the plan's order
+              const item = plannedInterventions[index];
+              const name = item ? plannedName(item, plannedInterventions) : f.customName || f.preset;
+              const guide = [item?.targetArea, item?.frequency, item?.duration, item?.intensity].filter(Boolean).join(" · ");
+              return (
+                <div key={f.id} className="space-y-2 rounded-md border bg-muted/20 p-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="w-full min-w-0 sm:w-56">
+                    <p className="text-sm font-medium">{name}</p>
+                    <p className="text-xs text-muted-foreground">{guide || "From the treatment plan"}</p>
+                    {item?.instructions ? <p className="text-xs text-muted-foreground">{item.instructions}</p> : null}
+                  </div>
+                  <Input className="min-w-0 flex-1" aria-label={`Details for ${name}`} placeholder="What was done" {...form.register(`interventions.${index}.details` as const)} />
+                  </div>
+                  <Textarea rows={2} aria-label={`Notes for ${name}`} placeholder="Notes (optional)" {...form.register(`interventions.${index}.notes` as const)} />
+                </div>
+              );
+            }
             return (
-              <div key={f.id} className="flex flex-col gap-2 rounded-md border bg-muted/20 p-3 sm:flex-row sm:items-center">
+              <div key={f.id} className="space-y-2 rounded-md border bg-muted/20 p-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <Controller
                   control={form.control}
                   name={`interventions.${index}.preset` as never}
@@ -219,6 +259,8 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
                 >
                   <AtomIcon name="Trash2" className="h-4 w-4" />
                 </Button>
+                </div>
+                <Textarea rows={2} aria-label="Intervention notes" placeholder="Notes (optional)" {...form.register(`interventions.${index}.notes` as const)} />
               </div>
             );
           })}
@@ -227,7 +269,24 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
 
       <SectionCard title="Clinical record" icon="Stethoscope" className="flex-1">
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 *:min-w-0">
+            <Field label="Treated by">
+              <Controller
+                control={form.control}
+                name="therapistId"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger className="w-full"><SelectValue placeholder="Select therapist" /></SelectTrigger>
+                    <SelectContent>
+                      {therapistOptions.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {form.formState.errors.therapistId ? (
+                <p className="text-xs text-rose-600">{form.formState.errors.therapistId.message}</p>
+              ) : null}
+            </Field>
             <Field label="Treatment duration (minutes)" htmlFor="doc-duration">
               <Input id="doc-duration" type="number" min={1} max={600} placeholder="e.g. 45" {...form.register("durationMin")} />
               {form.formState.errors.durationMin ? (
@@ -238,6 +297,20 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
               <Input id="doc-sign" placeholder="Type full name to sign" {...form.register("therapistSignature")} />
             </Field>
           </div>
+          <Separator />
+          {session.status === "PLANNED" ? (
+            <p className="text-sm text-muted-foreground">You&apos;ll be asked for the starting vitals when you select <strong>Start session</strong>, and for the closing vitals when you complete it.</p>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="label-caps">Vitals — start of session</p>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setVitalsOpen(true)}>
+                  <AtomIcon name="Pencil" className="h-3.5 w-3.5" /> Edit
+                </Button>
+              </div>
+              <VitalsSummary vitals={watchedVitals.filter((v) => v.phase === "START")} painStart={watchedPain} />
+            </div>
+          )}
           <Separator />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Field label="Patient response" htmlFor="doc-response">
@@ -254,35 +327,18 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
       </SectionCard>
 
         </div>
-        <div className="flex min-w-0 flex-col gap-4">
-      <SectionCard title="Vitals — start of session" icon="HeartPulse" description="Baseline before treatment" className={hasAside ? "" : "flex-1"}>
-        <SessionVitalsEditor form={form} phase="START" />
-      </SectionCard>
-      <SectionCard title="Vitals — end of session" icon="HeartPulse" description="After treatment — compared with the start" className={hasAside ? "" : "flex-1"}>
-        <SessionVitalsEditor form={form} phase="END" />
-      </SectionCard>
-
-          {hasAside ? <div className="flex flex-1 flex-col *:flex-1">{aside}</div> : null}
-        </div>
+        {hasAside ? <div className="flex min-w-0 flex-col *:flex-1">{aside}</div> : null}
       </div>
 
-      {/* ---- Action bar ---- */}
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 p-3 backdrop-blur">
-        <Button variant="outline" onClick={handleSave} disabled={busy}>
+      {actionsEl ? createPortal(
+        <>
+        <Button size="sm" variant="outline" onClick={handleSave} disabled={busy}>
           <AtomIcon name={saveMutation.isPending ? "Loader2" : "Save"} className={cn("h-4 w-4", saveMutation.isPending && "animate-spin")} />
           Save draft
         </Button>
-        {session.status === "PLANNED" ? (
-          <Button variant="outline" onClick={handleStart} disabled={busy}>
-            <AtomIcon name="Play" className="h-4 w-4" /> Start session
-          </Button>
-        ) : null}
-
-        <span className="grow" />
-
         <AlertDialog open={cancelOpen} onOpenChange={setCancelOpen}>
           <AlertDialogTrigger asChild>
-            <Button variant="ghost" className="text-rose-600 hover:bg-rose-50 hover:text-rose-700">
+            <Button size="sm" variant="ghost" className="text-rose-600 hover:bg-rose-50 hover:text-rose-700">
               <AtomIcon name="XCircle" className="h-4 w-4" /> Cancel / no-show
             </Button>
           </AlertDialogTrigger>
@@ -327,35 +383,69 @@ export function SessionEditForm({ session, onBack, onReviewDue, aside, hasAside,
           </AlertDialogContent>
         </AlertDialog>
 
-        <AlertDialog open={completeOpen} onOpenChange={setCompleteOpen}>
-          <AlertDialogTrigger asChild>
-            <Button className="bg-navy-800 hover:bg-navy-900" disabled={busy}>
-              <AtomIcon name={completeMutation.isPending ? "Loader2" : "CheckCircle2"} className={cn("h-4 w-4", completeMutation.isPending && "animate-spin")} />
+        {session.status === "PLANNED" ? (
+          <Button size="sm" className="bg-navy-800 hover:bg-navy-900" onClick={() => openVitals(setStartOpen)} disabled={busy}>
+            <AtomIcon name="Play" className="h-4 w-4" /> Start session
+          </Button>
+        ) : (
+          <Button size="sm" className="bg-navy-800 hover:bg-navy-900" onClick={() => openVitals(setCompleteOpen)} disabled={busy}>
+            <AtomIcon name={completeMutation.isPending ? "Loader2" : "CheckCircle2"} className={cn("h-4 w-4", completeMutation.isPending && "animate-spin")} />
+            Complete session
+          </Button>
+        )}
+        </>,
+        actionsEl,
+      ) : null}
+
+      <Dialog open={vitalsOpen} onOpenChange={(v) => { if (!v) flushVital.current?.(); setVitalsOpen(v); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Starting vitals</DialogTitle>
+            <DialogDescription>Changes are kept with the session when you save the draft or complete it.</DialogDescription>
+          </DialogHeader>
+          <SessionVitalsEditor form={form} phase="START" flushRef={flushVital} />
+          <DialogFooter>
+            <Button className="bg-navy-800 hover:bg-navy-900" onClick={() => { flushVital.current?.(); setVitalsOpen(false); }}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={startOpen} onOpenChange={setStartOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Start session</DialogTitle>
+            <DialogDescription>Record the patient&apos;s pain and vitals before treatment.</DialogDescription>
+          </DialogHeader>
+          <SessionVitalsEditor form={form} phase="START" flushRef={flushVital} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setStartOpen(false)}>Cancel</Button>
+            <Button className="bg-navy-800 hover:bg-navy-900" onClick={confirmStart} disabled={busy}>
+              <AtomIcon name={saveMutation.isPending ? "Loader2" : "Play"} className={cn("h-4 w-4", saveMutation.isPending && "animate-spin")} />
+              Start session
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={completeOpen} onOpenChange={setCompleteOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Complete session</DialogTitle>
+            <DialogDescription>
+              Record the patient&apos;s pain and vitals after treatment. Completing is final: the session is locked for editing, counts toward the
+              diagnosis&apos;s progress-review threshold{session.patient.paymentArrangement === "PACKAGE" ? ", and deducts one session from the patient's active package" : ""}.
+            </DialogDescription>
+          </DialogHeader>
+          <SessionVitalsEditor form={form} phase="END" flushRef={flushVital} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCompleteOpen(false)}>Keep editing</Button>
+            <Button className="bg-navy-800 hover:bg-navy-900" onClick={confirmComplete} disabled={completeMutation.isPending}>
+              {completeMutation.isPending ? <AtomIcon name="Loader2" className="h-4 w-4 animate-spin" /> : <AtomIcon name="CheckCircle2" className="h-4 w-4" />}
               Complete session
             </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Complete this session?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Completing is final: the session is locked for editing, counts toward the episode&apos;s progress-review
-                threshold{session.patient.paymentArrangement === "PACKAGE" ? ", and deducts one session from the patient's active package" : ""}.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep editing</AlertDialogCancel>
-              <AlertDialogAction
-                className="bg-navy-800 text-white hover:bg-navy-900"
-                onClick={(e) => { e.preventDefault(); handleComplete(); }}
-                disabled={completeMutation.isPending}
-              >
-                {completeMutation.isPending ? <AtomIcon name="Loader2" className="h-4 w-4 animate-spin" /> : null}
-                Complete session
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={leaveOpen} onOpenChange={(v) => { setLeaveOpen(v); if (!v) pendingLeave.current = null; }}>
         <DialogContent className="sm:max-w-md">

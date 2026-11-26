@@ -21,8 +21,8 @@ export interface PatientListItem {
   currentStatus: string;
   createdAt: string;
   assignedTherapist: { id: string | null; name: string } | null;
-  activeEpisodes: number;
-  activeEpisodeTitle: string | null;
+  activeDiagnoses: number;
+  activeDiagnosisTitle: string | null;
 }
 
 export interface PatientListResponse {
@@ -106,13 +106,18 @@ export interface InsuranceDto {
   provider?: { id: string; name: string; code?: string; coveragePercent?: number } | null;
 }
 
-export interface EpisodeDto {
+export interface DiagnosisDto {
   id: string;
   patientId: string;
-  episodeNumber: number;
+  assessmentId: string;
   title: string;
+  category: string;
+  bodyPart?: string | null;
+  affectedSide?: string | null;
+  severity?: string | null;
+  provisional: boolean;
   status: string;
-  openedDate: string;
+  diagnosisDate: string;
   closedDate?: string | null;
   therapistId?: string | null;
   branchId?: string | null;
@@ -123,7 +128,20 @@ export interface EpisodeDto {
   notes?: string | null;
   holdHistory: { date: string; reason: string; notes?: string }[];
   therapist?: { id: string; firstName: string; lastName: string } | null;
-  _count?: { sessions: number; assessments: number; plans: number; reviews: number; appointments: number; diagnoses: number };
+  assessment?: { id: string; status: string; assessmentDate: string } | null;
+  _count?: { sessions: number; plans: number; reviews: number; appointments: number };
+}
+
+export interface PatientAssessmentDto {
+  id: string;
+  status: string;
+  assessmentDate: string;
+  completedAt?: string | null;
+  therapistId: string;
+  primaryComplaint?: string | null;
+  bodyPart?: string | null;
+  correctedFromId?: string | null;
+  diagnoses: { id: string; title: string; status: string; provisional: boolean }[];
 }
 
 export interface AppointmentDto {
@@ -134,7 +152,7 @@ export interface AppointmentDto {
   purpose?: string | null;
   notes?: string | null;
   status: string;
-  episode?: { id: string; title: string; episodeNumber: number } | null;
+  diagnosis?: { id: string; title: string } | null;
   therapist?: { id: string; firstName: string; lastName: string } | null;
 }
 
@@ -160,7 +178,7 @@ export interface InvoiceDto {
   paidCents: number;
   issuedAt: string;
   dueDate?: string | null;
-  episodeId?: string | null;
+  diagnosisId?: string | null;
   insuranceCoveredCents?: number;
   claim?: { id: string; claimNumber: string; status: string; claimedCents: number; approvedCents: number } | null;
 }
@@ -197,14 +215,15 @@ export interface PatientBundle {
   consents: ConsentDto[];
   referrals: ReferralDto[];
   insurances: InsuranceDto[];
-  episodes: EpisodeDto[];
+  diagnoses: DiagnosisDto[];
+  assessments: PatientAssessmentDto[];
   appointments: AppointmentDto[];
   patientPackages: PatientPackageDto[];
   invoices: InvoiceDto[];
   billing: { outstandingCents: number; unpaidInvoices: number; lastPayment: { amountCents: number; method: string; paidAt: string } | null };
   stats: {
-    episodes: number;
-    openEpisodes: number;
+    diagnoses: number;
+    openDiagnoses: number;
     sessions: number;
     sessionsCompleted: number;
     assessments: number;

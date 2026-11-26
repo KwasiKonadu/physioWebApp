@@ -26,7 +26,7 @@ export function StaffWorkloadTab({ data, stats, name, period, setPeriod, periodL
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Sessions" value={stats?.stats.completedSessions ?? 0} icon="Activity" tone="teal" hint={periodLabel} loading={!stats} />
         <StatCard label="Unique patients" value={stats?.stats.uniquePatients ?? 0} icon="Users" tone="sky" hint={periodLabel} loading={!stats} />
-        <StatCard label="Active episodes" value={stats?.stats.activeEpisodes ?? 0} icon="GitBranch" tone="navy" loading={!stats} />
+        <StatCard label="Active diagnoses" value={stats?.stats.activeDiagnoses ?? 0} icon="GitBranch" tone="navy" loading={!stats} />
         <StatCard label="Appts completed" value={stats?.stats.appointmentsCompleted ?? 0} icon="CheckCircle2" tone="emerald" hint={completionHint} loading={!stats} />
         <StatCard label="No-shows" value={stats?.stats.noShows ?? 0} icon="UserX" tone="rose" hint={noShowHint} loading={!stats} />
         <StatCard label="Upcoming" value={stats?.stats.upcomingAppointments ?? 0} icon="Clock" tone="amber" loading={!stats} />

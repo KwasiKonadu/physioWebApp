@@ -1,5 +1,5 @@
 "use client";
-// Booking form: patient, episode, therapist, time, purpose — with conflict handling.
+// Booking form: patient, diagnosis, therapist, time, purpose — with conflict handling.
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,12 +19,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AtomIcon } from "@/components/atoms/icon";
 import { AppointmentDto, TherapistOption } from "./appointments-shared";
 import { PackageBalanceNotice } from "../patients/PackageBalanceNotice";
-import { DURATIONS, OPEN_EPISODE_BLOCKED, PatientOption, EpisodeOption, formSchema, FormValues, extractBundle } from "./booking-shared";
+import { DURATIONS, OPEN_DIAGNOSIS_BLOCKED, PatientOption, DiagnosisOption, formSchema, FormValues, extractBundle } from "./booking-shared";
 import { BookingPatientPicker } from "./BookingPatientPicker";
 
-export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate, therapists }: {
+export function BookingForm({ onDone, presetPatientId, presetDiagnosisId, presetWalkIn, defaultDate, therapists }: {
   onDone: () => void;
   presetPatientId: string | null;
+  presetDiagnosisId?: string | null;
   presetWalkIn: boolean;
   defaultDate: string;
   therapists: TherapistOption[];
@@ -38,7 +39,7 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      patientId: presetPatientId || "", episodeId: "", therapistId: "", date: defaultDate,
+      patientId: presetPatientId || "", diagnosisId: presetDiagnosisId || "", therapistId: "", date: defaultDate,
       startTime: "09:00", duration: "30", purpose: "", purposeOther: "", notes: "", walkIn: presetWalkIn,
     },
   });
@@ -71,7 +72,7 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
     retry: false,
   });
 
-  // patient bundle → display info + open episodes for the episode Select
+  // patient bundle → display info + open diagnoses for the diagnosis Select
   const bundle = useQuery({
     queryKey: ["booking-bundle", selectedPatientId],
     queryFn: async () => {
@@ -79,7 +80,7 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
         const res = await apiFetch<unknown>(`/api/patients/${selectedPatientId}?view=summary`);
         return extractBundle(res);
       } catch {
-        return { patient: null, episodes: [] as EpisodeOption[] };
+        return { patient: null, diagnoses: [] as DiagnosisOption[] };
       }
     },
     enabled: !!selectedPatientId,
@@ -87,19 +88,19 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
   });
 
   const effectivePatient = pickedPatient ?? bundle.data?.patient ?? null;
-  const openEpisodes = (bundle.data?.episodes || []).filter((e) => !OPEN_EPISODE_BLOCKED.includes(e.status));
+  const openDiagnoses = (bundle.data?.diagnoses || []).filter((e) => !OPEN_DIAGNOSIS_BLOCKED.includes(e.status));
 
-  // one therapist per patient: the episode's therapist is prefilled; choosing someone else transfers the patient
-  const watchedEpisodeId = useWatch({ control: form.control, name: "episodeId" });
+  // the diagnosis's therapist is prefilled; booking someone else doesn't change the patient's therapist
+  const watchedDiagnosisId = useWatch({ control: form.control, name: "diagnosisId" });
   const watchedTherapistId = useWatch({ control: form.control, name: "therapistId" });
-  const linkedEpisode = openEpisodes.find((e) => e.id === watchedEpisodeId);
-  const currentTherapistId = linkedEpisode?.therapistId ?? null;
+  const linkedDiagnosis = openDiagnoses.find((e) => e.id === watchedDiagnosisId);
+  const currentTherapistId = linkedDiagnosis?.therapistId ?? null;
   const currentTherapist = therapists.find((t) => t.id === currentTherapistId);
-  const isTransfer = !!currentTherapistId && !!watchedTherapistId && watchedTherapistId !== currentTherapistId;
+  const isCover = !!currentTherapistId && !!watchedTherapistId && watchedTherapistId !== currentTherapistId;
 
-  const pickEpisode = (id: string, onChange: (v: string) => void) => {
+  const pickDiagnosis = (id: string, onChange: (v: string) => void) => {
     onChange(id);
-    const tid = openEpisodes.find((e) => e.id === id)?.therapistId;
+    const tid = openDiagnoses.find((e) => e.id === id)?.therapistId;
     if (tid) form.setValue("therapistId", tid, { shouldValidate: true });
   };
 
@@ -107,7 +108,7 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
     setPickedPatient(p);
     setSelectedPatientId(p.id);
     form.setValue("patientId", p.id, { shouldValidate: true });
-    form.setValue("episodeId", "");
+    form.setValue("diagnosisId", "");
     setQuery("");
   };
 
@@ -115,7 +116,7 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
     setPickedPatient(null);
     setSelectedPatientId(null);
     form.setValue("patientId", "", { shouldValidate: true });
-    form.setValue("episodeId", "");
+    form.setValue("diagnosisId", "");
   };
 
   const createMutation = useMutation({
@@ -138,7 +139,7 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
     const endMin = startMin + Number(values.duration);
     createMutation.mutate({
       patientId: values.patientId,
-      episodeId: values.episodeId || undefined,
+      diagnosisId: values.diagnosisId || undefined,
       therapistId: values.therapistId,
       date: values.date,
       startMin,
@@ -173,23 +174,23 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
 
         <PackageBalanceNotice patientId={selectedPatientId} />
 
-        {/* episode + physiotherapist */}
+        {/* diagnosis + physiotherapist */}
         <div className="grid gap-3 sm:grid-cols-2 *:min-w-0">
         <FormField
           control={form.control}
-          name="episodeId"
+          name="diagnosisId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Episode (optional)</FormLabel>
-              <Select onValueChange={(v) => pickEpisode(v, field.onChange)} value={field.value || undefined} disabled={!selectedPatientId}>
+              <FormLabel>Diagnosis (optional)</FormLabel>
+              <Select onValueChange={(v) => pickDiagnosis(v, field.onChange)} value={field.value || undefined} disabled={!selectedPatientId}>
                 <FormControl>
-                  <SelectTrigger className="w-full"><SelectValue placeholder={selectedPatientId ? "Link a treatment episode" : "Select a patient first"} /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue placeholder={selectedPatientId ? "Link a diagnosis" : "Select a patient first"} /></SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {openEpisodes.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-muted-foreground">No open episodes for this patient</div>
+                  {openDiagnoses.length === 0 ? (
+                    <div className="px-3 py-2 text-xs text-muted-foreground">No open diagnoses for this patient</div>
                   ) : (
-                    openEpisodes.map((e) => (
+                    openDiagnoses.map((e) => (
                       <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>
                     ))
                   )}
@@ -221,9 +222,9 @@ export function BookingForm({ onDone, presetPatientId, presetWalkIn, defaultDate
                   )}
                 </SelectContent>
               </Select>
-              {isTransfer ? (
-                <p className="text-xs text-amber-700">
-                  Transferring therapist from {currentTherapist ? `${currentTherapist.firstName} ${currentTherapist.lastName}` : "previous therapist"}
+              {isCover ? (
+                <p className="text-xs text-muted-foreground">
+                  For this booking only — {currentTherapist ? `${currentTherapist.firstName} ${currentTherapist.lastName}` : "the assigned therapist"} remains the patient&apos;s therapist.
                 </p>
               ) : null}
               <FormMessage />

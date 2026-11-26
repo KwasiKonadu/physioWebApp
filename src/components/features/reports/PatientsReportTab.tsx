@@ -19,8 +19,8 @@ export function PatientsTab({ report, prev, prevLabel }: { report: PatientsRepor
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Total registered" value={s.totalRegistered} icon="Users" tone="navy" hint="all time" />
         <StatCard label="New in period" value={s.newPatients} icon="UserPlus" tone="teal" trend={makeTrend(s.newPatients, prev?.stats.newPatients, {neutral: true, title: `vs ${prevLabel}`})} />
-        <StatCard label="Returning patients" value={s.returningPatients} icon="Repeat" tone="sky" hint=">1 episode or earlier sessions" />
-        <StatCard label="Active episodes" value={s.activeEpisodes} icon="GitBranch" tone="emerald" />
+        <StatCard label="Returning patients" value={s.returningPatients} icon="Repeat" tone="sky" hint=">1 diagnosis or earlier sessions" />
+        <StatCard label="Active diagnoses" value={s.activeDiagnoses} icon="GitBranch" tone="emerald" />
         <StatCard label="Discharged in period" value={s.dischargedCount} icon="LogOut" tone="amber" trend={makeTrend(s.dischargedCount, prev?.stats.dischargedCount, {neutral: true, title: `vs ${prevLabel}`})} />
       </div>
 
@@ -50,7 +50,7 @@ export function PatientsTab({ report, prev, prevLabel }: { report: PatientsRepor
           empty={<EmptyStateCompact message="No discharges in the selected period" />}
           columns={[
             { id: "patient", header: "Patient", cell: (d) => (<><p className="text-sm font-medium">{d.patientName}</p><p className="text-xs text-muted-foreground">{d.patientCode}</p></>) },
-            { id: "episode", header: "Episode", cell: (d) => <span className="text-sm">{d.episodeTitle}</span> },
+            { id: "diagnosis", header: "Diagnosis", cell: (d) => <span className="text-sm">{d.diagnosisTitle}</span> },
             { id: "sessions", header: "Sessions", cell: (d) => <span className="text-sm">{d.sessions}</span> },
             { id: "therapist", header: "Therapist", cell: (d) => <span className="text-sm">{d.therapist}</span> },
             { id: "closed", header: "Discharged", cell: (d) => <span className="text-sm text-muted-foreground">{formatDate(d.closedDate)}</span> },

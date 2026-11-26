@@ -1,12 +1,12 @@
 "use client";
-// Treatment plan detail building blocks: objective rows and version history.
+// Treatment plan detail building blocks: objective rows, intervention rows and version history.
 
 import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
 import { formatDate, formatDateTime, relativeTime } from "@/lib/format";
-import type { PlanObjectiveDto, PlanVersionDto } from "./types";
+import type { PlanInterventionDto, PlanObjectiveDto, PlanVersionDto } from "./types";
 
 export const PRIORITY_TONE: Record<string, string> = {
   HIGH: "bg-rose-50 text-rose-700 border-rose-200",
@@ -15,7 +15,6 @@ export const PRIORITY_TONE: Record<string, string> = {
 };
 
 export function ObjectiveRow({ objective }: { objective: PlanObjectiveDto }) {
-  const hasMeasure = objective.baseline || objective.target;
   return (
     <div className="rounded-lg border bg-white/60 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -30,21 +29,48 @@ export function ObjectiveRow({ objective }: { objective: PlanObjectiveDto }) {
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {hasMeasure ? (
+        {objective.target ? (
           <span className="inline-flex items-center gap-1">
-            <span className="font-medium text-slate-500">{objective.baseline || "—"}</span>
-            <AtomIcon name="ArrowRight" className="h-3 w-3" />
-            <span className="font-semibold text-navy-800">{objective.target || "—"}</span>
-            {objective.unit ? <span className="text-slate-400">{objective.unit}</span> : null}
+            <AtomIcon name="Target" className="h-3 w-3 text-navy-700" /> Target: <span className="font-semibold text-navy-800">{objective.target}</span>
           </span>
         ) : null}
-        {objective.expectedDate ? (
+        {objective.timeline ? (
           <span className="inline-flex items-center gap-1">
-            <AtomIcon name="CalendarDays" className="h-3 w-3" /> due {formatDate(objective.expectedDate)}
+            <AtomIcon name="CalendarDays" className="h-3 w-3 text-sky-600" /> Timeline: {objective.timeline}
           </span>
         ) : null}
       </div>
       {objective.notes ? <p className="mt-1.5 text-xs text-muted-foreground italic">{objective.notes}</p> : null}
+    </div>
+  );
+}
+
+export function InterventionRow({ intervention }: { intervention: PlanInterventionDto }) {
+  const meta = [
+    { icon: "Repeat", tone: "text-sky-600", label: "Frequency", value: intervention.frequency },
+    { icon: "Clock", tone: "text-amber-600", label: "Duration", value: intervention.duration },
+    { icon: "Gauge", tone: "text-rose-600", label: "Intensity", value: intervention.intensity },
+  ].filter((m) => m.value);
+  return (
+    <div className="rounded-lg border bg-white/60 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="min-w-0 flex-1 text-sm font-medium text-foreground">{intervention.name}</p>
+        {intervention.targetArea ? (
+          <Badge variant="outline" className="shrink-0 border-teal-200 bg-teal-50 text-[10px] font-semibold uppercase text-teal-800">
+            {intervention.targetArea}
+          </Badge>
+        ) : null}
+      </div>
+      {meta.length ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {meta.map((m) => (
+            <span key={m.label} className="inline-flex items-center gap-1">
+              <AtomIcon name={m.icon} className={`h-3 w-3 ${m.tone}`} /> {m.label}: {m.value}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {intervention.instructions ? <p className="mt-1.5 text-xs text-muted-foreground italic">{intervention.instructions}</p> : null}
     </div>
   );
 }

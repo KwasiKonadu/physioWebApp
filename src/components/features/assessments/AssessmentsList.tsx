@@ -1,7 +1,7 @@
 "use client";
-// Assessments list: search, status filter, stat cards and the assessments table.
+// The assessment to-do list: patients awaiting assessment and unfinished drafts, longest waiting first.
+// Completed assessments leave this list — they are opened from the Diagnoses tab or the patient's Care tab.
 
-import { useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,94 +10,64 @@ import { StatCard } from "@/components/molecules/stat-card";
 import { DataTable } from "@/components/molecules/data-table";
 import { DataToolbar } from "@/components/molecules/data-toolbar";
 import { EmptyState } from "@/components/molecules/empty-state";
-import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
-import { formatDate, fullName } from "@/lib/format";
+import { formatDate, fullName, relativeTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
 import type { AssessmentFormTarget } from "./AssessmentForm";
 import { useUrlState } from "@/hooks/use-url-state";
 
-// ===================== assessments list =====================
 export function AssessmentsList({ canManage, onOpen }: {
   canManage: boolean;
   onOpen: (t: AssessmentFormTarget) => void;
 }) {
   const [search, setSearch] = useUrlState("as_q", "");
   const dq = API.useDebounced(search, 300);
-  const [statusFilter, setStatusFilter] = useUrlState("as_status", "all");
+  const [stage, setStage] = useUrlState("as_stage", "all", ["all", "AWAITING", "DRAFT"]);
   const [page, setPage] = useUrlState("as_page", 1);
   const [pageSize, setPageSize] = useUrlState("as_size", 10);
 
   const listQ = useQuery({
-    queryKey: ["assessments", "list", { dq, statusFilter, page, pageSize }],
+    queryKey: ["assessments", "pending", { dq, stage, page, pageSize }],
     placeholderData: keepPreviousData,
-    queryFn: () => API.fetchAssessments({
+    // newly registered patients must show up as soon as this page is opened
+    refetchOnMount: "always",
+    queryFn: () => API.fetchPendingAssessments({
       search: dq || undefined,
-      status: statusFilter === "all" ? undefined : statusFilter,
+      stage: stage === "all" ? undefined : stage,
       page,
       pageSize,
     }),
   });
 
-  // one request feeds both the drafts callout and the KPI cards (clinic-wide counts come back as `stats`)
-  const draftsQ = useQuery({
-    queryKey: ["assessments", "drafts"],
-    queryFn: () => API.fetchAssessments({ status: "DRAFT", page: 1, pageSize: 4, stats: true }),
-  });
-  const statsQ = { data: draftsQ.data?.stats, isLoading: draftsQ.isLoading };
-
   const items = listQ.data?.items || [];
   const total = listQ.data?.total || 0;
-  const hasFilters = !!(dq || statusFilter !== "all");
+  const stats = listQ.data?.stats;
+  const hasFilters = !!(dq || stage !== "all");
+  const showStage = (s: string) => { setStage(s); setPage(1); };
+
+  const open = (row: API.PendingAssessment) => {
+    if (row.assessmentId) onOpen({ assessmentId: row.assessmentId });
+    else if (canManage) onOpen({ patientId: row.patient.id });
+  };
 
   return (
     <div className="space-y-4">
-      {/* KPI row */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Total assessments" value={statsQ.data?.total ?? "—"} icon="ClipboardList" tone="navy" loading={statsQ.isLoading} />
-        <StatCard label="Drafts awaiting completion" value={statsQ.data?.drafts ?? "—"} icon="ClipboardPen" tone="amber" loading={statsQ.isLoading} />
-        <StatCard label="Completed" value={statsQ.data?.completed ?? "—"} icon="CheckCircle2" tone="teal" loading={statsQ.isLoading} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard label="Awaiting assessment" value={stats?.awaiting ?? "—"} icon="UserRoundCheck" tone="sky" loading={listQ.isLoading} onClick={() => showStage("AWAITING")} />
+        <StatCard label="Drafts to complete" value={stats?.drafts ?? "—"} icon="ClipboardPen" tone="amber" loading={listQ.isLoading} onClick={() => showStage("DRAFT")} />
       </div>
-
-      {/* pending drafts callout */}
-      {draftsQ.data && draftsQ.data.total > 0 ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
-            <AtomIcon name="ClipboardPen" className="h-4 w-4" />
-            {draftsQ.data.total} draft assessment{draftsQ.data.total === 1 ? "" : "s"} awaiting completion
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {draftsQ.data.items.map((d) => (
-              <Button
-                key={d.id}
-                variant="outline"
-                size="sm"
-                className="bg-white"
-                onClick={() => onOpen({ assessmentId: d.id })}
-              >
-                <AtomIcon name="Play" className="h-3.5 w-3.5" />
-                {fullName(d.episode?.patient || {}) || "Patient"} · {d.episode?.title || ""} — Continue
-              </Button>
-            ))}
-            {draftsQ.data.total > draftsQ.data.items.length ? (
-              <Button variant="ghost" size="sm" className="text-amber-800" onClick={() => setStatusFilter("DRAFT")}>
-                View all drafts
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
 
       <div className="mb-1.5">
         <DataToolbar
           search={{ value: search, onChange: (v) => { setSearch(v); setPage(1); }, placeholder: "Search patient, code, complaint…" }}
           filters={(
-            <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-              <SelectTrigger className="h-9 w-37.5"><SelectValue placeholder="Status" /></SelectTrigger>
+            <Select value={stage} onValueChange={showStage}>
+              <SelectTrigger className="h-9 w-48"><SelectValue placeholder="Stage" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="DRAFT">Draft</SelectItem>
-                <SelectItem value="COMPLETED">Completed</SelectItem>
+                <SelectItem value="all">All pending</SelectItem>
+                <SelectItem value="AWAITING">Awaiting assessment</SelectItem>
+                <SelectItem value="DRAFT">Drafts</SelectItem>
               </SelectContent>
             </Select>
           )}
@@ -111,57 +81,60 @@ export function AssessmentsList({ canManage, onOpen }: {
       </div>
       <DataTable
         rows={items}
-        rowKey={(a) => a.id}
+        rowKey={(r) => r.assessmentId ?? r.patient.id}
         loading={listQ.isLoading}
-        minWidth="min-w-220"
-        onRowClick={(a) => onOpen({ assessmentId: a.id })}
+        minWidth="min-w-200"
+        onRowClick={open}
         empty={
           <EmptyState
-          icon="ClipboardList"
-          title={hasFilters ? "No assessments match your filters" : "No assessments yet"}
-          description={hasFilters ? "Try adjusting the search or status filter." : "Start the first assessment for a patient episode."}
-          action={canManage && !hasFilters ? <Button onClick={() => onOpen({})}>New assessment</Button> : hasFilters ? <Button variant="outline" onClick={() => { setSearch(""); setStatusFilter("all"); }}>Clear filters</Button> : undefined}
+            icon="ClipboardList"
+            title={hasFilters ? "Nothing matches your filters" : "No assessments pending"}
+            description={hasFilters ? "Try adjusting the search or stage filter." : "Newly registered patients appear here. Completed assessments are under the Diagnoses tab."}
+            action={hasFilters ? <Button variant="outline" onClick={() => { setSearch(""); showStage("all"); }}>Clear filters</Button> : undefined}
           />
         }
         pagination={{ page, pageSize, total, onPageChange: setPage, onPageSizeChange: (s) => { setPageSize(s); setPage(1); } }}
         columns={[
-          { id: "date", header: "Date", className: "whitespace-nowrap", cell: (a) => <span className="text-xs">{formatDate(a.assessmentDate)}</span> },
           {
             id: "patient", header: "Patient", className: "whitespace-nowrap",
-            cell: (a) => (
+            cell: (r) => (
               <>
-                <p className="text-sm font-medium">{fullName(a.episode?.patient || {}) || "—"}</p>
-                <p className="text-xs text-muted-foreground">{a.episode?.patient?.patientCode || ""}</p>
+                <p className="text-sm font-medium">{fullName(r.patient) || "—"}</p>
+                <p className="text-xs text-muted-foreground">{r.patient.patientCode || ""}</p>
               </>
             ),
           },
-          { id: "episode", header: "Episode", className: "max-w-45 truncate", cell: (a) => <span className="text-xs text-muted-foreground">{a.episode?.title || "—"}</span> },
-          { id: "therapist", header: "Therapist", className: "whitespace-nowrap", cell: (a) => <span className="text-xs text-muted-foreground">{a.therapist ? fullName(a.therapist) : (a.therapistName || "—")}</span> },
           {
-            id: "pain", header: "Pain (current / worst)", className: "whitespace-nowrap",
-            cell: (a) =>
-              a.painCurrent != null || a.painWorst != null ? (
-                <span className="inline-flex items-center gap-1 text-xs">
-                  <Badge variant="outline" className="bg-navy-50 text-navy-800 border-navy-200">{a.painCurrent ?? "—"}/10</Badge>
-                  <span className="text-muted-foreground">/</span>
-                  <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200">{a.painWorst ?? "—"}/10</Badge>
-                </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              ),
+            id: "stage", header: "Stage", className: "whitespace-nowrap",
+            cell: (r) => (
+              <Badge variant="outline" className={cn(r.stage === "DRAFT" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-sky-200 bg-sky-50 text-sky-700")}>
+                {r.stage === "AWAITING" ? "Awaiting assessment" : r.correction ? "Correction draft" : "Draft"}
+              </Badge>
+            ),
           },
           {
-            id: "measures", header: "Measures", className: "whitespace-nowrap",
-            cell: (a) => <span className="text-xs text-muted-foreground">{a._count ? `${a._count.romMeasurements || 0} ROM · ${a._count.strengthMeasurements || 0} str · ${a._count.functionalItems || 0} fn` : "—"}</span>,
+            id: "since", header: "Since", className: "whitespace-nowrap",
+            cell: (r) => (
+              <>
+                <p className="text-xs">{r.stage === "AWAITING" ? "Registered" : "Started"} {formatDate(r.since)}</p>
+                <p className="text-xs text-muted-foreground">{relativeTime(r.since)}</p>
+              </>
+            ),
           },
-          { id: "status", header: "Status", cell: (a) => <StatusBadge status={a.status} /> },
+          { id: "therapist", header: "Therapist", className: "whitespace-nowrap", cell: (r) => <span className="text-xs text-muted-foreground">{r.therapistName || "—"}</span> },
+          { id: "complaint", header: "Complaint", className: "max-w-64", cell: (r) => <p className="truncate text-xs text-muted-foreground">{r.complaint || "—"}</p> },
           {
             id: "actions", header: "", align: "right",
-            cell: (a) => (
-              <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); onOpen({ assessmentId: a.id }); }}>
-                {a.status === "DRAFT" ? <><AtomIcon name="Play" className="h-3.5 w-3.5" />Continue</> : <><AtomIcon name="Eye" className="h-3.5 w-3.5" />Open</>}
-              </Button>
-            ),
+            cell: (r) =>
+              r.stage === "DRAFT" ? (
+                <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); open(r); }}>
+                  <AtomIcon name={canManage ? "Play" : "Eye"} className="h-3.5 w-3.5" />{canManage ? "Continue" : "Open"}
+                </Button>
+              ) : canManage ? (
+                <Button size="sm" onClick={(e) => { e.stopPropagation(); open(r); }}>
+                  <AtomIcon name="ClipboardPlus" className="h-3.5 w-3.5" />Assess
+                </Button>
+              ) : null,
           },
         ]}
       />

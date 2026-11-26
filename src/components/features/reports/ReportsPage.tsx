@@ -7,7 +7,6 @@ import { apiFetch } from "@/lib/api-client";
 import { PERMS, labelize } from "@/lib/constants";
 import { formatMoney, formatDate, ymd } from "@/lib/format";
 import { PageHeader } from "@/components/molecules/page-header";
-import { TopBarTitle } from "@/components/templates/topbar-slots";
 import { DataToolbar } from "@/components/molecules/data-toolbar";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { AtomIcon } from "@/components/atoms/icon";
@@ -78,8 +77,8 @@ export default function ReportsPage() {
     const r = data.report;
     if (type === "patients") {
       const p = r as PatientsReport;
-      exportCsv(`${csvPrefix}.csv`, ["Patient", "Code", "Episode", "Sessions", "Therapist", "Discharged"],
-        p.discharged.map((d) => [d.patientName, d.patientCode, d.episodeTitle, d.sessions, d.therapist, formatDate(d.closedDate)]));
+      exportCsv(`${csvPrefix}.csv`, ["Patient", "Code", "Diagnosis", "Sessions", "Therapist", "Discharged"],
+        p.discharged.map((d) => [d.patientName, d.patientCode, d.diagnosisTitle, d.sessions, d.therapist, formatDate(d.closedDate)]));
     } else if (type === "appointments") {
       const a = r as AppointmentsReport;
       exportCsv(`${csvPrefix}.csv`, ["Therapist", "Completed", "Cancelled", "No-shows"],
@@ -98,14 +97,13 @@ export default function ReportsPage() {
         inv.reorderList.map((i) => [i.name, i.sku, i.category, i.quantity, i.unit, i.reorderLevel, i.supplier || "—", i.status === "OUT" ? "Out of stock" : "Low stock"]));
     } else {
       const s = r as StaffReport;
-      exportCsv(`${csvPrefix}.csv`, ["Therapist", "Completed sessions", "Unique patients", "Active episodes", "Remuneration method", "Computed remuneration"],
-        s.rows.map((t) => [t.name, t.completedSessions, t.uniquePatients, t.activeEpisodes, labelize(t.remunerationMethod), t.computedCents !== null ? formatMoney(t.computedCents) : "—"]));
+      exportCsv(`${csvPrefix}.csv`, ["Therapist", "Completed sessions", "Unique patients", "Active diagnoses", "Remuneration method", "Computed remuneration"],
+        s.rows.map((t) => [t.name, t.completedSessions, t.uniquePatients, t.activeDiagnoses, labelize(t.remunerationMethod), t.computedCents !== null ? formatMoney(t.computedCents) : "—"]));
     }
   };
 
   return (
     <div>
-      <TopBarTitle><h1 className="truncate text-lg font-semibold text-navy-800">Management Reports</h1></TopBarTitle>
       <PageHeader
         title="Reports"
         description="Operational, clinical, financial and inventory reporting"

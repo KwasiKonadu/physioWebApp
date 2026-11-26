@@ -6,6 +6,7 @@ import {
   requirePermission, nextInvoiceNumber, recalcInvoiceStatus,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
+import { ensureStandardPackage, getInsuranceDiscount, discountOf, addToRegistrationInvoice } from "@/server/services/pricing";
 
 export const GET = route(async (req) => {
   const auth = requirePermission(req, PERMS.billingView);
@@ -56,7 +57,7 @@ export const GET = route(async (req) => {
 
 const purchaseSchema = z.object({
   patientId: z.string().min(1),
-  packageId: z.string().min(1),
+  packageId: z.string().min(1).optional(), // omitted → the standard package from Settings
   purchaseDate: z.string().optional(),
   amountPaidCents: z.number().int().min(0).optional(),
   createInvoice: z.boolean().default(false),
@@ -68,19 +69,24 @@ export const POST = route(async (req) => {
   const auth = requirePermission(req, PERMS.billingManage);
   const body = await parseBody(req, purchaseSchema);
 
-  const [patient, pkg] = await Promise.all([
-    db.patient.findFirst({ where: { id: body.patientId, clinicId: auth.clinicId } }),
-    db.packageDefinition.findFirst({ where: { id: body.packageId, clinicId: auth.clinicId } }),
-  ]);
+  const patient = await db.patient.findFirst({ where: { id: body.patientId, clinicId: auth.clinicId } });
   if (!patient) throw new ApiError(404, "Patient not found");
-  if (!pkg) throw new ApiError(404, "Package definition not found");
-  if (!pkg.active) throw new ApiError(400, "Package is inactive and cannot be sold");
+  // the package is defined in Settings (sessions + upfront price); insurance comes off the package price
+  const pkgDef = body.packageId
+    ? await db.packageDefinition.findFirst({ where: { id: body.packageId, clinicId: auth.clinicId } })
+    : await ensureStandardPackage(auth.clinicId);
+  if (!pkgDef) throw new ApiError(404, "Package definition not found");
+  const insurance = await getInsuranceDiscount(patient.id);
+  const insuranceDiscount = discountOf(pkgDef.priceCents, insurance.percent);
+  const pkg = { ...pkgDef, priceCents: pkgDef.priceCents - insuranceDiscount };
 
   const purchaseDate = body.purchaseDate ? new Date(body.purchaseDate) : new Date();
   const expiryDate = new Date(purchaseDate);
   expiryDate.setDate(expiryDate.getDate() + pkg.validityDays);
   const amountPaidCents = body.amountPaidCents ?? pkg.priceCents;
   const invoiceNumber = body.createInvoice ? await nextInvoiceNumber(auth.clinicId) : null;
+
+  let billedInvoiceId: string | null = null;
 
   const created = await db.$transaction(async (tx) => {
     const pp = await tx.patientPackage.create({
@@ -109,32 +115,33 @@ export const POST = route(async (req) => {
     });
 
     if (body.createInvoice && invoiceNumber) {
-      const invoice = await tx.invoice.create({
-        data: {
-          clinicId: auth.clinicId,
-          invoiceNumber,
-          patientId: patient.id,
-          arrangement: "PACKAGE",
-          status: "UNPAID",
-          subtotalCents: pkg.priceCents,
-          discountCents: 0,
-          totalCents: pkg.priceCents,
-          paidCents: 0,
-          insuranceCoveredCents: 0,
-          notes: body.notes || `Package purchase — ${pkg.name}`,
-          issuedById: auth.userId,
-          issuedAt: new Date(),
-        },
-      });
-      await tx.invoiceItem.create({
-        data: {
-          invoiceId: invoice.id,
-          serviceId: pkg.id, // package reference stored on the item (no FK) — enables invoice lookup from ledger
-          description: `${pkg.name} — ${pkg.sessions} sessions`,
-          quantity: 1,
-          unitPriceCents: pkg.priceCents,
-        },
-      });
+      const itemDescription = `${pkg.name} — ${pkg.sessions} sessions`;
+      // a new patient's package goes on the same bill as the registration fee
+      const invoice =
+        (await addToRegistrationInvoice(tx, {
+          patientId: patient.id, arrangement: "PACKAGE", description: itemDescription,
+          unitPriceCents: pkgDef.priceCents, discountCents: insuranceDiscount, serviceId: pkg.id,
+        })) ??
+        (await tx.invoice.create({
+          data: {
+            clinicId: auth.clinicId,
+            invoiceNumber,
+            patientId: patient.id,
+            arrangement: "PACKAGE",
+            status: "UNPAID",
+            subtotalCents: pkgDef.priceCents,
+            discountCents: insuranceDiscount,
+            totalCents: pkg.priceCents,
+            paidCents: 0,
+            insuranceCoveredCents: insuranceDiscount,
+            notes: body.notes || `Package purchase — ${pkg.name}`,
+            issuedById: auth.userId,
+            issuedAt: new Date(),
+            // serviceId holds the package reference (no FK) — enables invoice lookup from the ledger
+            items: { create: [{ serviceId: pkg.id, description: itemDescription, quantity: 1, unitPriceCents: pkgDef.priceCents }] },
+          },
+        }));
+      billedInvoiceId = invoice.id;
 
       if (amountPaidCents > 0) {
         await tx.payment.create({
@@ -179,10 +186,7 @@ export const POST = route(async (req) => {
   });
 
   // keep invoice paidCents/status consistent (outside tx — recalculates from committed rows)
-  if (body.createInvoice && invoiceNumber) {
-    const inv = await db.invoice.findFirst({ where: { invoiceNumber, clinicId: auth.clinicId } });
-    if (inv) await recalcInvoiceStatus(inv.id);
-  }
+  if (billedInvoiceId) await recalcInvoiceStatus(billedInvoiceId);
 
   await audit({
     clinicId: auth.clinicId,
@@ -193,7 +197,7 @@ export const POST = route(async (req) => {
     entityId: created.id,
     newValues: {
       patientId: patient.id, packageId: pkg.id, amountPaidCents,
-      createInvoice: body.createInvoice, invoiceNumber,
+      createInvoice: body.createInvoice, invoiceId: billedInvoiceId,
     },
   });
 

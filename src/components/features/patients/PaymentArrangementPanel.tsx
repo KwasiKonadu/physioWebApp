@@ -55,9 +55,12 @@ export function PaymentArrangementPanel(props: PanelProps) {
     ? <Warn>This patient still has {leftoverPackages} active package{leftoverPackages > 1 ? "s" : ""} with unused sessions. Sessions are only deducted from packages while the arrangement is Package.</Warn>
     : null;
 
+  const insuranceCard = <InsuranceCard {...props} />;
+
   if (arrangement === "PAYG") {
     const b = bundle.billing;
     return (
+      <>
       <SectionCard
         title="Pay as you go"
         icon="Wallet"
@@ -80,29 +83,35 @@ export function PaymentArrangementPanel(props: PanelProps) {
             />
           </DetailGrid>
           {leftover}
-          <p className="text-xs text-muted-foreground">Paying often? A session package is usually cheaper per visit — switch the arrangement to Package and add one.</p>
+          <p className="text-xs text-muted-foreground">Paying often? The package costs less per session when paid upfront — switch the plan to Package.</p>
         </div>
       </SectionCard>
+      {insuranceCard}
+      </>
     );
   }
 
-  if (arrangement === "INSURANCE") {
+  return insuranceCard;
+}
+
+function InsuranceCard(props: PanelProps) {
+  const { bundle, canManagePatients } = props;
+  {
+
     const policies = bundle.insurances;
     const states = policies.map(policyState);
     const hasActive = states.some((s) => s === "ACTIVE" || s === "EXPIRING");
-    const claims = bundle.invoices.filter((i) => i.claim);
     return (
       <SectionCard
         title="Insurance"
         icon="ShieldCheck"
-        description="Policies and claims for this patient"
+        description="The provider discount comes off every invoice, on top of the payment plan"
         actions={<div className="flex items-center gap-2">
           {canManagePatients ? <Button size="sm" variant="outline" onClick={() => props.setInsuranceDialog({ open: true, entry: null })}><AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add policy</Button> : null}
-          {canManagePatients ? <ChangeButton onClick={onChangeArrangement} /> : null}
         </div>}
       >
         <div className="space-y-4">
-          {!policies.length ? <Warn>This patient is set to Insurance but has no policy on file. Add one so invoices can be claimed.</Warn>
+          {!policies.length ? <Warn>No insurance on file. Add a policy to give this patient their provider discount.</Warn>
             : !hasActive ? <Warn>No valid policy — every policy is expired or inactive. Add or renew a policy.</Warn>
             : states.includes("EXPIRING") && !states.includes("ACTIVE") ? <Warn>The current policy expires soon. Confirm renewal with the patient.</Warn> : null}
 
@@ -112,7 +121,7 @@ export function PaymentArrangementPanel(props: PanelProps) {
                 <div className="toolbar-row">
                   <p className="text-sm font-medium">
                     {ins.provider?.name || "Unknown provider"}
-                    {ins.provider?.coveragePercent != null ? <span className="ml-2 text-xs font-normal text-muted-foreground">{ins.provider.coveragePercent}% cover</span> : null}
+                    {ins.provider?.coveragePercent != null ? <span className="ml-2 text-xs font-normal text-muted-foreground">{ins.provider.coveragePercent}% discount</span> : null}
                   </p>
                   <div className="flex items-center gap-2">
                     <StatusBadge status={states[i] === "EXPIRED" ? "EXPIRED" : ins.status} />
@@ -135,26 +144,8 @@ export function PaymentArrangementPanel(props: PanelProps) {
             ))}
           </ul>
 
-          <div>
-            <p className="mb-2 text-sm font-medium">Claims</p>
-            {claims.length === 0 ? <p className="text-sm text-muted-foreground">No claims raised yet.</p> : (
-              <ul className="space-y-2">
-                {claims.map((inv) => (
-                  <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
-                    <div>
-                      <p className="text-sm font-medium">{inv.claim!.claimNumber} <span className="font-mono text-xs text-muted-foreground">· {inv.invoiceNumber}</span></p>
-                      <p className="text-xs text-muted-foreground">Claimed {formatMoney(inv.claim!.claimedCents)} · Approved {formatMoney(inv.claim!.approvedCents)}</p>
-                    </div>
-                    <StatusBadge status={inv.claim!.status} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {leftover}
         </div>
       </SectionCard>
     );
   }
-  return null;
 }

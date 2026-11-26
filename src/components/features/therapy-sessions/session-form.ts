@@ -24,7 +24,7 @@ export const OTHER_VITAL = "__other__";
 // ---- Types ----
 export interface SessionDetail {
   id: string;
-  episodeId: string;
+  diagnosisId: string;
   patientId: string;
   therapistId: string;
   appointmentId: string | null;
@@ -41,18 +41,19 @@ export interface SessionDetail {
   therapistSignature: string | null;
   completedAt: string | null;
   updatedAt: string;
-  episode: {
+  diagnosis: {
     id: string;
     title: string;
     status: string;
     sessionsSinceReview: number;
     reviewThreshold: number;
     reviewDue: boolean;
+    totalCompletedSessions: number;
     patient: { id: string; patientCode: string; firstName: string; lastName: string };
   };
   patient: { id: string; patientCode: string; firstName: string; lastName: string; phone?: string | null; paymentArrangement?: string | null };
   therapist: { id?: string; firstName: string; lastName: string } | null;
-  interventions: { id: string; name: string; details: string | null }[];
+  interventions: { id: string; name: string; details: string | null; notes: string | null }[];
   appointment: { id: string; date: string; startMin: number; endMin?: number; status?: string; purpose?: string | null } | null;
 }
 
@@ -69,9 +70,18 @@ export interface PackageTx {
   } | null;
 }
 
+export interface SessionPlan {
+  id: string; version: number; status: string;
+  sessionsPerWeek: number | null; expectedTotalSessions: number | null; sessionDurationMin: number | null;
+  contraindications: string | null; restrictions: string | null; activitiesToAvoid: string | null; specialPrecautions: string | null;
+  objectives: { id: string; description: string; target: string | null; timeline: string | null; status: string }[];
+  interventions: { id: string; name: string; description: string | null; frequency: string | null; duration: string | null; instructions: string | null; targetArea: string | null; intensity: string | null }[];
+}
+
 export interface DetailResponse {
   session: SessionDetail;
   packageTransactions: PackageTx[];
+  plan: SessionPlan | null;
 }
 
 export interface CompleteResponse {
@@ -85,6 +95,7 @@ export interface CompleteResponse {
 
 // ---- Documentation form helpers ----
 export const formSchema = z.object({
+  therapistId: z.string().min(1, "Select the therapist"),
   painLevel: z.number().min(0).max(10).nullable(),
   painLevelEnd: z.number().min(0).max(10).nullable(),
   vitals: z.array(z.object({
@@ -99,16 +110,41 @@ export const formSchema = z.object({
   durationMin: z.string().max(5).refine((v) => v === "" || /^\d+$/.test(v), "Duration must be a number"),
   therapistSignature: z.string().max(120),
   interventions: z.array(z.object({
+    fromPlan: z.boolean(),
     preset: z.string().min(1),
     customName: z.string().max(120),
     details: z.string().max(500),
+    notes: z.string().max(1000),
   })).max(30),
 });
 
 export type FormValues = z.infer<typeof formSchema>;
 
-export function buildDefaults(session: SessionDetail): FormValues {
+type PlannedIntervention = { name: string; targetArea?: string | null };
+
+/** Name a planned intervention is recorded under; the target area tells apart two with the same name. */
+export function plannedName(item: PlannedIntervention, all: PlannedIntervention[]) {
+  const repeated = all.filter((i) => i.name === item.name).length > 1;
+  return repeated && item.targetArea ? `${item.name} (${item.targetArea})` : item.name;
+}
+
+function toRow(name: string, saved: { details: string | null; notes: string | null } | null, fromPlan: boolean): FormValues["interventions"][number] {
+  const preset = (PLAN_INTERVENTIONS as readonly string[]).includes(name);
+  return { fromPlan, preset: preset ? name : CUSTOM, customName: preset ? "" : name, details: saved?.details ?? "", notes: saved?.notes ?? "" };
+}
+
+/** Every planned intervention is always listed (filled with what was saved), followed by any others added on the session. */
+export function buildDefaults(session: SessionDetail, planned: PlannedIntervention[] = []): FormValues {
+  const extra = [...session.interventions];
+  const fromPlan = planned.map((item) => {
+    const name = plannedName(item, planned);
+    const at = extra.findIndex((i) => i.name === name);
+    const saved = at >= 0 ? extra.splice(at, 1)[0] : null;
+    return toRow(name, saved, true);
+  });
+  const rows = [...fromPlan, ...extra.map((i) => toRow(i.name, i, false))];
   return {
+    therapistId: session.therapistId ?? "",
     painLevel: session.painLevel ?? null,
     painLevelEnd: session.painLevelEnd ?? null,
     vitals: (session.vitals ?? []).map((v) => ({ phase: v.phase, name: v.name, value: v.value, unit: v.unit })),
@@ -117,30 +153,28 @@ export function buildDefaults(session: SessionDetail): FormValues {
     notes: session.notes ?? "",
     durationMin: session.durationMin !== null && session.durationMin !== undefined ? String(session.durationMin) : "",
     therapistSignature: session.therapistSignature ?? "",
-    interventions: session.interventions.length
-      ? session.interventions.map((i) => ({
-          preset: (PLAN_INTERVENTIONS as readonly string[]).includes(i.name) ? i.name : CUSTOM,
-          customName: (PLAN_INTERVENTIONS as readonly string[]).includes(i.name) ? "" : i.name,
-          details: i.details ?? "",
-        }))
-      : [{ preset: UNSET, customName: "", details: "" }],
+    interventions: rows.length ? rows : [{ fromPlan: false, preset: UNSET, customName: "", details: "", notes: "" }],
   };
 }
 
 export function rowsFrom(values: FormValues) {
   return values.interventions
+    // a planned intervention left blank wasn't done, so it isn't recorded
+    .filter((r) => !r.fromPlan || !!(r.details.trim() || r.notes.trim()))
     .map((r) => ({
       name: r.preset === CUSTOM ? r.customName.trim() : r.preset === UNSET ? "" : r.preset,
       details: r.details.trim() || undefined,
+      notes: r.notes.trim() || undefined,
     }))
     .filter((r) => r.name.length > 0);
 }
 
 export function payloadFrom(values: FormValues): Record<string, unknown> {
   return {
+    therapistId: values.therapistId,
     painLevel: values.painLevel,
     painLevelEnd: values.painLevelEnd,
-    vitals: values.vitals.map((v) => ({ phase: v.phase, name: v.name.trim(), value: v.value.trim(), unit: v.unit?.trim() || null })),
+    vitals: values.vitals.filter((v) => v.value.trim()).map((v) => ({ phase: v.phase, name: v.name.trim(), value: v.value.trim(), unit: v.unit?.trim() || null })),
     patientResponse: values.patientResponse.trim() || null,
     observations: values.observations.trim() || null,
     notes: values.notes.trim() || null,

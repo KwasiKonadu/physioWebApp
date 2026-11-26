@@ -15,14 +15,13 @@ import { useUIStore } from "@/stores/app-store";
 import { labelize } from "@/lib/constants";
 import {
   MiniBar,
-  type ListResponse, type InvoiceListItem, type PatientPackageItem, type ClaimItem,
+  type ListResponse, type InvoiceListItem, type PatientPackageItem,
 } from "./billing-shared";
 import InvoicesTab from "./InvoicesTab";
 import PackagesTab from "./PackagesTab";
 import InsuranceTab from "./InsuranceTab";
-import ServicesTab from "./ServicesTab";
 
-type BillingTab = "overview" | "invoices" | "packages" | "insurance" | "services";
+type BillingTab = "overview" | "invoices" | "packages" | "insurance";
 
 interface InvoiceStats {
   outstandingCount: number;
@@ -47,18 +46,13 @@ function Overview({ onOpenInvoices }: { onOpenInvoices: () => void }) {
     queryKey: ["billing", "overview", "packages"],
     queryFn: () => apiFetch<ListResponse<PatientPackageItem> & { stats: { active: number; exhausted: number; expiringSoon: number } }>("/api/patient-packages?pageSize=1"),
   });
-  const claimsQ = useQuery({
-    queryKey: ["billing", "overview", "claims"],
-    queryFn: () => apiFetch<ListResponse<ClaimItem> & { stats: { open: number; submitted: number; approvedCents: number } }>("/api/insurance/claims?pageSize=1"),
-  });
 
   const stats = invoicesQ.data?.stats;
   const pkgStats = packagesQ.data?.stats;
-  const claimStats = claimsQ.data?.stats;
   const byArrangement = stats?.byArrangement || { PAYG: 0, PACKAGE: 0, INSURANCE: 0 };
-  const maxRevenue = Math.max(byArrangement.PAYG || 0, byArrangement.PACKAGE || 0, byArrangement.INSURANCE || 0);
+  const maxRevenue = Math.max(byArrangement.PAYG || 0, byArrangement.PACKAGE || 0);
 
-  if (invoicesQ.isError || packagesQ.isError || claimsQ.isError) {
+  if (invoicesQ.isError || packagesQ.isError) {
     return (
       <EmptyState icon="AlertCircle" title="Could not load billing overview" description="Please refresh or try again shortly." />
     );
@@ -66,7 +60,7 @@ function Overview({ onOpenInvoices }: { onOpenInvoices: () => void }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatCard
           label="Outstanding balance"
           value={stats ? formatMoney(stats.outstandingCents) : "—"}
@@ -92,14 +86,6 @@ function Overview({ onOpenInvoices }: { onOpenInvoices: () => void }) {
           tone="teal"
           loading={packagesQ.isLoading}
         />
-        <StatCard
-          label="Open claims"
-          value={claimStats ? claimStats.open : "—"}
-          hint={claimStats ? `${claimStats.submitted} awaiting decision` : undefined}
-          icon="ShieldCheck"
-          tone="sky"
-          loading={claimsQ.isLoading}
-        />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -107,7 +93,6 @@ function Overview({ onOpenInvoices }: { onOpenInvoices: () => void }) {
           <div className="space-y-4 pt-1">
             <MiniBar label="Pay as you go" cents={byArrangement.PAYG || 0} max={maxRevenue} tone="bg-slate-500" />
             <MiniBar label="Packages" cents={byArrangement.PACKAGE || 0} max={maxRevenue} tone="bg-navy-800" />
-            <MiniBar label="Insurance" cents={byArrangement.INSURANCE || 0} max={maxRevenue} tone="bg-sky-500" />
           </div>
         </SectionCard>
 
@@ -168,7 +153,7 @@ export default function BillingPage() {
     if (!navOpts) return;
     const opts = navOpts;
     const t = setTimeout(() => {
-      if (opts.focusTab && ["invoices", "packages", "insurance", "services"].includes(opts.focusTab)) {
+      if (opts.focusTab && ["invoices", "packages", "insurance"].includes(opts.focusTab)) {
         setTab(opts.focusTab as BillingTab);
       }
       if (opts.patientId) setPrefillPatientId(opts.patientId);
@@ -181,7 +166,7 @@ export default function BillingPage() {
     <div className="space-y-1">
       <PageHeader
         title="Billing & Payments"
-        description="Invoices, packages, private insurance and the services catalogue"
+        description="Invoices, packages sold and insurance providers. Prices are set in Settings."
         icon="Receipt"
         filters={
           <Tabs value={tab} onValueChange={(v) => setTab(v as BillingTab)}>
@@ -190,7 +175,6 @@ export default function BillingPage() {
               <TabsTrigger value="invoices" className="text-xs">Invoices</TabsTrigger>
               <TabsTrigger value="packages" className="text-xs">Packages</TabsTrigger>
               <TabsTrigger value="insurance" className="text-xs">Insurance</TabsTrigger>
-              <TabsTrigger value="services" className="text-xs">Services</TabsTrigger>
             </TabsList>
           </Tabs>
         }
@@ -208,9 +192,6 @@ export default function BillingPage() {
         </TabsContent>
         <TabsContent value="insurance" className="mt-2">
           <InsuranceTab />
-        </TabsContent>
-        <TabsContent value="services" className="mt-2">
-          <ServicesTab />
         </TabsContent>
       </Tabs>
     </div>

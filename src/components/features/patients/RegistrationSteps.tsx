@@ -17,7 +17,9 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { useDuplicates, useInsuranceProviders, usePackageOptions } from "./hooks";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api-client";
+import { useDuplicates, useInsuranceProviders } from "./hooks";
 import { Field } from "@/components/molecules/field";
 import { FormValues, EMPTY_CONTACT } from "./registration-schema";
 
@@ -252,9 +254,9 @@ export function ConsentStep({ register, setValue, watch, err, isMinor, payment, 
           <RadioGroup
             value={payment}
             onValueChange={(v) => setValue("paymentArrangement", v as FormValues["paymentArrangement"], { shouldValidate: true })}
-            className="grid gap-3 sm:grid-cols-3 *:min-w-0"
+            className="grid gap-3 sm:grid-cols-2 *:min-w-0"
           >
-            {(["PAYG", "PACKAGE", "INSURANCE"] as const).map((option) => (
+            {(["PAYG", "PACKAGE"] as const).map((option) => (
               <Label
                 key={option}
                 htmlFor={`payment-${option}`}
@@ -267,9 +269,8 @@ export function ConsentStep({ register, setValue, watch, err, isMinor, payment, 
                 <span className="space-y-0.5">
                   <span className="block text-sm font-semibold">{labelize(option)}</span>
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {option === "PAYG" && "Pay per session as delivered"}
-                    {option === "PACKAGE" && "Pre-purchased session packages"}
-                    {option === "INSURANCE" && "Covered by an insurance policy"}
+                    {option === "PAYG" && "Pay after every session"}
+                    {option === "PACKAGE" && "Pay for the sessions upfront, at a discount"}
                   </span>
                 </span>
               </Label>
@@ -277,9 +278,21 @@ export function ConsentStep({ register, setValue, watch, err, isMinor, payment, 
           </RadioGroup>
         </Field>
 
-        {payment === "PACKAGE" ? <PackagePicker watch={watch} setValue={setValue} /> : null}
+        <PricingNote payment={payment} />
 
-        {payment === "INSURANCE" ? (
+        <label className="flex items-start gap-2.5 rounded-xl border p-4 text-sm">
+          <Checkbox
+            checked={watch("hasInsurance")}
+            onCheckedChange={(v) => setValue("hasInsurance", v === true, { shouldValidate: true })}
+            className="mt-0.5"
+          />
+          <span>
+            <span className="block font-semibold">Patient has insurance</span>
+            <span className="block text-xs font-normal text-muted-foreground">The provider&apos;s discount comes off every invoice, whichever plan is chosen.</span>
+          </span>
+        </label>
+
+        {watch("hasInsurance") ? (
           <div className="rounded-xl border bg-sky-50/40 p-4">
             <p className="mb-3 flex items-center gap-2 text-sm font-medium">
               <AtomIcon name="ShieldCheck" className="h-4 w-4 text-sky-600" />
@@ -292,7 +305,7 @@ export function ConsentStep({ register, setValue, watch, err, isMinor, payment, 
                 <AtomIcon name="TriangleAlert" className="h-4 w-4 text-amber-600" />
                 <AlertTitle className="text-amber-800">No insurance providers configured</AlertTitle>
                 <AlertDescription className="text-amber-700">
-                  Ask an administrator to add providers under Billing first, or choose another payment arrangement.
+                  Ask an administrator to add providers under Billing first, or untick insurance for now.
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -389,43 +402,36 @@ export function ConsentStep({ register, setValue, watch, err, isMinor, payment, 
 }
 
 
-function PackagePicker({ watch, setValue }: { watch: Watch; setValue: UseFormSetValue<FormValues> }) {
-  const packages = usePackageOptions(true);
-  const selected = watch("packageIds") ?? [];
-  const toggle = (id: string) =>
-    setValue("packageIds", selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id], { shouldDirty: true });
-
+function PricingNote({ payment }: { payment: string }) {
+  const q = useQuery({ queryKey: ["pricing"], queryFn: () => apiFetch<{ pricing: { sessionPriceCents: number; packageSessions: number; packagePriceCents: number; registrationFeeCents: number } }>("/api/pricing") });
+  const p = q.data?.pricing;
+  if (!p) return null;
+  const full = p.sessionPriceCents * p.packageSessions;
+  const isPackage = payment === "PACKAGE";
+  const dueNow = p.registrationFeeCents + (isPackage ? p.packagePriceCents : 0);
+  const line = (label: string, cents: number) => (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="tabular-nums">{formatMoney(cents)}</dd>
+    </div>
+  );
   return (
-    <Field label="Packages">
-      {packages.isLoading ? (
-        <Skeleton className="h-16 w-full" />
-      ) : packages.isError ? (
-        <p className="text-xs text-muted-foreground">Packages are unavailable right now. You can assign one later from the patient&apos;s Billing tab.</p>
-      ) : !packages.data?.length ? (
-        <p className="text-xs text-muted-foreground">No active packages are set up yet. Create one under Billing → Packages, or assign it later.</p>
-      ) : (
-        <div className="grid gap-2 sm:grid-cols-2 *:min-w-0">
-          {packages.data.map((pkg) => {
-            const on = selected.includes(pkg.id);
-            return (
-              <Label
-                key={pkg.id}
-                htmlFor={`pkg-${pkg.id}`}
-                className={cn("flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-muted/40", on && "border-navy-800 bg-navy-50/60 ring-1 ring-navy-800/30")}
-              >
-                <Checkbox id={`pkg-${pkg.id}`} checked={on} onCheckedChange={() => toggle(pkg.id)} className="mt-0.5" />
-                <span className="space-y-0.5">
-                  <span className="block text-sm font-semibold">{pkg.name}</span>
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {pkg.sessions} sessions · valid {pkg.validityDays} days · {formatMoney(pkg.priceCents)}
-                  </span>
-                </span>
-              </Label>
-            );
-          })}
+    <div className="space-y-2 rounded-xl border bg-muted/30 p-4 text-sm">
+      <p className="font-semibold">Bill on registration</p>
+      <dl className="space-y-1">
+        {line("Registration fee (one-time)", p.registrationFeeCents)}
+        {isPackage ? line(`Package — ${p.packageSessions} sessions (instead of ${formatMoney(full)})`, p.packagePriceCents) : null}
+        <div className="flex items-baseline justify-between gap-3 border-t pt-1 font-semibold">
+          <dt>Total</dt>
+          <dd className="tabular-nums">{formatMoney(dueNow)}</dd>
         </div>
-      )}
-      <p className="mt-1 text-xs text-muted-foreground">Selected packages are assigned on registration with an unpaid invoice — record payment from Billing.</p>
-    </Field>
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        {isPackage
+          ? "Billed together as one unpaid invoice."
+          : `Each session costs ${formatMoney(p.sessionPriceCents)}. The first is added to this bill if it is still unpaid; later sessions are invoiced as they are completed.`}
+        {isPackage || p.registrationFeeCents > 0 ? " An insurance discount applies to sessions and packages, not the registration fee." : ""}
+      </p>
+    </div>
   );
 }

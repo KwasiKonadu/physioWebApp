@@ -8,8 +8,8 @@ export type Tx = Prisma.TransactionClient;
 /** Plan statuses that count as "currently governing treatment". */
 export const PLAN_GOVERNING_STATUSES = ["ACTIVE", "UNDER_REVIEW"];
 
-/** Episode statuses that softly allow plan creation (assessment exists ⇒ AWAITING_PLAN or later). */
-export const PLANABLE_EPISODE_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "UNDER_REVIEW", "ON_HOLD"];
+/** Diagnosis statuses that allow plan creation. */
+export const PLANABLE_DIAGNOSIS_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "UNDER_REVIEW", "ON_HOLD"];
 
 // ---- input shapes (already validated & normalized by route zod schemas) ----
 export interface ObjectiveInput {
@@ -18,14 +18,7 @@ export interface ObjectiveInput {
   target?: string | null;
   unit?: string | null;
   priority?: string | null;
-  expectedDate?: Date | null;
-  status?: string | null;
-  notes?: string | null;
-}
-
-export interface MilestoneInput {
-  description: string;
-  objectiveIdx?: number | null;
+  timeline?: string | null;
   expectedDate?: Date | null;
   status?: string | null;
   notes?: string | null;
@@ -38,6 +31,8 @@ export interface InterventionInput {
   duration?: string | null;
   instructions?: string | null;
   notes?: string | null;
+  targetArea?: string | null;
+  intensity?: string | null;
 }
 
 export interface ScheduleInput {
@@ -67,38 +62,36 @@ export async function findPlan(id: string, clinicId: string) {
   return plan;
 }
 
-/** Load episode (clinic-scoped) and softly enforce the assessment-exists rule via status. */
-export async function findPlanableEpisode(episodeId: string, clinicId: string) {
-  const episode = await db.treatmentEpisode.findFirst({
-    where: { id: episodeId, clinicId },
-    include: { patient: { select: { firstName: true, lastName: true } } },
+/** Load the diagnosis (clinic-scoped); a plan needs the assessment it was made in to be completed. */
+export async function findPlanableDiagnosis(diagnosisId: string, clinicId: string) {
+  const diagnosis = await db.diagnosis.findFirst({
+    where: { id: diagnosisId, clinicId },
+    include: { patient: { select: { firstName: true, lastName: true } }, assessment: { select: { status: true } } },
   });
-  if (!episode) throw new ApiError(404, "Treatment episode not found");
-  if (episode.status === "AWAITING_ASSESSMENT" || episode.status === "ASSESSMENT_IN_PROGRESS") {
+  if (!diagnosis) throw new ApiError(404, "Diagnosis not found");
+  if (diagnosis.assessment.status !== "COMPLETED") {
     throw new ApiError(409, "Complete this patient's assessment before creating a treatment plan");
   }
-  if (!PLANABLE_EPISODE_STATUSES.includes(episode.status)) {
-    throw new ApiError(409, `Plans can only be created for episodes awaiting plan, in active treatment, under review or on hold (current: ${episode.status})`);
+  if (!PLANABLE_DIAGNOSIS_STATUSES.includes(diagnosis.status)) {
+    throw new ApiError(409, `Plans can only be created for diagnoses awaiting a plan, in active treatment, under review or on hold (current: ${diagnosis.status})`);
   }
-  return episode;
+  return diagnosis;
 }
 
-export async function maxPlanVersion(tx: Tx, episodeId: string): Promise<number> {
-  const agg = await tx.treatmentPlan.aggregate({ where: { episodeId }, _max: { version: true } });
+export async function maxPlanVersion(tx: Tx, diagnosisId: string): Promise<number> {
+  const agg = await tx.treatmentPlan.aggregate({ where: { diagnosisId }, _max: { version: true } });
   return agg._max.version ?? 0;
 }
 
 // ---- create / activate ----
 
-/** Creates objectives → milestones (linked by objective index) → interventions for an existing plan. */
+/** Creates objectives → interventions for an existing plan. */
 export async function createPlanChildrenTx(tx: Tx, planId: string, opts: {
   objectives: ObjectiveInput[];
-  milestones: MilestoneInput[];
   interventions: InterventionInput[];
 }) {
-  const objectiveIds: string[] = [];
   for (const o of opts.objectives) {
-    const created = await tx.planObjective.create({
+    await tx.planObjective.create({
       data: {
         planId: planId,
         description: o.description,
@@ -106,27 +99,10 @@ export async function createPlanChildrenTx(tx: Tx, planId: string, opts: {
         target: o.target ?? null,
         unit: o.unit ?? null,
         priority: o.priority ?? null,
+        timeline: o.timeline ?? null,
         expectedDate: o.expectedDate ?? null,
         status: o.status || "PENDING",
         notes: o.notes ?? null,
-      },
-    });
-    objectiveIds.push(created.id);
-  }
-
-  for (const m of opts.milestones) {
-    const objectiveId =
-      m.objectiveIdx != null && m.objectiveIdx >= 0 && m.objectiveIdx < objectiveIds.length
-        ? objectiveIds[m.objectiveIdx]
-        : null;
-    await tx.rehabilitationMilestone.create({
-      data: {
-        planId: planId,
-        description: m.description,
-        objectiveId,
-        expectedDate: m.expectedDate ?? null,
-        status: m.status || "PENDING",
-        notes: m.notes ?? null,
       },
     });
   }
@@ -141,6 +117,8 @@ export async function createPlanChildrenTx(tx: Tx, planId: string, opts: {
         duration: iv.duration ?? null,
         instructions: iv.instructions ?? null,
         notes: iv.notes ?? null,
+        targetArea: iv.targetArea ?? null,
+        intensity: iv.intensity ?? null,
       },
     });
   }
@@ -148,12 +126,11 @@ export async function createPlanChildrenTx(tx: Tx, planId: string, opts: {
 }
 
 /**
- * Create one plan version with nested objectives → milestones (objectiveIdx resolved
- * against the freshly-created objectives, in order) → interventions.
+ * Create one plan version with nested objectives and interventions.
  */
 export async function createPlanTx(tx: Tx, opts: {
   clinicId: string;
-  episodeId: string;
+  diagnosisId: string;
   version: number;
   status: string;
   revisedFromId?: string | null;
@@ -161,7 +138,6 @@ export async function createPlanTx(tx: Tx, opts: {
   schedule: ScheduleInput;
   precautions: PrecautionsInput;
   objectives: ObjectiveInput[];
-  milestones: MilestoneInput[];
   interventions: InterventionInput[];
 }) {
   const s = opts.schedule;
@@ -169,7 +145,7 @@ export async function createPlanTx(tx: Tx, opts: {
   const plan = await tx.treatmentPlan.create({
     data: {
       clinicId: opts.clinicId,
-      episodeId: opts.episodeId,
+      diagnosisId: opts.diagnosisId,
       version: opts.version,
       status: opts.status,
       revisedFromId: opts.revisedFromId ?? null,
@@ -196,15 +172,15 @@ export async function createPlanTx(tx: Tx, opts: {
 }
 
 /**
- * Activation (Business Rule: ONE governing plan version per episode):
+ * Activation (Business Rule: ONE governing plan version per diagnosis):
  * - plan → ACTIVE (+activatedAt)
- * - every other ACTIVE/UNDER_REVIEW plan of the episode → REVISED
- * - episode → ACTIVE_TREATMENT (review threshold synced with the plan)
+ * - every other ACTIVE/UNDER_REVIEW plan of the diagnosis → REVISED
+ * - diagnosis → ACTIVE_TREATMENT (review threshold synced with the plan)
  */
 export async function activatePlanTx(tx: Tx, opts: { planId: string; clinicId: string }) {
   const plan = await tx.treatmentPlan.findFirst({
     where: { id: opts.planId, clinicId: opts.clinicId },
-    include: { episode: { include: { patient: { select: { firstName: true, lastName: true } } } } },
+    include: { diagnosis: { include: { patient: { select: { firstName: true, lastName: true } } } } },
   });
   if (!plan) throw new ApiError(404, "Treatment plan not found");
   if (!["DRAFT", "UNDER_REVIEW"].includes(plan.status)) {
@@ -212,7 +188,7 @@ export async function activatePlanTx(tx: Tx, opts: { planId: string; clinicId: s
   }
 
   await tx.treatmentPlan.updateMany({
-    where: { episodeId: plan.episodeId, id: { not: plan.id }, status: { in: PLAN_GOVERNING_STATUSES } },
+    where: { diagnosisId: plan.diagnosisId, id: { not: plan.id }, status: { in: PLAN_GOVERNING_STATUSES } },
     data: { status: "REVISED" },
   });
 
@@ -221,20 +197,20 @@ export async function activatePlanTx(tx: Tx, opts: { planId: string; clinicId: s
     data: { status: "ACTIVE", activatedAt: new Date() },
   });
 
-  const episode = await tx.treatmentEpisode.update({
-    where: { id: plan.episodeId },
+  const diagnosis = await tx.diagnosis.update({
+    where: { id: plan.diagnosisId },
     data: { status: "ACTIVE_TREATMENT", reviewThreshold: plan.reviewThresholdSessions },
   });
 
-  return { plan: updated, episode, patient: plan.episode.patient };
+  return { plan: updated, diagnosis, patient: plan.diagnosis.patient };
 }
 
 // ---- detail shaping ----
 
 const patientSelect = { id: true, patientCode: true, firstName: true, lastName: true, currentStatus: true } as const;
 const therapistSelect = { id: true, staffCode: true, firstName: true, lastName: true, jobTitle: true } as const;
-const episodeSelect = {
-  id: true, title: true, status: true, episodeNumber: true, openedDate: true,
+const diagnosisSelect = {
+  id: true, title: true, status: true, category: true, bodyPart: true, affectedSide: true, severity: true, provisional: true, diagnosisDate: true,
   totalCompletedSessions: true, sessionsSinceReview: true, reviewThreshold: true, reviewDue: true,
   patient: { select: patientSelect },
   therapist: { select: therapistSelect },
@@ -242,12 +218,11 @@ const episodeSelect = {
 
 const planDetailInclude = {
   objectives: { orderBy: { id: "asc" as const } },
-  milestones: { orderBy: { id: "asc" as const } },
   interventions: { orderBy: { id: "asc" as const } },
-  episode: { select: episodeSelect },
+  diagnosis: { select: diagnosisSelect },
 } satisfies Prisma.TreatmentPlanInclude;
 
-/** Full plan detail incl. sibling version history of the same episode. */
+/** Full plan detail incl. sibling version history of the same diagnosis. */
 export async function fetchPlanDetail(id: string, clinicId: string) {
   const plan = await db.treatmentPlan.findFirst({
     where: { id, clinicId },
@@ -255,7 +230,7 @@ export async function fetchPlanDetail(id: string, clinicId: string) {
   });
   if (!plan) throw new ApiError(404, "Treatment plan not found");
   const versions = await db.treatmentPlan.findMany({
-    where: { episodeId: plan.episodeId },
+    where: { diagnosisId: plan.diagnosisId },
     orderBy: { version: "asc" },
     select: { id: true, version: true, status: true, createdAt: true, activatedAt: true, revisedFromId: true },
   });
@@ -268,14 +243,13 @@ export function toPlanSummary(plan: {
   expectedTotalSessions: number | null; sessionDurationMin: number | null;
   startDate: Date | null; endDate: Date | null; reviewThresholdSessions: number;
   activatedAt: Date | null; revisedFromId: string | null; updatedAt: Date; createdAt: Date;
-  episode: {
+  diagnosis: {
     id: string; title: string; status: string; totalCompletedSessions: number;
     sessionsSinceReview: number; reviewThreshold: number; reviewDue: boolean;
     patient: { id: string; patientCode: string; firstName: string; lastName: string };
     therapist: { id: string; staffCode: string; firstName: string; lastName: string } | null;
   };
   objectives: { status: string }[];
-  milestones: unknown[];
   interventions: unknown[];
 }) {
   return {
@@ -292,20 +266,19 @@ export function toPlanSummary(plan: {
     revisedFromId: plan.revisedFromId,
     createdAt: plan.createdAt,
     updatedAt: plan.updatedAt,
-    episode: {
-      id: plan.episode.id,
-      title: plan.episode.title,
-      status: plan.episode.status,
-      totalCompletedSessions: plan.episode.totalCompletedSessions,
-      sessionsSinceReview: plan.episode.sessionsSinceReview,
-      reviewThreshold: plan.episode.reviewThreshold,
-      reviewDue: plan.episode.reviewDue,
-      patient: plan.episode.patient,
-      therapist: plan.episode.therapist,
+    diagnosis: {
+      id: plan.diagnosis.id,
+      title: plan.diagnosis.title,
+      status: plan.diagnosis.status,
+      totalCompletedSessions: plan.diagnosis.totalCompletedSessions,
+      sessionsSinceReview: plan.diagnosis.sessionsSinceReview,
+      reviewThreshold: plan.diagnosis.reviewThreshold,
+      reviewDue: plan.diagnosis.reviewDue,
+      patient: plan.diagnosis.patient,
+      therapist: plan.diagnosis.therapist,
     },
     objectivesTotal: plan.objectives.length,
     objectivesAchieved: plan.objectives.filter((o) => o.status === "ACHIEVED").length,
-    milestonesCount: plan.milestones.length,
     interventionsCount: plan.interventions.length,
   };
 }

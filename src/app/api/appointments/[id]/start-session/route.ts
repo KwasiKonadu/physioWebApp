@@ -1,6 +1,6 @@
 // ============ Start a therapy session from an appointment (idempotent bridge to Therapy Sessions module) ============
 // A therapy session is ONLY created here — completing an appointment never auto-creates one.
-import { assertAssessmentCompleted } from "@/server/services/shared";
+import { untouchedSession } from "@/server/services/session-course";
 import { db, route, json, ApiError, audit, notify, requirePermission } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 
@@ -40,28 +40,30 @@ export const POST = route(async (req, ctx) => {
     );
   }
 
-  if (!appointment.episodeId) {
-    throw new ApiError(400, "Appointment must be linked to a treatment episode");
+  if (!appointment.diagnosisId) {
+    throw new ApiError(400, "Appointment must be linked to a diagnosis");
   }
 
-  const episode = await db.treatmentEpisode.findFirst({ where: { id: appointment.episodeId, clinicId: auth.clinicId } });
-  if (!episode) throw new ApiError(404, "Treatment episode not found");
+  const diagnosis = await db.diagnosis.findFirst({ where: { id: appointment.diagnosisId, clinicId: auth.clinicId } });
+  if (!diagnosis) throw new ApiError(404, "Diagnosis not found");
 
-  assertAssessmentCompleted(episode.status);
 
-  const session = await db.therapySession.create({
-    data: {
-      clinicId: auth.clinicId,
-      episodeId: appointment.episodeId,
-      patientId: appointment.patientId,
-      therapistId: appointment.therapistId,
-      appointmentId: appointment.id,
-      date: apptDate,
-      timeMin: appointment.startMin,
-      durationMin: appointment.endMin - appointment.startMin,
-      status: "PLANNED",
-    },
-  });
+  const details = {
+    clinicId: auth.clinicId,
+    diagnosisId: appointment.diagnosisId,
+    patientId: appointment.patientId,
+    therapistId: appointment.therapistId,
+    appointmentId: appointment.id,
+    date: apptDate,
+    timeMin: appointment.startMin,
+    durationMin: appointment.endMin - appointment.startMin,
+    status: "PLANNED",
+  };
+  // start the session the course already has waiting, if there is one
+  const waiting = await db.therapySession.findFirst({ where: { diagnosisId: appointment.diagnosisId, ...untouchedSession }, select: { id: true } });
+  const session = waiting
+    ? await db.therapySession.update({ where: { id: waiting.id }, data: { ...details, autoScheduled: false } })
+    : await db.therapySession.create({ data: details });
 
   await audit({
     clinicId: auth.clinicId,
@@ -70,7 +72,7 @@ export const POST = route(async (req, ctx) => {
     action: "SESSION_STARTED",
     entityType: "TherapySession",
     entityId: session.id,
-    newValues: { appointmentId: appointment.id, episodeId: appointment.episodeId, patientId: appointment.patientId, status: "PLANNED" },
+    newValues: { appointmentId: appointment.id, diagnosisId: appointment.diagnosisId, patientId: appointment.patientId, status: "PLANNED" },
   });
 
   await notify({

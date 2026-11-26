@@ -37,6 +37,7 @@ export default function PatientRegistrationDialog({ open, onOpenChange, onRegist
       referral: { source: "", referrerName: "", referrerContact: "", referralDate: "", notes: "" },
       paymentArrangement: "PAYG",
       packageIds: [],
+      hasInsurance: false,
       insurance: { providerId: "", membershipNumber: "", policyNumber: "", validFrom: "", validTo: "", principalMember: "", relationshipToPrincipal: "" },
       consent: { treatmentConsent: false, dataConsent: false, signatureName: "", consentDate: ymd(new Date()), guardianName: "", guardianRelationship: "" },
     },
@@ -73,17 +74,16 @@ export default function PatientRegistrationDialog({ open, onOpenChange, onRegist
       // Assign the chosen packages (unpaid invoice each; payment is recorded from Billing)
       const failed: string[] = [];
       if (body.paymentArrangement === "PACKAGE") {
-        for (const packageId of (body.packageIds as string[] | undefined) ?? []) {
-          try {
-            await apiFetch("/api/patient-packages", { method: "POST", json: { patientId: created.id, packageId, createInvoice: true, amountPaidCents: 0 } });
-          } catch { failed.push(packageId); }
-        }
+        // the package comes from Settings (sessions + upfront price); payment is recorded from Billing
+        try {
+          await apiFetch("/api/patient-packages", { method: "POST", json: { patientId: created.id, createInvoice: true, amountPaidCents: 0 } });
+        } catch { failed.push("package"); }
       }
       return { ...created, packagesFailed: failed.length };
     },
     onSuccess: (created) => {
       toast.success(`Patient ${created.patientCode} registered`);
-      if (created.packagesFailed) toast.warning(`${created.packagesFailed} package(s) could not be assigned — add them from the patient's Billing tab`);
+      if (created.packagesFailed) toast.warning("The package could not be assigned — add it from the patient's Billing tab");
       void queryClient.invalidateQueries({ queryKey: ["patients"] });
       void queryClient.invalidateQueries({ queryKey: ["patient-packages"] });
       onOpenChange(false);
@@ -133,9 +133,8 @@ export default function PatientRegistrationDialog({ open, onOpenChange, onRegist
           }
         : undefined,
       paymentArrangement: values.paymentArrangement,
-      packageIds: values.paymentArrangement === "PACKAGE" ? values.packageIds : [],
       insurance:
-        values.paymentArrangement === "INSURANCE"
+        values.hasInsurance
           ? {
               providerId: values.insurance.providerId,
               membershipNumber: values.insurance.membershipNumber.trim(),

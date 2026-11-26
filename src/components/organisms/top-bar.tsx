@@ -1,5 +1,5 @@
 "use client";
-// ORGANISM: top navigation bar — page title + tabs (rendered by pages via slots), actions, notifications, profile
+// ORGANISM: top navigation bar — page title (by section), actions and tabs (rendered by pages via slots), notifications, profile
 import { usePathname, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS, PERMS } from "@/lib/constants";
+import { PERMS, type ViewKey } from "@/lib/constants";
 import { useTopBarSlots } from "@/components/templates/topbar-slots";
 
 interface NotificationsResponse { items: NotificationItem[]; unreadCount: number }
@@ -30,6 +30,15 @@ interface NotificationItem {
   createdAt: string;
 }
 
+// Sections with a title. It follows the URL, so it stays on the section's detail pages too.
+const PAGE_TITLES: Partial<Record<ViewKey, string>> = {
+  patients: "Patient Management",
+  appointments: "Appointments",
+  inventory: "Inventory Management",
+  staff: "Staff management",
+  reports: "Management Reports",
+};
+
 export function TopBar() {
   const user = useAuthStore((s) => s.user);
   const clear = useAuthStore((s) => s.clear);
@@ -38,7 +47,8 @@ export function TopBar() {
   const queryClient = useQueryClient();
   const slots = useTopBarSlots();
   const activeView = viewFromPath(usePathname());
-  const fallbackTitle = NAV_ITEMS.find((i) => i.key === activeView)?.label;
+  // someone without staff access only reaches their own profile there, so it isn't "Staff management"
+  const title = activeView === "staff" && !hasPermission(user, PERMS.staffView) ? undefined : PAGE_TITLES[activeView];
 
   const notifications = useQuery({
     queryKey: ["notifications"],
@@ -82,7 +92,9 @@ export function TopBar() {
     <header className="sticky top-0 z-20 flex h-24 flex-col border-b border-slate-200 bg-white">
       {/* Row 1: page title + actions + notifications + profile */}
       <div className="flex h-14 shrink-0 items-center gap-3 px-4 md:px-6">
-        <div ref={slots?.setTitle} className="min-w-0 flex-1 empty:block" />
+        <div className="min-w-0 flex-1">
+          {title ? <h1 className="truncate text-lg font-semibold text-navy-800">{title}</h1> : null}
+        </div>
 
         <div ref={slots?.setActions} className="shrink-0 empty:hidden" />
         <div className="flex shrink-0 items-center gap-1.5">

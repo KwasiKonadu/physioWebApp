@@ -26,13 +26,13 @@ export function SignOffSection({ outstanding, form, discharge, editable, isCompl
     <>
     {/* Sign-off */}
     <section className="flex flex-1 flex-col">
-      <SectionCard className="flex-1" title="Therapist sign-off" icon="Signature" description={isCompleted ? `Completed ${formatDate(discharge.completedAt)}` : "Workflow: save draft → submit for sign-off → complete (closes the episode)"}>
+      <SectionCard className="flex-1" title="Therapist sign-off" icon="Signature" description={isCompleted ? `Completed ${formatDate(discharge.completedAt)}` : "Workflow: save draft → submit for sign-off → complete (closes the diagnosis)"}>
         {isCompleted ? (
           <div className="space-y-1">
             <DetailRow label="Signature" value={discharge.therapistSignature} />
             <DetailRow label="Completed at" value={formatDate(discharge.completedAt)} />
             <DetailRow label="Reason" value={<Badge variant="outline">{discharge.reason}</Badge>} />
-            <DetailRow label="Episode status" value={<StatusBadge status={discharge.episode.status} />} />
+            <DetailRow label="Diagnosis status" value={<StatusBadge status={discharge.diagnosis.status} />} />
           </div>
         ) : (
           <>
@@ -84,7 +84,7 @@ export function SignOffSection({ outstanding, form, discharge, editable, isCompl
                     <AlertDialogHeader>
                       <AlertDialogTitle>Complete this discharge?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        This will close the treatment episode ({discharge.episode.title}) and set the patient status to discharged. The record will be locked as final. Outstanding payments ({formatMoney(outstanding.outstandingCents)}) remain collectable and do not block this action.
+                        This will close the diagnosis ({discharge.diagnosis.title}) and set the patient status to discharged. The record will be locked as final. Outstanding payments ({formatMoney(outstanding.outstandingCents)}) remain collectable and do not block this action.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

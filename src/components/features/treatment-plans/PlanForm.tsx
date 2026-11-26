@@ -1,5 +1,5 @@
 "use client";
-// FEATURE: Treatment plan form wizard — create / edit draft / revise (objectives → milestones → interventions → schedule → precautions → review)
+// FEATURE: Treatment plan form wizard — create / edit draft / revise (objectives → interventions → schedule → precautions → review)
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,26 +18,29 @@ import { PatientSearchSelect } from "../assessments/PatientSearchSelect";
 import type { PatientLite } from "../assessments/assessments-api";
 import { apiFetch } from "@/lib/api-client";
 import { setNavGuard, useUIStore } from "@/stores/app-store";
+import type { Crumb } from "@/components/molecules/page-breadcrumb";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
 import { EmptyStateCompact } from "@/components/molecules/empty-state";
 import { fullName, initials, ymd } from "@/lib/format";
-import { plansApi, fetchPatientEpisodes, searchPatients } from "./plan-api";
+import { plansApi, fetchPatientDiagnoses, searchPatients } from "./plan-api";
 import type { TreatmentPlanDto } from "./types";
-import { buildSchema, FormValues, emptyObjective, emptyMilestone, emptyIntervention, intOrNull, dateOrNull } from "./plan-form-schema";
-import { ObjectivesStep, MilestonesStep, InterventionsStep, ScheduleStep, PrecautionsStep, ReviewStep } from "./PlanFormSteps";
+import { buildSchema, FormValues, emptyObjective, emptyIntervention, intOrNull, dateOrNull } from "./plan-form-schema";
+import { ObjectivesStep, InterventionsStep, ScheduleStep, PrecautionsStep, ReviewStep } from "./PlanFormSteps";
 import { Field } from "@/components/molecules/field";
 
 // ---------- main ----------
 export function PlanForm({
-  mode, sourcePlanId, preselectPatientId, preselectEpisodeId, onDone, onCancel, title, subtitle,
+  mode, sourcePlanId, preselectPatientId, preselectDiagnosisId, onDone, onCancel, title, subtitle, trail,
 }: {
+  /** breadcrumb items leading to this page */
+  trail: Crumb[];
   title: string;
   subtitle?: string;
   mode: "create" | "edit" | "revise";
   sourcePlanId?: string | null;
   preselectPatientId?: string;
-  preselectEpisodeId?: string;
+  preselectDiagnosisId?: string;
   onDone: (plan: TreatmentPlanDto) => void;
   onCancel: () => void;
 }) {
@@ -71,9 +74,9 @@ export function PlanForm({
     },
     enabled: mode === "create" && !!selectedPatientId && !pickedPatient,
   });
-  const episodesQuery = useQuery({
-    queryKey: ["plans", "patient-episodes", selectedPatientId],
-    queryFn: () => fetchPatientEpisodes(selectedPatientId),
+  const diagnosesQuery = useQuery({
+    queryKey: ["plans", "patient-diagnoses", selectedPatientId],
+    queryFn: () => fetchPatientDiagnoses(selectedPatientId),
     enabled: mode === "create" && !!selectedPatientId,
   });
 
@@ -86,9 +89,8 @@ export function PlanForm({
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      episodeId: "",
+      diagnosisId: "",
       objectives: [{ ...emptyObjective }],
-      milestones: [],
       interventions: [{ ...emptyIntervention }],
       sessionsPerWeek: "", expectedTotalSessions: "", sessionDurationMin: "",
       startDate: "", endDate: "", reviewThresholdSessions: "",
@@ -98,18 +100,16 @@ export function PlanForm({
     },
   });
   const { fields: objectiveFields, append: appendObjective, remove: removeObjective } = useFieldArray({ control: form.control, name: "objectives" });
-  const { fields: milestoneFields, append: appendMilestone, remove: removeMilestone } = useFieldArray({ control: form.control, name: "milestones" });
   const { fields: interventionFields, append: appendIntervention, remove: removeIntervention } = useFieldArray({ control: form.control, name: "interventions" });
 
   const objectivesWatch = useWatch({ control: form.control, name: "objectives" });
-  const milestonesWatch = useWatch({ control: form.control, name: "milestones" });
   const interventionsWatch = useWatch({ control: form.control, name: "interventions" });
   const scheduleWatch = useWatch({
     control: form.control,
     name: ["sessionsPerWeek", "expectedTotalSessions", "sessionDurationMin", "startDate", "endDate"] as never,
   });
   const [perWeekW, totalW, durationW, startW, endW] = scheduleWatch as [string, string, string, string, string];
-  const episodeIdWatch = useWatch({ control: form.control, name: "episodeId" });
+  const diagnosisIdWatch = useWatch({ control: form.control, name: "diagnosisId" });
 
   const hydratedRef = useRef(false);
   useEffect(() => {
@@ -117,27 +117,17 @@ export function PlanForm({
     const p = sourceQuery.data;
     const objectives = p.objectives.map((o) => ({
       description: o.description || "",
-      baseline: o.baseline || "",
       target: o.target || "",
-      unit: o.unit || "",
+      timeline: o.timeline || "",
       priority: o.priority || "",
-      expectedDate: o.expectedDate ? ymd(new Date(o.expectedDate)) : "",
-    }));
-    const objectiveIds = p.objectives.map((o) => o.id);
-    const milestones = p.milestones.map((m) => ({
-      description: m.description || "",
-      objectiveIdx: m.objectiveId ? String(Math.max(0, objectiveIds.indexOf(m.objectiveId))) : "",
-      expectedDate: m.expectedDate ? ymd(new Date(m.expectedDate)) : "",
-      status: m.status || "PENDING",
     }));
     const interventions = p.interventions.map((iv) => ({
-      name: iv.name || "", description: iv.description || "", frequency: iv.frequency || "",
-      duration: iv.duration || "", instructions: iv.instructions || "", notes: iv.notes || "",
+      name: iv.name || "", targetArea: iv.targetArea || "", frequency: iv.frequency || "",
+      duration: iv.duration || "", intensity: iv.intensity || "", instructions: iv.instructions || "",
     }));
     form.reset({
-      episodeId: p.episodeId,
+      diagnosisId: p.diagnosisId,
       objectives: objectives.length ? objectives : [{ ...emptyObjective }],
-      milestones,
       interventions: interventions.length ? interventions : [{ ...emptyIntervention }],
       sessionsPerWeek: p.sessionsPerWeek != null ? String(p.sessionsPerWeek) : "",
       expectedTotalSessions: p.expectedTotalSessions != null ? String(p.expectedTotalSessions) : "",
@@ -156,21 +146,20 @@ export function PlanForm({
     hydratedRef.current = true;
   }, [sourceQuery.data, form]);
 
-  // auto-pick the preselected episode once its list arrives
+  // auto-pick the preselected diagnosis once its list arrives
   useEffect(() => {
-    if (mode !== "create" || !preselectEpisodeId || !episodesQuery.data) return;
-    const exists = episodesQuery.data.some((e) => e.id === preselectEpisodeId);
-    if (exists && !form.getValues("episodeId")) {
-      form.setValue("episodeId", preselectEpisodeId, { shouldValidate: true });
+    if (mode !== "create" || !preselectDiagnosisId || !diagnosesQuery.data) return;
+    const exists = diagnosesQuery.data.some((e) => e.id === preselectDiagnosisId);
+    if (exists && !form.getValues("diagnosisId")) {
+      form.setValue("diagnosisId", preselectDiagnosisId, { shouldValidate: true });
     }
-  }, [episodesQuery.data, preselectEpisodeId, mode, form]);
+  }, [diagnosesQuery.data, preselectDiagnosisId, mode, form]);
 
   // ---------- wizard steps ----------
   const steps = useMemo(() => {
     const base: { key: string; label: string; icon: string }[] = [];
     base.push(
       { key: "objectives", label: "Objectives", icon: "Target" },
-      { key: "milestones", label: "Milestones", icon: "Flag" },
       { key: "interventions", label: "Interventions", icon: "ClipboardList" },
       { key: "schedule", label: "Schedule", icon: "CalendarClock" },
       { key: "precautions", label: "Precautions", icon: "ShieldAlert" },
@@ -183,9 +172,8 @@ export function PlanForm({
   const step = steps[stepIdx];
 
   const stepFields: Record<string, string[]> = {
-    episode: ["episodeId"],
+    diagnosis: ["diagnosisId"],
     objectives: ["objectives"],
-    milestones: ["milestones"],
     interventions: ["interventions"],
     schedule: [],
     precautions: [],
@@ -219,38 +207,30 @@ export function PlanForm({
     if (mode === "revise") {
       return {
         objectives: v.objectives.map((o) => ({
-          description: o.description, baseline: o.baseline || null, target: o.target || null,
-          unit: o.unit || null, priority: o.priority || null, expectedDate: dateOrNull(o.expectedDate),
-        })),
-        milestones: v.milestones.map((m) => ({
-          description: m.description, objectiveIdx: intOrNull(m.objectiveIdx),
-          expectedDate: dateOrNull(m.expectedDate), status: m.status || "PENDING",
+          description: o.description, target: o.target || null,
+          timeline: o.timeline || null, priority: o.priority || null,
         })),
         interventions: v.interventions.map((iv) => ({
-          name: iv.name, description: iv.description || null, frequency: iv.frequency || null,
-          duration: iv.duration || null, instructions: iv.instructions || null, notes: iv.notes || null,
+          name: iv.name, targetArea: iv.targetArea || null, frequency: iv.frequency || null,
+          duration: iv.duration || null, intensity: iv.intensity || null, instructions: iv.instructions || null,
         })),
         schedule, precautions, changeReason: v.changeReason.trim(),
       };
     }
     const shared = {
       objectives: v.objectives.map((o) => ({
-        description: o.description, baseline: o.baseline || null, target: o.target || null,
-        unit: o.unit || null, priority: o.priority || null, expectedDate: dateOrNull(o.expectedDate),
-      })),
-      milestones: v.milestones.map((m) => ({
-        description: m.description, objectiveIdx: intOrNull(m.objectiveIdx),
-        expectedDate: dateOrNull(m.expectedDate), status: m.status || "PENDING",
+        description: o.description, target: o.target || null,
+        timeline: o.timeline || null, priority: o.priority || null,
       })),
       interventions: v.interventions.map((iv) => ({
-        name: iv.name, description: iv.description || null, frequency: iv.frequency || null,
-        duration: iv.duration || null, instructions: iv.instructions || null, notes: iv.notes || null,
+        name: iv.name, targetArea: iv.targetArea || null, frequency: iv.frequency || null,
+        duration: iv.duration || null, intensity: iv.intensity || null, instructions: iv.instructions || null,
       })),
       ...schedule,
     };
     // POST (create) expects precautions nested; PATCH (edit) expects them flat and must not carry a status change
     return mode === "create"
-      ? { episodeId: v.episodeId, status: activate ? "ACTIVE" : "DRAFT", ...shared, precautions }
+      ? { diagnosisId: v.diagnosisId, status: activate ? "ACTIVE" : "DRAFT", ...shared, precautions }
       : { ...shared, ...precautions };
   };
 
@@ -288,6 +268,8 @@ export function PlanForm({
   // ---------- unsaved-changes protection (cancel, breadcrumb, sidebar, tab close) ----------
   const dirty = form.formState.isDirty && !submitMutation.isSuccess;
   const requestLeave = () => { if (dirty) setLeaveOpen(true); else onCancel(); };
+  // breadcrumb links ask before discarding unsaved changes
+  const guarded = (go?: () => void) => go && (() => { if (dirty) { pendingLeave.current = go; setLeaveOpen(true); } else go(); });
   const finishLeave = () => {
     setLeaveOpen(false);
     setNavGuard(null);
@@ -318,24 +300,23 @@ export function PlanForm({
 
   const source = sourceQuery.data;
   const selectedPatient = patientsQuery.data?.find((p) => p.id === selectedPatientId);
-  const selectedEpisode = episodesQuery.data?.find((e) => e.id === episodeIdWatch);
+  const selectedDiagnosis = diagnosesQuery.data?.find((e) => e.id === diagnosisIdWatch);
 
   const patientForStrip = mode === "create"
     ? (pickedPatient ?? patientInfoQ.data ?? null)
-    : (source?.episode.patient ?? null);
+    : (source?.diagnosis.patient ?? null);
   const stripName = patientForStrip ? fullName(patientForStrip as never) : "";
   const stripCode = (patientForStrip as { patientCode?: string } | null)?.patientCode || "";
-  const stripPatientId = mode === "create" ? selectedPatientId : source?.episode.patient.id;
-  const stripEpisode = mode === "create" ? selectedEpisode?.title : source?.episode.title;
+  const stripPatientId = mode === "create" ? selectedPatientId : source?.diagnosis.patient.id;
+  const stripDiagnosis = mode === "create" ? selectedDiagnosis?.title : source?.diagnosis.title;
 
-  // gate (create): wait for a preselected episode to resolve before showing the pop-up
-  const awaitingPreselect = !!preselectEpisodeId && !episodesQuery.isError && (episodesQuery.isLoading || !episodesQuery.data);
-  const showGate = mode === "create" && !episodeIdWatch && !awaitingPreselect;
+  // gate (create): wait for a preselected diagnosis to resolve before showing the pop-up
+  const awaitingPreselect = !!preselectDiagnosisId && !diagnosesQuery.isError && (diagnosesQuery.isLoading || !diagnosesQuery.data);
+  const showGate = mode === "create" && !diagnosisIdWatch && !awaitingPreselect;
 
   const stepDone = (key: string): boolean => {
     switch (key) {
       case "objectives": return (objectivesWatch || []).some((o) => o?.description?.trim());
-      case "milestones": return (milestonesWatch || []).some((m) => m?.description?.trim());
       case "interventions": return (interventionsWatch || []).some((iv) => iv?.name?.trim());
       case "schedule": return !!(intOrNull(perWeekW) || intOrNull(totalW) || startW);
       case "precautions": return false;
@@ -345,11 +326,11 @@ export function PlanForm({
 
   return (
     <div className="space-y-4">
-      <PageBreadcrumb items={[{ label: "Treatment Plans", onClick: requestLeave }, { label: title }]} />
+      <PageBreadcrumb items={[...trail.map((c) => ({ label: c.label, onClick: guarded(c.onClick) })), { label: title }]} />
       <PageHeader title={title} description={subtitle} icon="ClipboardList" />
 
       {/* patient strip */}
-      {(mode !== "create" || episodeIdWatch) ? (
+      {(mode !== "create" || diagnosisIdWatch) ? (
         <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 md:flex-row md:items-center md:justify-between md:px-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-50 text-sm font-semibold text-navy-800">
@@ -365,7 +346,7 @@ export function PlanForm({
                 {stripCode ? <span className="rounded-md bg-navy-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-navy-800">{stripCode}</span> : null}
                 {source ? <StatusBadge status={source.status} /> : null}
               </div>
-              <p className="truncate text-xs text-muted-foreground">{stripEpisode || "—"}</p>
+              <p className="truncate text-xs text-muted-foreground">{stripDiagnosis || "—"}</p>
             </div>
           </div>
           <dl className="flex flex-wrap gap-x-8 gap-y-1">
@@ -408,9 +389,8 @@ export function PlanForm({
 
           <div className="space-y-3 rounded-lg border bg-card p-4">
             <p className="label-caps-sm">Plan summary</p>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs *:min-w-0">
+            <div className="grid grid-cols-2 gap-2 text-center text-xs *:min-w-0">
               <div className="rounded-lg border px-2 py-1.5"><p className="font-semibold">{(objectivesWatch || []).filter((o) => o?.description?.trim()).length}</p><p className="text-[10px] text-muted-foreground">Objectives</p></div>
-              <div className="rounded-lg border px-2 py-1.5"><p className="font-semibold">{(milestonesWatch || []).filter((m) => m?.description?.trim()).length}</p><p className="text-[10px] text-muted-foreground">Milestones</p></div>
               <div className="rounded-lg border px-2 py-1.5"><p className="font-semibold">{(interventionsWatch || []).filter((iv) => iv?.name?.trim()).length}</p><p className="text-[10px] text-muted-foreground">Interventions</p></div>
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs *:min-w-0">
@@ -448,9 +428,6 @@ export function PlanForm({
       {/* ---------- STEP: objectives ---------- */}
       {step.key === "objectives" ? <ObjectivesStep form={form} fields={objectiveFields} onAdd={() => appendObjective({ ...emptyObjective })} onRemove={removeObjective} /> : null}
 
-      {/* ---------- STEP: milestones ---------- */}
-      {step.key === "milestones" ? <MilestonesStep form={form} fields={milestoneFields} onAdd={() => appendMilestone({ ...emptyMilestone })} onRemove={removeMilestone} objectives={objectivesWatch} /> : null}
-
       {/* ---------- STEP: interventions ---------- */}
       {step.key === "interventions" ? <InterventionsStep form={form} fields={interventionFields} onAdd={() => appendIntervention({ ...emptyIntervention })} onRemove={removeIntervention} /> : null}
 
@@ -461,14 +438,14 @@ export function PlanForm({
       {step.key === "precautions" ? <PrecautionsStep form={form} /> : null}
 
       {/* ---------- STEP: review ---------- */}
-      {step.key === "review" ? <ReviewStep form={form} mode={mode} objectives={objectivesWatch} milestones={milestonesWatch} interventions={interventionsWatch} perWeek={perWeekW} total={totalW} duration={durationW} start={startW} end={endW} episodeLabel={selectedEpisode?.title || episodeIdWatch || "—"} /> : null}
+      {step.key === "review" ? <ReviewStep form={form} mode={mode} objectives={objectivesWatch} interventions={interventionsWatch} perWeek={perWeekW} total={totalW} duration={durationW} start={startW} end={endW} diagnosisLabel={selectedDiagnosis?.title || diagnosisIdWatch || "—"} /> : null}
 
       {/* ---------- sticky action bar ---------- */}
       <div className="sticky bottom-0 z-10 rounded-lg border bg-background/95 p-3 backdrop-blur">
         <div className="toolbar-row">
           <div className="flex items-center gap-3">
             <Button type="button" variant="ghost" size="sm" onClick={requestLeave} disabled={submitMutation.isPending}>
-              <AtomIcon name="ArrowLeft" className="h-4 w-4" />Back to list
+              <AtomIcon name="ArrowLeft" className="h-4 w-4" />{trail.length > 1 ? "Back" : "Back to list"}
             </Button>
             <span className="hidden text-xs text-muted-foreground sm:inline">Step {stepIdx + 1} of {steps.length}</span>
           </div>
@@ -498,36 +475,35 @@ export function PlanForm({
         </div>
       </div>
 
-      {/* start pop-up: choose patient & episode (new plans only) */}
+      {/* start pop-up: choose patient & diagnosis (new plans only) */}
       <Dialog open={showGate} onOpenChange={(v) => { if (!v) onCancel(); }}>
         <DialogContent showCloseButton={false} className="sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>Start treatment plan</DialogTitle>
-            <DialogDescription>Plans are created against an open treatment episode that already has a completed assessment.</DialogDescription>
+            <DialogDescription>Plans are created against an open diagnosis that already has a completed assessment.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <Field label="Patient">
               <PatientSearchSelect
                 autoFocus
                 selected={pickedPatient}
-                onSelect={(pt) => { setPickedPatient(pt); setSelectedPatientId(pt.id); form.setValue("episodeId", ""); }}
-                onClear={() => { setPickedPatient(null); setSelectedPatientId(""); form.setValue("episodeId", ""); }}
+                onSelect={(pt) => { setPickedPatient(pt); setSelectedPatientId(pt.id); form.setValue("diagnosisId", ""); }}
+                onClear={() => { setPickedPatient(null); setSelectedPatientId(""); form.setValue("diagnosisId", ""); }}
               />
             </Field>
             {selectedPatientId ? (
-              <Field label="Treatment episode">
-                {episodesQuery.isLoading ? <Skeleton className="h-9 w-full" /> : null}
-                {episodesQuery.data && episodesQuery.data.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No open episodes for this patient — open an episode in the Patients module first.</p>
+              <Field label="Diagnosis">
+                {diagnosesQuery.isLoading ? <Skeleton className="h-9 w-full" /> : null}
+                {diagnosesQuery.data && diagnosesQuery.data.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No open diagnoses for this patient — make an assessment first (the diagnosis is recorded there).</p>
                 ) : null}
-                {episodesQuery.data && episodesQuery.data.length > 0 ? (
-                  <Select value={episodeIdWatch || ""} onValueChange={(v) => form.setValue("episodeId", v, { shouldValidate: true })}>
-                    <SelectTrigger className="w-full"><SelectValue placeholder="Select episode…" /></SelectTrigger>
+                {diagnosesQuery.data && diagnosesQuery.data.length > 0 ? (
+                  <Select value={diagnosisIdWatch || ""} onValueChange={(v) => form.setValue("diagnosisId", v, { shouldValidate: true })}>
+                    <SelectTrigger className="w-full"><SelectValue placeholder="Select diagnosis…" /></SelectTrigger>
                     <SelectContent>
-                      {episodesQuery.data.map((e) => (
-                        <SelectItem key={e.id} value={e.id} disabled={["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS"].includes(e.status)}>
-                          {e.episodeNumber ? `#${e.episodeNumber} · ` : ""}{e.title} · {e.status.replace(/_/g, " ").toLowerCase()}
-                          {["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS"].includes(e.status) ? " — complete assessment first" : ""}
+                      {diagnosesQuery.data.map((e) => (
+                        <SelectItem key={e.id} value={e.id}>
+                          {e.title} · {e.status.replace(/_/g, " ").toLowerCase()}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -535,7 +511,7 @@ export function PlanForm({
                 ) : null}
               </Field>
             ) : null}
-            <p className="text-xs text-muted-foreground">Choosing an episode opens the plan form.</p>
+            <p className="text-xs text-muted-foreground">Choosing a diagnosis opens the plan form.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={onCancel}>Cancel</Button>

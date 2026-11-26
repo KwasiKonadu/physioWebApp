@@ -1,7 +1,7 @@
 "use client";
 // FEATURE: full-page discharge form — final assessment, baseline comparison, objective outcomes,
 // home exercise recommendations, follow-up, outstanding balance info, sign-off workflow
-// (draft → pending sign-off → complete/closing the episode).
+// (draft → pending sign-off → complete/closing the diagnosis).
 
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
 import { useEffect, useRef, useState } from "react";
@@ -100,7 +100,7 @@ export default function DischargeForm({ dischargeId, onBack }: { dischargeId: st
 
   const complete = useMutation({
     mutationFn: (values: DischargeFormValues) =>
-      apiFetch<{ discharge: { id: string; status: string }; episode: { id: string; status: string } }>(`/api/discharges/${dischargeId}/complete`, {
+      apiFetch<{ discharge: { id: string; status: string }; diagnosis: { id: string; status: string } }>(`/api/discharges/${dischargeId}/complete`, {
         method: "POST",
         json: {
           dischargeDate: values.dischargeDate || undefined,
@@ -130,10 +130,10 @@ export default function DischargeForm({ dischargeId, onBack }: { dischargeId: st
         },
       }),
     onSuccess: () => {
-      toast.success("Discharge completed — treatment episode closed");
+      toast.success("Discharge completed — diagnosis closed");
       qc.invalidateQueries({ queryKey: ["discharge", dischargeId] });
       qc.invalidateQueries({ queryKey: ["discharges"] });
-      qc.invalidateQueries({ queryKey: ["picker-episodes"] });
+      qc.invalidateQueries({ queryKey: ["picker-diagnoses"] });
     },
     onError: (err: Error) => toast.error(err.message || "Could not complete discharge"),
   });
@@ -194,7 +194,7 @@ export default function DischargeForm({ dischargeId, onBack }: { dischargeId: st
       <PageBreadcrumb items={[{ label: "Discharges", onClick: requestLeave }, { label: `Discharge — ${fullName(discharge.patient)}` }]} />
       <PageHeader
         title="Discharge"
-        description="Final assessment, outcomes, home programme and episode closure"
+        description="Final assessment, outcomes, home programme and diagnosis closure"
         icon="LogOut"
       />
 

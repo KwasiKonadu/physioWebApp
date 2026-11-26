@@ -2,8 +2,11 @@
 // Read-only view of a completed assessment, with the "start correction" flow.
 
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AssessmentDiagnoses } from "./AssessmentDiagnoses";
+import { NextStep } from "@/components/molecules/next-step";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,6 +33,14 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
   onBack: () => void;
 }) {
   const navigate = useUIStore((s) => s.navigate);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const qc = useQueryClient();
+  const topRef = useRef<HTMLDivElement>(null);
+  const fromDiagnosis = searchParams.has("diagnosis");
+  useEffect(() => {
+    if (!fromDiagnosis) topRef.current?.scrollIntoView({ block: "start" });
+  }, [fromDiagnosis]);
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [reason, setReason] = useState("");
   const correctQ = useMutation({
@@ -43,17 +54,25 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to start correction"),
   });
 
-  const patient = detail.episode?.patient;
+  const patient = detail.patient;
   const rom = detail.romMeasurements || [];
   const strength = detail.strengthMeasurements || [];
   const functional = detail.functionalItems || [];
 
   return (
-    <div className="pb-2">
-      <PageBreadcrumb items={[{ label: "Assessments", onClick: onBack }, { label: patient ? `Assessment — ${fullName(patient)}` : "Assessment" }]} />
+    <div className="pb-2" ref={topRef}>
+      <PageBreadcrumb
+        items={[
+          // opened from a diagnosis row, the trail runs through the Diagnoses tab
+          ...(searchParams.has("diagnosis")
+            ? [{ label: "Assessments", onClick: () => router.push("/assessments") }, { label: "Diagnoses", onClick: onBack }]
+            : [{ label: "Assessments", onClick: onBack }]),
+          { label: patient ? `Assessment — ${fullName(patient)}` : "Assessment" },
+        ]}
+      />
       <PageHeader
         title="Assessment"
-        description={`${patient ? fullName(patient) : ""}${patient?.patientCode ? ` · ${patient.patientCode}` : ""} — ${detail.episode?.title || ""}`}
+        description={`${patient ? fullName(patient) : ""}${patient?.patientCode ? ` · ${patient.patientCode}` : ""} ${detail.diagnoses?.length ? ` — ${detail.diagnoses.map((d) => d.title).join(", ")}` : ""}`}
         icon="ClipboardList"
       />
 
@@ -74,7 +93,7 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
                 ) : null}
                 <StatusBadge status={detail.status} />
               </div>
-              <p className="mt-0.5 truncate text-sm text-muted-foreground">{detail.episode?.title || "—"}</p>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">{detail.diagnoses?.length ? detail.diagnoses.map((d) => d.title).join(" · ") : detail.correctedFromId ? "Correction draft" : "—"}</p>
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4 lg:shrink-0">
@@ -101,6 +120,34 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
           </div>
         ) : null}
       </div>
+
+      {/* ---------- next step, per diagnosis ---------- */}
+      {canManage && patient?.id && detail.status === "COMPLETED" && detail.diagnoses?.length ? (
+        <div className="mb-4 space-y-2">
+          {detail.diagnoses.filter((d) => !["DISCHARGED", "DISCONTINUED"].includes(d.status)).map((d) =>
+            d.status === "AWAITING_PLAN" ? (
+              <NextStep key={d.id} title={`Next: treatment plan for ${d.title}`} description="The diagnosis is awaiting its treatment plan."
+                primary={{ label: "Create treatment plan", onClick: () => router.push(`/treatment-plans/new?patientId=${patient.id}&diagnosisId=${d.id}&assessmentId=${detail.id}`) }} />
+            ) : (
+              <NextStep key={d.id} title={`${d.title} is in treatment`} description={labelize(d.status)}
+                primary={{ label: "Go to therapy sessions", onClick: () => navigate("therapy-sessions", { patientId: patient.id, diagnosisId: d.id }) }}
+                secondary={{ label: "View plan", onClick: () => navigate("treatment-plans", { diagnosisId: d.id }) }} />
+            ),
+          )}
+        </div>
+      ) : null}
+
+      {detail.diagnoses?.length ? (
+        <AssessmentDiagnoses
+          items={detail.diagnoses}
+          selectedId={searchParams.get("diagnosis")}
+          canManage={canManage}
+          onSaved={() => {
+            void qc.invalidateQueries({ queryKey: ["assessments"] });
+            void qc.invalidateQueries({ queryKey: ["diagnoses"] });
+          }}
+        />
+      ) : null}
 
       {/* ---------- key figures ---------- */}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

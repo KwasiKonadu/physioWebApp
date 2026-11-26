@@ -1,7 +1,7 @@
 // ============ Appointments API: calendar/list queries + booking creation ============
 import {
   db, route, json, getQuery, getQueryInt, parseBody, ApiError,
-  audit, notify, requireAuth, requirePermission, findTherapistConflict, transferEpisodeTherapist,
+  audit, notify, requireAuth, requirePermission, findTherapistConflict,
 } from "@/server/api-exports";
 import { PERMS, APPOINTMENT_STATUSES } from "@/lib/constants";
 import { minutesToTime } from "@/lib/format";
@@ -54,7 +54,7 @@ function computeRange(view: string, anchor: Date): { start: Date; end: Date } {
 const appointmentInclude = {
   patient: { select: { id: true, patientCode: true, firstName: true, lastName: true, phone: true } },
   therapist: { select: { id: true, firstName: true, lastName: true, jobTitle: true } },
-  episode: { select: { id: true, title: true, status: true } },
+  diagnosis: { select: { id: true, title: true, status: true } },
   sessions: { select: { id: true, status: true, date: true, timeMin: true } },
 } as const;
 
@@ -131,7 +131,7 @@ export const GET = route(async (req) => {
 // ============ POST /api/appointments — create booking ============
 const createSchema = z.object({
   patientId: z.string().min(1, "patientId is required"),
-  episodeId: z.string().nullish(),
+  diagnosisId: z.string().nullish(),
   therapistId: z.string().min(1, "therapistId is required"),
   date: z.string().min(1, "date is required"),
   startMin: z.number().int().min(0).max(1439),
@@ -163,11 +163,10 @@ export const POST = route(async (req) => {
   if (!therapist) throw new ApiError(404, "Therapist not found");
   if (!therapist.isTherapist) throw new ApiError(400, "Selected staff member is not a physiotherapist");
 
-  if (body.episodeId) {
-    const episode = await db.treatmentEpisode.findFirst({ where: { id: body.episodeId, clinicId: auth.clinicId } });
-    if (!episode) throw new ApiError(404, "Treatment episode not found");
-    if (episode.patientId !== body.patientId) throw new ApiError(400, "Episode does not belong to the selected patient");
-    await transferEpisodeTherapist(episode, body.therapistId, auth);
+  if (body.diagnosisId) {
+    const diagnosis = await db.diagnosis.findFirst({ where: { id: body.diagnosisId, clinicId: auth.clinicId } });
+    if (!diagnosis) throw new ApiError(404, "Diagnosis not found");
+    if (diagnosis.patientId !== body.patientId) throw new ApiError(400, "Diagnosis does not belong to the selected patient");
   }
 
   // Business rule: no double-booking — therapist overlap detection
@@ -191,7 +190,7 @@ export const POST = route(async (req) => {
     data: {
       clinicId: auth.clinicId,
       patientId: body.patientId,
-      episodeId: body.episodeId || null,
+      diagnosisId: body.diagnosisId || null,
       therapistId: body.therapistId,
       date,
       startMin: body.startMin,

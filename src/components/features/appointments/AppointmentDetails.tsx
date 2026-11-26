@@ -134,7 +134,7 @@ function AppointmentDetailsBody({ appt, onOpenChange, action, startSession }: {
           <DetailRow label="Time" value={`${minutesToTime(appt.startMin)} – ${minutesToTime(appt.endMin)}`} />
           <DetailRow label="Therapist" value={appt.therapist ? `${appt.therapist.firstName} ${appt.therapist.lastName}${appt.therapist.jobTitle ? ` · ${appt.therapist.jobTitle}` : ""}` : "—"} />
           <DetailRow label="Purpose" value={appt.purpose} />
-          <DetailRow label="Episode" value={appt.episode ? appt.episode.title : "Not linked"} />
+          <DetailRow label="Diagnosis" value={appt.diagnosis ? appt.diagnosis.title : "Not linked"} />
           <DetailRow label="Created" value={formatDateTime(appt.createdAt)} />
         </DetailGrid>
 

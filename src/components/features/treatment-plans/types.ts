@@ -8,16 +8,8 @@ export interface PlanObjectiveDto {
   unit: string | null;
   priority: string | null; // HIGH | MEDIUM | LOW
   expectedDate: string | null;
+  timeline: string | null;
   status: string; // PENDING | IN_PROGRESS | ACHIEVED | NOT_ACHIEVED | NLA
-  notes: string | null;
-}
-
-export interface PlanMilestoneDto {
-  id: string;
-  description: string;
-  objectiveId: string | null;
-  expectedDate: string | null;
-  status: string; // PENDING | IN_PROGRESS | ACHIEVED | NOT_ACHIEVED
   notes: string | null;
 }
 
@@ -29,14 +21,15 @@ export interface PlanInterventionDto {
   duration: string | null;
   instructions: string | null;
   notes: string | null;
+  targetArea: string | null;
+  intensity: string | null;
 }
 
-export interface EpisodeSummaryDto {
+export interface DiagnosisSummaryDto {
   id: string;
   title: string;
   status: string;
-  episodeNumber?: number;
-  openedDate?: string;
+  diagnosisDate?: string;
   totalCompletedSessions: number;
   sessionsSinceReview: number;
   reviewThreshold: number;
@@ -62,7 +55,7 @@ export interface PlanVersionDto {
 
 export interface TreatmentPlanDto {
   id: string;
-  episodeId: string;
+  diagnosisId: string;
   version: number;
   status: string;
   sessionsPerWeek: number | null;
@@ -82,9 +75,8 @@ export interface TreatmentPlanDto {
   createdById: string | null;
   createdAt: string;
   updatedAt: string;
-  episode: EpisodeSummaryDto;
+  diagnosis: DiagnosisSummaryDto;
   objectives: PlanObjectiveDto[];
-  milestones: PlanMilestoneDto[];
   interventions: PlanInterventionDto[];
   versions: PlanVersionDto[];
 }
@@ -103,7 +95,7 @@ export interface PlanListItemDto {
   revisedFromId: string | null;
   createdAt: string;
   updatedAt: string;
-  episode: {
+  diagnosis: {
     id: string;
     title: string;
     status: string;
@@ -116,7 +108,6 @@ export interface PlanListItemDto {
   };
   objectivesTotal: number;
   objectivesAchieved: number;
-  milestonesCount: number;
   interventionsCount: number;
 }
 
@@ -128,7 +119,7 @@ export interface PlanListResponse {
   stats?: { total: number; active: number; draft: number; review: number };
 }
 
-// ---- form-facing patient / episode lookups (patients module API) ----
+// ---- form-facing patient / diagnosis lookups (patients module API) ----
 export interface PatientOptionDto {
   id: string;
   patientCode: string;
@@ -138,10 +129,9 @@ export interface PatientOptionDto {
   phone?: string;
 }
 
-export interface EpisodeOptionDto {
+export interface DiagnosisOptionDto {
   id: string;
   title: string;
   status: string;
-  episodeNumber?: number;
-  openedDate?: string;
+  diagnosisDate?: string;
 }

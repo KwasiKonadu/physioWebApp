@@ -12,10 +12,12 @@ export default function AssessmentRoute({ id }: { id?: string }) {
     if (id) return { assessmentId: id };
     // client-only component (the app shell is not server-rendered), so window is available
     const q = new URLSearchParams(window.location.search);
-    return { patientId: q.get("patientId") || undefined, episodeId: q.get("episodeId") || undefined };
+    return { patientId: q.get("patientId") || undefined };
   });
 
-  const toList = () => router.push("/assessments");
+  // opened from a diagnosis row → go back to the diagnoses tab
+  const [fromDiagnosis] = useState(() => new URLSearchParams(window.location.search).has("diagnosis"));
+  const toList = () => router.push(fromDiagnosis ? "/assessments?tab=diagnoses" : "/assessments");
 
   return (
     <AssessmentForm
@@ -29,7 +31,6 @@ export default function AssessmentRoute({ id }: { id?: string }) {
         void qc.invalidateQueries({ queryKey: ["assessments"] });
         void qc.invalidateQueries({ queryKey: ["patients"] });
         void qc.invalidateQueries({ queryKey: ["dashboard"] });
-        toList();
       }}
       onBack={() => {
         void qc.invalidateQueries({ queryKey: ["assessments"] });

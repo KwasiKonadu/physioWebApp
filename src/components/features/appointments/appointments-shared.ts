@@ -18,7 +18,7 @@ export interface AppointmentDto {
   id: string;
   clinicId?: string;
   patientId: string;
-  episodeId: string | null;
+  diagnosisId: string | null;
   therapistId: string;
   branchId?: string | null;
   date: string;
@@ -31,7 +31,7 @@ export interface AppointmentDto {
   createdAt?: string;
   patient: AppointmentPatientDto;
   therapist: { id?: string; firstName: string; lastName: string; jobTitle?: string | null; professionalDesignation?: string | null } | null;
-  episode: { id: string; title: string; status?: string } | null;
+  diagnosis: { id: string; title: string; status?: string } | null;
   sessions: { id: string; status: string; date?: string; timeMin?: number | null; durationMin?: number | null }[];
 }
 

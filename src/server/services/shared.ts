@@ -1,6 +1,7 @@
 // ============ Shared business-rule services (transaction-critical) ============
 import { db } from "@/lib/db";
 import { ApiError, audit, notify, parseJson } from "@/server/api";
+import { syncUpcomingSession } from "@/server/services/session-course";
 
 // ---- Number sequences (atomic counter) ----
 async function nextCounter(clinicId: string, key: string): Promise<number> {
@@ -156,19 +157,11 @@ export async function deductPackageForSession(tx: Tx, opts: {
 /**
  * Complete a therapy session inside a single transaction:
  * - marks session completed
- * - increments episode counters (total + since-review)
+ * - increments the diagnosis (case) counters (total + since-review)
  * - evaluates progress-review threshold (default 15) and flags review due
  * - deducts a package session when the patient pays by package (Business Rule 17)
  * - notifies therapist
  */
-/** Business rule: therapy sessions require a completed assessment (episode must have reached AWAITING_PLAN or later). */
-export const ASSESSMENT_PENDING_STATUSES = ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS"];
-export function assertAssessmentCompleted(status: string) {
-  if (ASSESSMENT_PENDING_STATUSES.includes(status)) {
-    throw new ApiError(409, "Complete the patient's assessment before starting or completing therapy sessions for this episode");
-  }
-}
-
 export async function completeTherapySessionTx(opts: {
   sessionId: string;
   clinicId: string;
@@ -180,17 +173,16 @@ export async function completeTherapySessionTx(opts: {
   // client, and issuing writes on a second connection from inside an open SQLite
   // transaction deadlocks until the tx times out (P2028). Business outcome is
   // identical: the audit row + notification are recorded once the completion is durable.
-  const { session, episode, reviewDue, packageInfo, sessionsSinceReview, threshold, patientName } = await db.$transaction(async (tx) => {
+  const { session, diagnosis, reviewDue, packageInfo, sessionsSinceReview, threshold, patientName } = await db.$transaction(async (tx) => {
     const txSession = await tx.therapySession.findUnique({
       where: { id: opts.sessionId },
-      include: { episode: true, patient: { select: { firstName: true, lastName: true, paymentArrangement: true } } },
+      include: { diagnosis: true, patient: { select: { firstName: true, lastName: true, paymentArrangement: true } } },
     });
     if (!txSession) throw new ApiError(404, "Therapy session not found");
     if (txSession.status === "COMPLETED") throw new ApiError(409, "Session is already completed");
     if (txSession.status === "CANCELLED" || txSession.status === "NO_SHOW") throw new ApiError(409, "Cannot complete a cancelled/no-show session");
 
-    assertAssessmentCompleted(txSession.episode.status);
-    const txThreshold = txSession.episode.reviewThreshold || 15;
+    const txThreshold = txSession.diagnosis.reviewThreshold || 15;
 
     const updated = await tx.therapySession.update({
       where: { id: opts.sessionId },
@@ -201,18 +193,18 @@ export async function completeTherapySessionTx(opts: {
       } as never,
     });
 
-    const txEpisode = await tx.treatmentEpisode.update({
-      where: { id: txSession.episodeId },
+    const txDiagnosis = await tx.diagnosis.update({
+      where: { id: txSession.diagnosisId },
       data: {
         totalCompletedSessions: { increment: 1 },
         sessionsSinceReview: { increment: 1 },
-        ...(txSession.episode.status === "AWAITING_PLAN" ? { status: "ACTIVE_TREATMENT" } : {}),
+        ...(txSession.diagnosis.status === "AWAITING_PLAN" ? { status: "ACTIVE_TREATMENT" } : {}),
       },
     });
 
     let txReviewDue = false;
-    if (!txEpisode.reviewDue && txEpisode.sessionsSinceReview >= txThreshold) {
-      await tx.treatmentEpisode.update({ where: { id: txEpisode.id }, data: { reviewDue: true } });
+    if (!txDiagnosis.reviewDue && txDiagnosis.sessionsSinceReview >= txThreshold) {
+      await tx.diagnosis.update({ where: { id: txDiagnosis.id }, data: { reviewDue: true } });
       txReviewDue = true;
     }
 
@@ -229,14 +221,40 @@ export async function completeTherapySessionTx(opts: {
 
     return {
       session: updated,
-      episode: txEpisode,
+      diagnosis: txDiagnosis,
       reviewDue: txReviewDue,
       packageInfo: txPackageInfo,
-      sessionsSinceReview: txEpisode.sessionsSinceReview,
+      sessionsSinceReview: txDiagnosis.sessionsSinceReview,
       threshold: txThreshold,
       patientName: `${txSession.patient.firstName} ${txSession.patient.lastName}`,
     };
   });
+
+  // Pay-as-you-go: the session is billed when it is completed (insurance discount applied). Package patients
+  // already paid upfront — their session is deducted from the package instead.
+  const payer = await db.patient.findUnique({ where: { id: session.patientId }, select: { paymentArrangement: true } });
+  if (payer?.paymentArrangement === "PAYG") {
+    const { quotePrices, createChargeInvoice, addToRegistrationInvoice } = await import("@/server/services/pricing");
+    const q = await quotePrices(opts.clinicId, session.patientId);
+    if (q.session.listCents > 0) {
+      const description = `Therapy session — ${new Date(session.date).toISOString().slice(0, 10)}`;
+      // a new patient's first session goes on the same bill as the still-unpaid registration fee
+      const combined = await db.$transaction((tx) => addToRegistrationInvoice(tx, {
+        patientId: session.patientId, arrangement: "PAYG", diagnosisId: session.diagnosisId, description,
+        unitPriceCents: q.session.listCents, discountCents: q.session.discountCents,
+      }));
+      if (!combined) {
+        await createChargeInvoice({
+          clinicId: opts.clinicId, patientId: session.patientId, diagnosisId: session.diagnosisId, userId: opts.userId,
+          arrangement: "PAYG", description, unitPriceCents: q.session.listCents, discountPercent: q.insurance.percent,
+          notes: q.insurance.providerName ? `Insurance discount: ${q.insurance.providerName} (${q.insurance.percent}%)` : undefined,
+        });
+      }
+    }
+  }
+
+  // line up the next session of the course (none once the planned total is done)
+  await syncUpcomingSession(session.diagnosisId);
 
   await audit({
     clinicId: opts.clinicId,
@@ -256,8 +274,8 @@ export async function completeTherapySessionTx(opts: {
       type: "PROGRESS_REVIEW_DUE",
       title: "Progress review due",
       message: `${patientName} has completed ${threshold} sessions — progress review due.`,
-      entityType: "TreatmentEpisode",
-      entityId: episode.id,
+      entityType: "Diagnosis",
+      entityId: diagnosis.id,
     });
   }
 
@@ -286,20 +304,27 @@ export async function recalcInvoiceStatus(invoiceId: string) {
   });
 }
 
-// ---- Patient current-status sync (episode is central workflow entity) ----
+// ---- Patient current-status sync (the diagnosis is the central workflow entity) ----
+const OPEN_DIAGNOSIS_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
 export async function syncPatientStatus(patientId: string) {
-  const episodes = await db.treatmentEpisode.findMany({
-    where: { patientId, status: { in: ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"] } },
-    orderBy: { openedDate: "desc" },
+  const open = await db.diagnosis.findMany({
+    where: { patientId, status: { in: OPEN_DIAGNOSIS_STATUSES } },
+    orderBy: { diagnosisDate: "desc" },
   });
-  let status = "NO_EPISODE";
+  let status = "AWAITING_ASSESSMENT";
   let therapistId: string | null = null;
-  if (episodes.length > 0) {
-    status = episodes[0].status === "ACTIVE_TREATMENT" ? "IN_TREATMENT" : episodes[0].status;
-    therapistId = episodes[0].therapistId;
+  if (open.length > 0) {
+    const has = (st: string) => open.some((d) => d.status === st);
+    status = has("ACTIVE_TREATMENT") ? "IN_TREATMENT" : has("UNDER_REVIEW") ? "UNDER_REVIEW" : has("ON_HOLD") ? "ON_HOLD" : "AWAITING_PLAN";
+    therapistId = open[0].therapistId;
   } else {
-    const discharged = await db.treatmentEpisode.findFirst({ where: { patientId, status: "DISCHARGED" } });
-    if (discharged) status = "DISCHARGED";
+    const draft = await db.assessment.findFirst({ where: { patientId, status: "DRAFT" }, orderBy: { assessmentDate: "desc" } });
+    if (draft) {
+      status = "ASSESSMENT_IN_PROGRESS";
+      therapistId = draft.therapistId;
+    } else if (await db.diagnosis.findFirst({ where: { patientId, status: "DISCHARGED" }, select: { id: true } })) {
+      status = "DISCHARGED";
+    }
   }
   await db.patient.update({ where: { id: patientId }, data: { currentStatus: status, assignedTherapistId: therapistId } });
   return status;
@@ -319,7 +344,7 @@ export async function completeProgressReviewTx(opts: {
   const result = await db.$transaction(async (tx) => {
     const review = await tx.progressReview.findUnique({
       where: { id: opts.reviewId },
-      include: { episode: true, plan: true },
+      include: { diagnosis: true, plan: true },
     });
     if (!review) throw new ApiError(404, "Progress review not found");
     if (review.status === "COMPLETED") throw new ApiError(409, "Review already completed");
@@ -337,12 +362,12 @@ export async function completeProgressReviewTx(opts: {
     }
 
     // Reset the review cycle counter (Business Rule 9)
-    const episode = await tx.treatmentEpisode.update({
-      where: { id: review.episodeId },
+    const diagnosis = await tx.diagnosis.update({
+      where: { id: review.diagnosisId },
       data: { sessionsSinceReview: 0, reviewDue: false, status: review.decision === "DISCHARGE" ? "UNDER_REVIEW" : "ACTIVE_TREATMENT" },
     });
 
-    return { review: updated, episode };
+    return { review: updated, diagnosis };
   });
 
   await audit({
@@ -358,7 +383,7 @@ export async function completeProgressReviewTx(opts: {
   return result;
 }
 
-// ---- Discharge completion (Business Rule 15: closes episode, not patient) ----
+// ---- Discharge completion (Business Rule 15: closes the diagnosis (case), not the patient) ----
 // NOTE: audit runs AFTER the transaction — a global-db write inside an interactive
 // transaction deadlocks on SQLite (single writer) and forces the tx to time out (P2028).
 export async function completeDischargeTx(opts: {
@@ -371,7 +396,7 @@ export async function completeDischargeTx(opts: {
   const result = await db.$transaction(async (tx) => {
     const discharge = await tx.discharge.findUnique({
       where: { id: opts.dischargeId },
-      include: { episode: true },
+      include: { diagnosis: true },
     });
     if (!discharge) throw new ApiError(404, "Discharge record not found");
     if (discharge.status === "COMPLETED") throw new ApiError(409, "Discharge already completed");
@@ -381,20 +406,21 @@ export async function completeDischargeTx(opts: {
       data: { ...opts.updates, status: "COMPLETED", completedAt: new Date() } as never,
     });
 
-    await tx.treatmentEpisode.update({
-      where: { id: discharge.episodeId },
+    await tx.diagnosis.update({
+      where: { id: discharge.diagnosisId },
       data: { status: "DISCHARGED", closedDate: new Date() },
     });
 
     return { discharge: updated, reason: discharge.reason };
   });
+  await syncUpcomingSession(result.discharge.diagnosisId);
 
   // Note: outstanding payments intentionally do NOT block discharge (Business Rule 16)
   await audit({
     clinicId: opts.clinicId,
     userId: opts.userId,
     userName: opts.userName,
-    action: "EPISODE_DISCHARGED",
+    action: "DIAGNOSIS_DISCHARGED",
     entityType: "Discharge",
     entityId: opts.dischargeId,
     newValues: { reason: result.reason },
@@ -403,28 +429,45 @@ export async function completeDischargeTx(opts: {
   return { discharge: result.discharge };
 }
 
+/** A session can be treated by any physiotherapist in the clinic. */
+export async function assertTherapist(therapistId: string, clinicId: string) {
+  const therapist = await db.staffProfile.findFirst({ where: { id: therapistId, clinicId }, select: { isTherapist: true } });
+  if (!therapist) throw new ApiError(404, "Therapist not found");
+  if (!therapist.isTherapist) throw new ApiError(400, "Selected staff member is not a physiotherapist");
+}
+
 /**
- * One therapist per patient: the episode owns the assignment and Patient.assignedTherapistId is derived from it.
- * When a session/assessment/appointment is saved with a different therapist than the episode's current one,
- * the episode (and therefore the patient) is transferred to the new therapist. Past records keep their therapist.
+ * One therapist per patient: Patient.assignedTherapistId is derived from the patient's open diagnoses (or draft assessment).
+ * When an assessment is saved with a different therapist than the patient's current one, the patient's
+ * open diagnoses are transferred to the new therapist. Sessions and appointments never change it.
  */
-export async function transferEpisodeTherapist(
-  episode: { id: string; patientId: string; therapistId: string | null },
+export async function transferPatientTherapist(
+  patientId: string,
   therapistId: string,
   actor: { clinicId: string; userId?: string; name?: string },
 ) {
-  if (episode.therapistId === therapistId) return false;
-  await db.treatmentEpisode.update({ where: { id: episode.id }, data: { therapistId } });
-  await audit({
-    clinicId: actor.clinicId,
-    userId: actor.userId,
-    userName: actor.name,
-    action: "EPISODE_THERAPIST_TRANSFERRED",
-    entityType: "TreatmentEpisode",
-    entityId: episode.id,
-    previousValues: { therapistId: episode.therapistId },
-    newValues: { therapistId },
+  const stale = await db.diagnosis.findMany({
+    where: { patientId, status: { in: OPEN_DIAGNOSIS_STATUSES }, therapistId: { not: therapistId } },
+    select: { id: true, therapistId: true },
   });
-  await syncPatientStatus(episode.patientId);
+  if (stale.length === 0) {
+    // nothing to move, but a draft assessment may be the only thing carrying the assignment
+    await syncPatientStatus(patientId);
+    return false;
+  }
+  await db.diagnosis.updateMany({ where: { id: { in: stale.map((d) => d.id) } }, data: { therapistId } });
+  for (const d of stale) {
+    await audit({
+      clinicId: actor.clinicId,
+      userId: actor.userId,
+      userName: actor.name,
+      action: "DIAGNOSIS_THERAPIST_TRANSFERRED",
+      entityType: "Diagnosis",
+      entityId: d.id,
+      previousValues: { therapistId: d.therapistId },
+      newValues: { therapistId },
+    });
+  }
+  await syncPatientStatus(patientId);
   return true;
 }

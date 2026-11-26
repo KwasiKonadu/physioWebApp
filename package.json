@@ -16,8 +16,6 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:deploy": "prisma migrate deploy",
     "db:admin": "tsx prisma/create-admin.ts",
-    "db:backfill-therapists": "tsx prisma/backfill-episode-therapists.ts",
-    "db:backfill-therapists:prod": "node --env-file=.env.production node_modules/tsx/dist/cli.mjs prisma/backfill-episode-therapists.ts",
     "db:admin:prod": "node --env-file=.env.production node_modules/tsx/dist/cli.mjs prisma/create-admin.ts",
     "db:deploy:prod": "node --env-file=.env.production node_modules/prisma/build/index.js migrate deploy"
   },

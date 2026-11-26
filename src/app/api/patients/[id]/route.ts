@@ -39,14 +39,24 @@ async function loadBundle(id: string, clinicId: string) {
   });
   if (!patient) throw new ApiError(404, "Patient not found");
 
-  const [episodes, appointments, patientPackages, invoices, sessionCount, sessionCompleted, assessmentCount, openInvoices, lastPayment] =
+  const [diagnoses, assessments, appointments, patientPackages, invoices, sessionCount, sessionCompleted, assessmentCount, openInvoices, lastPayment] =
     await Promise.all([
-      db.treatmentEpisode.findMany({
+      db.diagnosis.findMany({
         where: { patientId: id },
-        orderBy: { openedDate: "desc" },
+        orderBy: { diagnosisDate: "desc" },
         include: {
           therapist: { select: { id: true, firstName: true, lastName: true } },
-          _count: { select: { sessions: true, assessments: true, plans: true, reviews: true, appointments: true, diagnoses: true } },
+          assessment: { select: { id: true, status: true, assessmentDate: true } },
+          _count: { select: { sessions: true, plans: true, reviews: true, appointments: true } },
+        },
+      }),
+      db.assessment.findMany({
+        where: { patientId: id },
+        orderBy: { assessmentDate: "desc" },
+        take: 20,
+        select: {
+          id: true, status: true, assessmentDate: true, completedAt: true, therapistId: true, primaryComplaint: true, bodyPart: true, correctedFromId: true,
+          diagnoses: { select: { id: true, title: true, status: true, provisional: true }, orderBy: { createdAt: "asc" } },
         },
       }),
       db.appointment.findMany({
@@ -55,7 +65,7 @@ async function loadBundle(id: string, clinicId: string) {
         take: 20,
         include: {
           therapist: { select: { id: true, firstName: true, lastName: true } },
-          episode: { select: { id: true, title: true, episodeNumber: true } },
+          diagnosis: { select: { id: true, title: true } },
         },
       }),
       db.patientPackage.findMany({
@@ -72,13 +82,13 @@ async function loadBundle(id: string, clinicId: string) {
         take: 20,
         select: {
           id: true, invoiceNumber: true, status: true, arrangement: true,
-          totalCents: true, paidCents: true, insuranceCoveredCents: true, issuedAt: true, dueDate: true, episodeId: true,
+          totalCents: true, paidCents: true, insuranceCoveredCents: true, issuedAt: true, dueDate: true, diagnosisId: true,
           claim: { select: { id: true, claimNumber: true, status: true, claimedCents: true, approvedCents: true } },
         },
       }),
       db.therapySession.count({ where: { patientId: id } }),
       db.therapySession.count({ where: { patientId: id, status: "COMPLETED" } }),
-      db.assessment.count({ where: { episode: { patientId: id } } }),
+      db.assessment.count({ where: { patientId: id } }),
       db.invoice.aggregate({
         where: { patientId: id, status: { in: ["UNPAID", "PARTIAL"] } },
         _count: { _all: true },
@@ -121,10 +131,11 @@ async function loadBundle(id: string, clinicId: string) {
     consents: patient.consents,
     referrals: patient.referrals,
     insurances: patient.insurances,
-    episodes: episodes.map((e) => ({
+    diagnoses: diagnoses.map((e) => ({
       ...e,
       holdHistory: parseJson(e.holdHistory, HOLD_ENTRY_FALLBACK),
     })),
+    assessments,
     appointments,
     patientPackages,
     invoices,
@@ -134,9 +145,9 @@ async function loadBundle(id: string, clinicId: string) {
       lastPayment,
     },
     stats: {
-      episodes: episodes.length,
-      openEpisodes: episodes.filter((e) =>
-        ["AWAITING_ASSESSMENT", "ASSESSMENT_IN_PROGRESS", "AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"].includes(e.status)
+      diagnoses: diagnoses.length,
+      openDiagnoses: diagnoses.filter((e) =>
+        ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"].includes(e.status)
       ).length,
       sessions: sessionCount,
       sessionsCompleted: sessionCompleted,
@@ -148,33 +159,33 @@ async function loadBundle(id: string, clinicId: string) {
 
 /**
  * Lightweight patient lookup for forms (booking, plans, assessments, invoices): identity, insurance
- * memberships and episodes only — 2 queries instead of the 10 behind the full profile bundle.
+ * memberships and diagnoses only — 2 queries instead of the 10 behind the full profile bundle.
  */
 async function loadSummary(id: string, clinicId: string) {
-  const [patient, episodes] = await Promise.all([
+  const [patient, diagnoses] = await Promise.all([
     db.patient.findFirst({
       where: { id, clinicId },
       select: {
         id: true, patientCode: true, firstName: true, middleName: true, lastName: true, phone: true,
-        currentStatus: true, paymentArrangement: true,
+        currentStatus: true, paymentArrangement: true, assignedTherapistId: true,
         insurances: {
           orderBy: { createdAt: "desc" },
           include: { provider: { select: { id: true, name: true, code: true, coveragePercent: true } } },
         },
       },
     }),
-    db.treatmentEpisode.findMany({
+    db.diagnosis.findMany({
       where: { patientId: id, clinicId },
-      orderBy: { openedDate: "desc" },
+      orderBy: { diagnosisDate: "desc" },
       select: {
-        id: true, title: true, status: true, episodeNumber: true, openedDate: true,
+        id: true, title: true, status: true, diagnosisDate: true,
         therapist: { select: { id: true, firstName: true, lastName: true } },
       },
     }),
   ]);
   if (!patient) throw new ApiError(404, "Patient not found");
   const { insurances, ...rest } = patient;
-  return { patient: rest, insurances, episodes };
+  return { patient: rest, insurances, diagnoses };
 }
 
 // ---- GET (?view=summary for the lightweight form lookup, otherwise the full profile bundle) ----

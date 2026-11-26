@@ -49,23 +49,23 @@ export const GET = route(async (req) => {
   const payTo = new Date(Math.max(end.getTime(), chartEnd.getTime()));
 
   const [
-    totalPatients, newPatients, activeEpisodes, todaysAppointmentsCount,
-    completedSessions, reviewsDueCount, reviewsDueEpisodes, outstandingAgg, periodPayments,
-    todaysAppointments, upcoming, activeEpisodeList, recentlyDischarged,
+    totalPatients, newPatients, activeDiagnoses, todaysAppointmentsCount,
+    completedSessions, reviewsDueCount, reviewsDueDiagnoses, outstandingAgg, periodPayments,
+    todaysAppointments, upcoming, activeDiagnosisList, recentlyDischarged,
     recentPayments, recentRegistrations, recentSessions, recentAudit,
     chartAppointments, chartSessions, chartPatients,
   ] = await Promise.all([
     db.patient.count({ where: { clinicId: auth.clinicId } }),
     db.patient.count({ where: { clinicId: auth.clinicId, createdAt: { gte: start, lte: end } } }),
-    db.treatmentEpisode.count({ where: { clinicId: auth.clinicId, status: { in: ["ACTIVE_TREATMENT", "AWAITING_PLAN", "UNDER_REVIEW", "ASSESSMENT_IN_PROGRESS"] } } }),
+    db.diagnosis.count({ where: { clinicId: auth.clinicId, status: { in: ["ACTIVE_TREATMENT", "AWAITING_PLAN", "UNDER_REVIEW"] } } }),
     db.appointment.count({ where: { clinicId: auth.clinicId, date: { gte: day0, lte: dayEnd }, status: { notIn: ["CANCELLED", "NO_SHOW"] } } }),
     db.therapySession.count({ where: { clinicId: auth.clinicId, status: "COMPLETED", date: { gte: start, lte: end } } }),
-    db.treatmentEpisode.count({ where: { clinicId: auth.clinicId, reviewDue: true } }),
-    db.treatmentEpisode.findMany({
+    db.diagnosis.count({ where: { clinicId: auth.clinicId, reviewDue: true } }),
+    db.diagnosis.findMany({
       relationLoadStrategy: "join",
       where: { clinicId: auth.clinicId, reviewDue: true },
       take: 6,
-      orderBy: { openedDate: "asc" },
+      orderBy: { diagnosisDate: "asc" },
       include: {
         patient: { select: { id: true, firstName: true, lastName: true, patientCode: true, phone: true } },
         therapist: { select: { firstName: true, lastName: true } },
@@ -90,7 +90,7 @@ export const GET = route(async (req) => {
       include: {
         patient: { select: { id: true, firstName: true, lastName: true, patientCode: true } },
         therapist: { select: { id: true, firstName: true, lastName: true } },
-        episode: { select: { id: true, title: true } },
+        diagnosis: { select: { id: true, title: true } },
       },
     }),
     db.appointment.findMany({
@@ -103,7 +103,7 @@ export const GET = route(async (req) => {
         therapist: { select: { id: true, firstName: true, lastName: true } },
       },
     }),
-    db.treatmentEpisode.findMany({
+    db.diagnosis.findMany({
       relationLoadStrategy: "join",
       where: { clinicId: auth.clinicId, status: { in: ["ACTIVE_TREATMENT", "AWAITING_PLAN", "UNDER_REVIEW"] } },
       orderBy: { updatedAt: "desc" },
@@ -113,7 +113,7 @@ export const GET = route(async (req) => {
         therapist: { select: { firstName: true, lastName: true } },
       },
     }),
-    db.treatmentEpisode.findMany({
+    db.diagnosis.findMany({
       relationLoadStrategy: "join",
       where: { clinicId: auth.clinicId, status: "DISCHARGED" },
       orderBy: { closedDate: "desc" },
@@ -141,7 +141,7 @@ export const GET = route(async (req) => {
       include: {
         patient: { select: { firstName: true, lastName: true, patientCode: true } },
         therapist: { select: { firstName: true, lastName: true } },
-        episode: { select: { title: true } },
+        diagnosis: { select: { title: true } },
       },
     }),
     db.auditLog.findMany({
@@ -213,7 +213,7 @@ export const GET = route(async (req) => {
     metrics: {
       totalPatients,
       newPatients,
-      activeEpisodes,
+      activeDiagnoses,
       todaysAppointments: todaysAppointmentsCount,
       completedSessions,
       reviewsDue: reviewsDueCount,
@@ -222,28 +222,28 @@ export const GET = route(async (req) => {
       revenueCollectedCents: periodTotal,
     },
     revenue: { paygCents: payg, packageCents: pkg, insuranceCents: ins },
-    reviewsDue: reviewsDueEpisodes.map((e) => ({
+    reviewsDue: reviewsDueDiagnoses.map((e) => ({
       id: e.id, patientId: e.patient.id, patientName: `${e.patient.firstName} ${e.patient.lastName}`,
-      patientCode: e.patient.patientCode, episodeTitle: e.title, sessionsSinceReview: e.sessionsSinceReview,
+      patientCode: e.patient.patientCode, diagnosisTitle: e.title, sessionsSinceReview: e.sessionsSinceReview,
       threshold: e.reviewThreshold, therapist: e.therapist ? `${e.therapist.firstName} ${e.therapist.lastName}` : "—",
     })),
     todaysAppointments: todaysAppointments.map((a) => ({
       id: a.id, patientId: a.patient.id, patientName: `${a.patient.firstName} ${a.patient.lastName}`,
       patientCode: a.patient.patientCode, time: a.startMin, status: a.status, purpose: a.purpose,
-      therapist: a.therapist ? `${a.therapist.firstName} ${a.therapist.lastName}` : "—", episodeTitle: a.episode?.title || null,
+      therapist: a.therapist ? `${a.therapist.firstName} ${a.therapist.lastName}` : "—", diagnosisTitle: a.diagnosis?.title || null,
     })),
     upcomingAppointments: upcoming.map((a) => ({
       id: a.id, patientId: a.patient.id, patientName: `${a.patient.firstName} ${a.patient.lastName}`,
       date: a.date, time: a.startMin, status: a.status,
       therapist: a.therapist ? `${a.therapist.firstName} ${a.therapist.lastName}` : "—",
     })),
-    activeEpisodesList: activeEpisodeList.map((e) => ({
+    activeDiagnosesList: activeDiagnosisList.map((e) => ({
       id: e.id, patientId: e.patient.id, patientName: `${e.patient.firstName} ${e.patient.lastName}`,
       patientCode: e.patient.patientCode, title: e.title, status: e.status, sessions: e.totalCompletedSessions,
       sinceReview: e.sessionsSinceReview, threshold: e.reviewThreshold,
       therapist: e.therapist ? `${e.therapist.firstName} ${e.therapist.lastName}` : "—",
     })),
-    overdueForReview: reviewsDueEpisodes.slice(0, 5).map((e) => ({
+    overdueForReview: reviewsDueDiagnoses.slice(0, 5).map((e) => ({
       id: e.id, patientId: e.patient.id, patientName: `${e.patient.firstName} ${e.patient.lastName}`,
       sessionsSinceReview: e.sessionsSinceReview, threshold: e.reviewThreshold,
     })),
@@ -258,7 +258,7 @@ export const GET = route(async (req) => {
         amountCents: p.amountCents, method: p.method, date: p.paidAt,
       })),
       sessions: recentSessions.map((s) => ({
-        id: s.id, patient: `${s.patient.firstName} ${s.patient.lastName}`, episode: s.episode?.title || "",
+        id: s.id, patient: `${s.patient.firstName} ${s.patient.lastName}`, diagnosis: s.diagnosis?.title || "",
         therapist: s.therapist ? `${s.therapist.firstName} ${s.therapist.lastName}` : "—", date: s.completedAt || s.date,
       })),
       audit: recentAudit.map((a) => ({ id: a.id, action: a.action, userName: a.userName, date: a.createdAt, entityType: a.entityType })),

@@ -26,15 +26,15 @@ function deg(v: number | null | undefined): string {
 /**
  * Build the read-only clinical context (baseline) for a review/discharge form:
  * - latest COMPLETED assessment (pain, ROM, strength, functional, vitals, findings)
- * - active diagnoses
- * - current treatment plan (latest version) with objectives + milestones + interventions
+ * - the diagnosis (case) under review
+ * - current treatment plan (latest version) with objectives + interventions
  * - previous COMPLETED reviews (for current-baseline chaining)
  * - comparison rows prefilled from assessment, `current` chained from latest completed review
  * - patient outstanding invoice summary (informational only — never blocks discharge)
  */
-export async function buildClinicalBaseline(episodeId: string, clinicId: string) {
-  const episode = await db.treatmentEpisode.findFirst({
-    where: { id: episodeId, clinicId },
+export async function buildClinicalBaseline(diagnosisId: string, clinicId: string) {
+  const diagnosis = await db.diagnosis.findFirst({
+    where: { id: diagnosisId, clinicId },
     include: {
       patient: {
         select: {
@@ -43,26 +43,21 @@ export async function buildClinicalBaseline(episodeId: string, clinicId: string)
         },
       },
       therapist: { select: { id: true, firstName: true, lastName: true, jobTitle: true } },
-      assessments: {
-        where: { status: "COMPLETED" },
-        orderBy: { assessmentDate: "desc" },
-        take: 1,
-        include: { romMeasurements: true, strengthMeasurements: true, functionalItems: true },
-      },
-      diagnoses: { where: { status: "ACTIVE" }, orderBy: { diagnosisDate: "desc" } },
+      // the baseline is the assessment this diagnosis was made in
+      assessment: { include: { romMeasurements: true, strengthMeasurements: true, functionalItems: true } },
       plans: {
         orderBy: { version: "desc" },
         take: 1,
-        include: { objectives: { orderBy: { id: "asc" } }, milestones: { orderBy: { id: "asc" } }, interventions: { orderBy: { id: "asc" } } },
+        include: { objectives: { orderBy: { id: "asc" } }, interventions: { orderBy: { id: "asc" } } },
       },
       reviews: { where: { status: "COMPLETED" }, orderBy: { reviewDate: "desc" }, take: 5 },
     },
   });
-  if (!episode) throw new ApiError(404, "Treatment episode not found");
+  if (!diagnosis) throw new ApiError(404, "Diagnosis not found");
 
-  const assessment = episode.assessments[0] || null;
-  const latestReview = episode.reviews[0] || null;
-  const previousReviews = episode.reviews.map((r) => ({
+  const assessment = diagnosis.assessment.status === "COMPLETED" ? diagnosis.assessment : null;
+  const latestReview = diagnosis.reviews[0] || null;
+  const previousReviews = diagnosis.reviews.map((r) => ({
     id: r.id,
     reviewDate: r.reviewDate,
     decision: r.decision,
@@ -128,7 +123,7 @@ export async function buildClinicalBaseline(episodeId: string, clinicId: string)
 
   // ---- Outstanding balance (informational only) ----
   const unpaidInvoices = await db.invoice.findMany({
-    where: { patientId: episode.patientId, clinicId, status: { in: ["UNPAID", "PARTIAL"] } },
+    where: { patientId: diagnosis.patientId, clinicId, status: { in: ["UNPAID", "PARTIAL"] } },
     select: { invoiceNumber: true, status: true, totalCents: true, paidCents: true },
     orderBy: { issuedAt: "desc" },
     take: 10,
@@ -137,18 +132,21 @@ export async function buildClinicalBaseline(episodeId: string, clinicId: string)
 
   const a = assessment;
   return {
-    episode: {
-      id: episode.id,
-      title: episode.title,
-      status: episode.status,
-      openedDate: episode.openedDate,
-      totalCompletedSessions: episode.totalCompletedSessions,
-      sessionsSinceReview: episode.sessionsSinceReview,
-      reviewThreshold: episode.reviewThreshold,
-      reviewDue: episode.reviewDue,
+    diagnosis: {
+      id: diagnosis.id,
+      title: diagnosis.title,
+      status: diagnosis.status,
+      diagnosisDate: diagnosis.diagnosisDate,
+      category: diagnosis.category,
+      bodyPart: diagnosis.bodyPart,
+      affectedSide: diagnosis.affectedSide,
+      totalCompletedSessions: diagnosis.totalCompletedSessions,
+      sessionsSinceReview: diagnosis.sessionsSinceReview,
+      reviewThreshold: diagnosis.reviewThreshold,
+      reviewDue: diagnosis.reviewDue,
     },
-    patient: episode.patient,
-    therapist: episode.therapist,
+    patient: diagnosis.patient,
+    therapist: diagnosis.therapist,
     assessment: a
       ? {
           id: a.id,
@@ -182,29 +180,26 @@ export async function buildClinicalBaseline(episodeId: string, clinicId: string)
           functional: a.functionalItems.map((f) => ({ activity: f.activity, difficulty: f.difficulty, label: FUNCTIONAL_DIFFICULTY_LABELS[f.difficulty] || "—", notes: f.notes })),
         }
       : null,
-    diagnoses: episode.diagnoses.map((d) => ({
+    diagnoses: [diagnosis].map((d) => ({
       id: d.id, title: d.title, category: d.category, bodyPart: d.bodyPart, affectedSide: d.affectedSide,
       severity: d.severity, explanation: d.explanation, diagnosisDate: d.diagnosisDate,
     })),
-    plan: episode.plans[0]
+    plan: diagnosis.plans[0]
       ? {
-          id: episode.plans[0].id,
-          version: episode.plans[0].version,
-          status: episode.plans[0].status,
-          sessionsPerWeek: episode.plans[0].sessionsPerWeek,
-          expectedTotalSessions: episode.plans[0].expectedTotalSessions,
-          sessionDurationMin: episode.plans[0].sessionDurationMin,
-          startDate: episode.plans[0].startDate,
-          endDate: episode.plans[0].endDate,
-          objectives: episode.plans[0].objectives.map((o) => ({
+          id: diagnosis.plans[0].id,
+          version: diagnosis.plans[0].version,
+          status: diagnosis.plans[0].status,
+          sessionsPerWeek: diagnosis.plans[0].sessionsPerWeek,
+          expectedTotalSessions: diagnosis.plans[0].expectedTotalSessions,
+          sessionDurationMin: diagnosis.plans[0].sessionDurationMin,
+          startDate: diagnosis.plans[0].startDate,
+          endDate: diagnosis.plans[0].endDate,
+          objectives: diagnosis.plans[0].objectives.map((o) => ({
             id: o.id, description: o.description, baseline: o.baseline, target: o.target,
-            unit: o.unit, priority: o.priority, status: o.status, expectedDate: o.expectedDate,
+            unit: o.unit, priority: o.priority, status: o.status, expectedDate: o.expectedDate, timeline: o.timeline,
           })),
-          milestones: episode.plans[0].milestones.map((m) => ({
-            id: m.id, description: m.description, expectedDate: m.expectedDate, status: m.status, notes: m.notes,
-          })),
-          interventions: episode.plans[0].interventions.map((i) => ({
-            id: i.id, name: i.name, description: i.description, frequency: i.frequency, duration: i.duration, instructions: i.instructions,
+          interventions: diagnosis.plans[0].interventions.map((i) => ({
+            id: i.id, name: i.name, description: i.description, frequency: i.frequency, duration: i.duration, instructions: i.instructions, targetArea: i.targetArea, intensity: i.intensity,
           })),
         }
       : null,

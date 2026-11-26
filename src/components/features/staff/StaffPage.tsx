@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { PERMS, EMPLOYMENT_STATUSES, labelize } from "@/lib/constants";
-import { TopBarTitle } from "@/components/templates/topbar-slots";
 import { PageHeader } from "@/components/molecules/page-header";
 import { StatCard } from "@/components/molecules/stat-card";
 import { DataTable } from "@/components/molecules/data-table";
@@ -203,7 +202,6 @@ export default function StaffPage() {
 
   return (
     <div>
-      <TopBarTitle><h1 className="truncate text-lg font-semibold text-navy-800">Staff management</h1></TopBarTitle>
       <PageHeader
         title="Staff"
         description="Staff profiles, employment status and therapist remuneration"

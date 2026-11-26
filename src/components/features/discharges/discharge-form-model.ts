@@ -56,7 +56,7 @@ export function buildDefaults(data: DischargeDetailResponse, signatureFallback: 
 
 export function objectiveSummary(baseline: DischargeDetailResponse["baseline"]): string {
   const objectives = baseline.plan?.objectives || [];
-  if (objectives.length === 0) return "No plan objectives were defined for this episode.";
+  if (objectives.length === 0) return "No plan objectives were defined for this diagnosis.";
   const achieved = objectives.filter((o) => o.status === "ACHIEVED").length;
   const nla = objectives.filter((o) => o.status === "NLA").length;
   const notAchieved = objectives.filter((o) => o.status === "NOT_ACHIEVED").length;

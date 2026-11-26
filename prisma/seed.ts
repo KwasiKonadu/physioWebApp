@@ -3,6 +3,7 @@
  * Dates are generated relative to "now" so dashboard/calendar always show live data.
  * Demo login password for all users: demo1234
  */
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { scryptSync, randomBytes } from "crypto";
 
@@ -59,7 +60,6 @@ async function main() {
   await db.strengthMeasurement.deleteMany();
   await db.romMeasurement.deleteMany();
   await db.assessment.deleteMany();
-  await db.treatmentEpisode.deleteMany();
   await db.patientReferral.deleteMany();
   await db.patientConsent.deleteMany();
   await db.medicalHistoryEntry.deleteMany();
@@ -223,14 +223,14 @@ async function main() {
   const p6 = await patient({ first: "Efia", last: "Nyarko", dob: "1998-03-25", gender: "FEMALE", phone: "+233 27 654 3210", arrangement: "PACKAGE", therapistId: stAkosua.id, daysAgo: 70, status: "DISCHARGED", occupation: "Athlete", email: "efia.nyarko@outlook.com" });
   const p7 = await patient({ first: "Nana", middle: "Yaw", last: "Amponsah", dob: "1988-12-14", gender: "MALE", phone: "+233 24 567 8901", arrangement: "INSURANCE", therapistId: stAkosua.id, daysAgo: 40, status: "IN_TREATMENT", occupation: "Sales Manager" });
   const p8 = await patient({ first: "Adwoa", last: "Agyeman", dob: "2001-06-08", gender: "FEMALE", phone: "+233 55 111 2233", arrangement: "PAYG", daysAgo: 3, status: "AWAITING_ASSESSMENT", occupation: "Student" });
-  const p9 = await patient({ first: "Kwesi", last: "Nyantakyi", dob: "1974-08-21", gender: "MALE", phone: "+233 24 222 3344", arrangement: "PAYG", daysAgo: 2, status: "NO_EPISODE", occupation: "Driver" });
+  const p9 = await patient({ first: "Kwesi", last: "Nyantakyi", dob: "1974-08-21", gender: "MALE", phone: "+233 24 222 3344", arrangement: "PAYG", daysAgo: 2, status: "AWAITING_ASSESSMENT", occupation: "Driver" });
   const p10 = await patient({ first: "Ama", last: "Darkoa", dob: "1980-02-17", gender: "FEMALE", phone: "+233 20 333 4455", arrangement: "PACKAGE", therapistId: stEfua.id, daysAgo: 65, status: "IN_TREATMENT", occupation: "Nurse" });
   const p11 = await patient({ first: "Kojo", last: "Antwi", dob: "1952-05-11", gender: "MALE", phone: "+233 26 444 5566", arrangement: "PAYG", therapistId: stYaw.id, daysAgo: 55, status: "IN_TREATMENT", occupation: "Retired" });
   const p12 = await patient({ first: "Esi", last: "Awuni", dob: "1983-10-03", gender: "FEMALE", phone: "+233 55 555 6677", arrangement: "INSURANCE", therapistId: stAkosua.id, daysAgo: 33, status: "IN_TREATMENT", occupation: "Software Developer", email: "esi.awuni@gmail.com" });
-  const p13 = await patient({ first: "Fifi", last: "Baffour", dob: "1990-01-27", gender: "MALE", phone: "+233 24 666 7788", arrangement: "PAYG", daysAgo: 48, status: "NO_EPISODE", occupation: "Graphic Designer" });
+  const p13 = await patient({ first: "Fifi", last: "Baffour", dob: "1990-01-27", gender: "MALE", phone: "+233 24 666 7788", arrangement: "PAYG", daysAgo: 48, status: "AWAITING_ASSESSMENT", occupation: "Graphic Designer" });
   const p14 = await patient({ first: "Maame", last: "Gyamfia", dob: "1969-09-09", gender: "FEMALE", phone: "+233 20 777 8899", arrangement: "PAYG", therapistId: stYaw.id, daysAgo: 7, status: "AWAITING_ASSESSMENT", occupation: "Trader" });
   const p15 = await patient({ first: "Kweku", last: "Asamoah", dob: "1949-03-15", gender: "MALE", phone: "+233 26 888 9900", arrangement: "PACKAGE", therapistId: stEfua.id, daysAgo: 58, status: "IN_TREATMENT", occupation: "Retired Teacher" });
-  const p16 = await patient({ first: "Josephine", last: "Lartey", dob: "1995-12-01", gender: "FEMALE", phone: "+233 55 999 0011", arrangement: "PAYG", daysAgo: 5, status: "NO_EPISODE", email: "j.lartey@gmail.com", occupation: "Marketing Officer" });
+  const p16 = await patient({ first: "Josephine", last: "Lartey", dob: "1995-12-01", gender: "FEMALE", phone: "+233 55 999 0011", arrangement: "PAYG", daysAgo: 5, status: "AWAITING_ASSESSMENT", email: "j.lartey@gmail.com", occupation: "Marketing Officer" });
 
   // Emergency contacts
   const ec = (patientId: string, fullName: string, relationship: string, phone: string, kin = false) =>
@@ -268,21 +268,14 @@ async function main() {
   await ref(p16.id, "DOCTOR", "Dr. Forson", "Lekma Hospital", 5);
   await ref(p6.id, "PROFESSIONAL", "Coach Adjei", "Accra Hearts of Oak FC", 70);
 
-  // ================= EPISODES =================
-  let epSeq = 0;
-  const episode = async (o: { patientId: string; title: string; status: string; therapistId: string; daysAgo: number; closedAfterDays?: number; totalSessions?: number; sinceReview?: number; reviewDue?: boolean; holdHistory?: unknown[] }) => {
-    epSeq++;
-    return db.treatmentEpisode.create({
-      data: {
-        clinicId: clinic.id, patientId: o.patientId, episodeNumber: epSeq,
-        title: o.title, status: o.status, therapistId: o.therapistId,
-        openedDate: d(-o.daysAgo), closedDate: o.closedAfterDays ? d(-o.closedAfterDays) : null,
-        totalCompletedSessions: o.totalSessions || 0, sessionsSinceReview: o.sinceReview || 0,
-        reviewThreshold: 15, reviewDue: o.reviewDue || false,
-        holdHistory: JSON.stringify(o.holdHistory || []),
-        branchId: branchMain.id,
-      },
-    });
+  // ================= CASES (a case = a diagnosis; its lifecycle fields live on the Diagnosis) =================
+  type CaseSpec = { id: string; patientId: string; title: string; status: string; therapistId: string; daysAgo: number; closedAfterDays?: number; totalSessions?: number; sinceReview?: number; reviewDue?: boolean; holdHistory?: unknown[] };
+  const cases = new Map<string, CaseSpec>();
+  const assessmentIdByCase = new Map<string, string>();
+  const episode = async (o: Omit<CaseSpec, "id">) => {
+    const spec: CaseSpec = { id: `dx_${randomUUID()}`, ...o };
+    cases.set(spec.id, spec);
+    return spec;
   };
 
   const e1 = await episode({ patientId: p1.id, title: "Chronic lower back pain (L4-L5)", status: "ACTIVE_TREATMENT", therapistId: stAkosua.id, daysAgo: 115, totalSessions: 11, sinceReview: 8 });
@@ -310,10 +303,10 @@ async function main() {
     functional?: { activity: string; difficulty: number }[];
     vitals?: { bloodPressure?: string; heartRate?: number; temperature?: number; weightKg?: number; heightCm?: number; oxygenSaturation?: number };
     findings: string; impairments: string; impression: string;
-  }) =>
-    db.assessment.create({
+  }) => {
+    const created = await db.assessment.create({
       data: {
-        clinicId: clinic.id, episodeId: o.episodeId, therapistId: o.therapistId,
+        clinicId: clinic.id, patientId: cases.get(o.episodeId)!.patientId, therapistId: o.therapistId,
         assessmentDate: d(-o.daysAgo), status: o.status || "COMPLETED",
         primaryComplaint: o.complaint, bodyPart: o.bodyPart, affectedSide: o.side,
         duration: o.duration, onset: o.onset, cause: o.cause,
@@ -334,6 +327,9 @@ async function main() {
         functionalItems: { create: (o.functional || []).map((f) => ({ activity: f.activity, difficulty: f.difficulty })) },
       },
     });
+    assessmentIdByCase.set(o.episodeId, created.id);
+    return created;
+  };
 
   await assessment({
     episodeId: e1.id, therapistId: stAkosua.id, daysAgo: 112,
@@ -461,8 +457,15 @@ async function main() {
   });
 
   // ================= DIAGNOSES =================
-  const diag = (o: { episodeId: string; therapistId: string; title: string; category: string; bodyPart: string; side: string; severity: string; explanation: string; provisional?: boolean; daysAgo: number }) =>
-    db.diagnosis.create({ data: { clinicId: clinic.id, episodeId: o.episodeId, title: o.title, category: o.category, bodyPart: o.bodyPart, affectedSide: o.side, severity: o.severity, explanation: o.explanation, provisional: o.provisional || false, diagnosisDate: d(-o.daysAgo), therapistId: o.therapistId, status: "ACTIVE" } });
+  const diag = async (o: { episodeId: string; therapistId: string; title: string; category: string; bodyPart: string; side: string; severity: string; explanation: string; provisional?: boolean; daysAgo: number }) => {
+    // a diagnosis is always made inside an assessment — give the case a minimal completed one when the seed has none
+    if (!assessmentIdByCase.has(o.episodeId)) {
+      const spec = cases.get(o.episodeId)!;
+      const a = await db.assessment.create({ data: { clinicId: clinic.id, patientId: spec.patientId, therapistId: o.therapistId, assessmentDate: d(-o.daysAgo), status: "COMPLETED", completedAt: d(-o.daysAgo + 1), primaryComplaint: o.title, bodyPart: o.bodyPart, affectedSide: o.side, clinicalImpression: o.title, therapistSignature: "Signed electronically" } });
+      assessmentIdByCase.set(o.episodeId, a.id);
+    }
+    return db.diagnosis.create({ data: { id: o.episodeId, clinicId: clinic.id, patientId: cases.get(o.episodeId)!.patientId, assessmentId: assessmentIdByCase.get(o.episodeId)!, branchId: branchMain.id, status: cases.get(o.episodeId)!.status, closedDate: cases.get(o.episodeId)!.closedAfterDays ? d(-cases.get(o.episodeId)!.closedAfterDays!) : null, totalCompletedSessions: cases.get(o.episodeId)!.totalSessions || 0, sessionsSinceReview: cases.get(o.episodeId)!.sinceReview || 0, reviewDue: cases.get(o.episodeId)!.reviewDue || false, holdHistory: JSON.stringify(cases.get(o.episodeId)!.holdHistory || []), reviewThreshold: 15, title: o.title, category: o.category, bodyPart: o.bodyPart, affectedSide: o.side, severity: o.severity, explanation: o.explanation, provisional: o.provisional || false, diagnosisDate: d(-o.daysAgo), therapistId: o.therapistId } });
+  };
 
   await diag({ episodeId: e1.id, therapistId: stAkosua.id, title: "Lumbar disc herniation with radiculopathy (L4-L5, left)", category: "MUSCULOSKELETAL", bodyPart: "Lumbar spine", side: "LEFT", severity: "MODERATE", explanation: "Clinical presentation and physical examination consistent with L4-L5 discogenic pain with left radiculopathy. MRI recommended if symptoms persist beyond 8 weeks of conservative care.", daysAgo: 112 });
   await diag({ episodeId: e2.id, therapistId: stEfua.id, title: "Post-ACL-reconstruction knee dysfunction", category: "POST_SURGICAL", bodyPart: "Knee", side: "RIGHT", severity: "MODERATE", explanation: "Standard early post-operative presentation following ACL reconstruction with hamstring graft.", daysAgo: 18 });
@@ -483,12 +486,11 @@ async function main() {
     perWeek: number; totalSessions: number; durationMin: number; startDaysAgo: number; endInDays: number;
     objectives: { description: string; baseline: string; target: string; unit: string; priority: string }[];
     interventions: { name: string; description: string; frequency: string; duration: string; instructions: string }[];
-    milestones?: { description: string; inDays: number; status: string }[];
     revisedFromId?: string; activated?: boolean;
   }) =>
     db.treatmentPlan.create({
       data: {
-        clinicId: clinic.id, episodeId: o.episodeId, version: o.version, status: o.status,
+        clinicId: clinic.id, diagnosisId: o.episodeId, version: o.version, status: o.status,
         sessionsPerWeek: o.perWeek, expectedTotalSessions: o.totalSessions,
         sessionDurationMin: o.durationMin, startDate: d(-o.startDaysAgo), endDate: d(o.endInDays),
         reviewThresholdSessions: 15,
@@ -500,9 +502,8 @@ async function main() {
         createdById: o.createdById,
         activatedAt: o.activated === false ? null : d(-o.startDaysAgo),
         revisedFromId: o.revisedFromId || null,
-        objectives: { create: o.objectives.map((ob) => ({ description: ob.description, baseline: ob.baseline, target: ob.target, unit: ob.unit, priority: ob.priority, expectedDate: d(o.endInDays), status: "PENDING" })) },
-        milestones: { create: (o.milestones || []).map((mm) => ({ description: mm.description, expectedDate: d(mm.inDays), status: mm.status })) },
-        interventions: { create: o.interventions.map((iv) => ({ name: iv.name, description: iv.description, frequency: iv.frequency, duration: iv.duration, instructions: iv.instructions })) },
+        objectives: { create: o.objectives.map((ob) => ({ description: ob.description, target: ob.unit === "qualitative" ? ob.target : `${ob.target} ${ob.unit}`, timeline: "6 weeks", priority: ob.priority, expectedDate: d(o.endInDays), status: "PENDING" })) },
+        interventions: { create: o.interventions.map((iv) => ({ name: iv.name, frequency: iv.frequency, duration: iv.duration, instructions: `${iv.description} — ${iv.instructions}` })) },
       },
     });
 
@@ -520,10 +521,6 @@ async function main() {
       { name: "Stretching", description: "Hip flexor and hamstring flexibility", frequency: "Daily", duration: "6 weeks", instructions: "Hold 30s x 3 each" },
       { name: "Electrotherapy", description: "TENS for pain modulation", frequency: "Each visit", duration: "As needed", instructions: "20 min TENS 80-100Hz" },
     ],
-    milestones: [
-      { description: "Pain below 5/10 with daily activities", inDays: 30, status: "IN_PROGRESS" },
-      { description: "Independent with home programme", inDays: 45, status: "ACHIEVED" },
-    ],
   });
 
   const plan5 = await plan({
@@ -539,7 +536,6 @@ async function main() {
       { name: "Stretching", description: "Capsular stretches + pendulum exercises", frequency: "Daily", duration: "8 weeks", instructions: "Low-load prolonged stretch 3x30s" },
       { name: "Strengthening", description: "Rotator cuff and scapular stabilisers", frequency: "3x/week", duration: "8 weeks", instructions: "Isometrics then theraband progressions" },
     ],
-    milestones: [{ description: "Sleep through night without pain", inDays: 40, status: "IN_PROGRESS" }],
   });
 
   const plan9v1 = await plan({
@@ -567,7 +563,6 @@ async function main() {
       { name: "Strengthening", description: "Eccentric rotator cuff loading + scapular control", frequency: "3x/week", duration: "8 weeks", instructions: "" },
       { name: "Postural correction", description: "Ergonomic and postural retraining", frequency: "Ongoing", duration: "8 weeks", instructions: "" },
     ],
-    milestones: [{ description: "Pain-free activities of daily living", inDays: 30, status: "IN_PROGRESS" }],
   });
 
   const plan10 = await plan({
@@ -583,7 +578,6 @@ async function main() {
       { name: "Gait training", description: "Gait re-education, wean off walking stick", frequency: "2x/week", duration: "6 weeks", instructions: "" },
       { name: "Balance training", description: "Single-leg stance progression", frequency: "3x/week", duration: "8 weeks", instructions: "" },
     ],
-    milestones: [{ description: "Walk 200m without walking aid", inDays: 30, status: "IN_PROGRESS" }],
   });
 
   const plan4 = await plan({
@@ -599,7 +593,6 @@ async function main() {
       { name: "Balance training", description: "Progressive balance challenges", frequency: "3x/week", duration: "12 weeks", instructions: "" },
       { name: "Strengthening", description: "Affected-side progressive resistance", frequency: "3x/week", duration: "12 weeks", instructions: "" },
     ],
-    milestones: [{ description: "Transfer independently", inDays: 60, status: "ACHIEVED" }],
   });
 
   const plan11 = await plan({
@@ -649,7 +642,7 @@ async function main() {
     db.appointment.create({
       data: {
         clinicId: clinic.id, branchId: o.branchId || branchMain.id,
-        patientId: o.patientId, episodeId: o.episodeId || null, therapistId: o.therapistId,
+        patientId: o.patientId, diagnosisId: o.episodeId && assessmentIdByCase.has(o.episodeId) ? o.episodeId : null, therapistId: o.therapistId,
         date: d(o.day), startMin: o.hour * 60 + (o.min || 0), endMin: o.hour * 60 + (o.min || 0) + (o.durationMin || 30),
         purpose: o.purpose, status: o.status, walkIn: o.walkIn || false, notes: o.notes, createdById: uReception.id,
       },
@@ -685,7 +678,7 @@ async function main() {
   const completedSession = async (o: { episodeId: string; patientId: string; therapistId: string; day: number; hour: number; pain: number; interventions: { name: string; details?: string }[]; response: string; observations: string; durationMin?: number; appointmentId?: string }) =>
     db.therapySession.create({
       data: {
-        clinicId: clinic.id, episodeId: o.episodeId, patientId: o.patientId, therapistId: o.therapistId,
+        clinicId: clinic.id, diagnosisId: o.episodeId, patientId: o.patientId, therapistId: o.therapistId,
         appointmentId: o.appointmentId || null,
         date: d(o.day, o.hour), timeMin: o.hour * 60, durationMin: o.durationMin || 45,
         status: "COMPLETED", painLevel: o.pain, painLevelEnd: Math.max(0, o.pain - 1),
@@ -744,7 +737,7 @@ async function main() {
   const firstObj5 = await db.planObjective.findFirst({ where: { planId: plan5.id }, orderBy: { id: "asc" } });
   const review1 = await db.progressReview.create({
     data: {
-      clinicId: clinic.id, episodeId: e5.id, planId: plan5.id, triggerSessions: 15,
+      clinicId: clinic.id, diagnosisId: e5.id, planId: plan5.id, triggerSessions: 15,
       reviewDate: d(-14), status: "COMPLETED",
       painCurrent: 4, painWorst: 7,
       romSummary: "Shoulder flexion 100° → 125°; external rotation 25° → 40°",
@@ -771,7 +764,7 @@ async function main() {
   // ================= DISCHARGE (Efia) =================
   const dis1 = await db.discharge.create({
     data: {
-      clinicId: clinic.id, episodeId: e6.id, patientId: p6.id, therapistId: stAkosua.id,
+      clinicId: clinic.id, diagnosisId: e6.id, patientId: p6.id, therapistId: stAkosua.id,
       dischargeDate: d(-12), status: "COMPLETED", reason: "Treatment objectives achieved",
       finalAssessment: "Full return to sprinting without pain. Hamstring strength 5/5 bilaterally. Negative take-home hop tests.",
       baselineComparison: JSON.stringify([
@@ -806,7 +799,7 @@ async function main() {
     return db.invoice.create({
       data: {
         clinicId: clinic.id, invoiceNumber: `INV-2025-${String(num).padStart(5, "0")}`,
-        patientId: o.patientId, episodeId: o.episodeId || null, arrangement: o.arrangement,
+        patientId: o.patientId, diagnosisId: o.episodeId && assessmentIdByCase.has(o.episodeId) ? o.episodeId : null, arrangement: o.arrangement,
         status, subtotalCents: subtotal, totalCents: subtotal,
         paidCents: o.paidCents || 0, insuranceCoveredCents: o.insuranceCoveredCents || 0,
         issuedAt: d(-o.daysAgo), issuedById: uReception.id,

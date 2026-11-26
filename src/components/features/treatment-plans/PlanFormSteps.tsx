@@ -1,6 +1,6 @@
 "use client";
 // Wizard steps of the treatment plan form (each receives the form and what it edits).
-import { Controller, type UseFormReturn } from "react-hook-form";
+import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,142 +12,111 @@ import {
 import { SectionCard } from "@/components/molecules/section-card";
 import { AtomIcon } from "@/components/atoms/icon";
 import { EmptyStateCompact } from "@/components/molecules/empty-state";
-import { MILESTONE_STATUSES } from "@/lib/constants";
-import { OBJECTIVE_PRIORITIES, FormValues, intOrNull } from "./plan-form-schema";
-import { InterventionNameInput, RowShell, ErrText } from "./PlanFormParts";
+import { labelize } from "@/lib/constants";
+import { BodyPartCombobox } from "../assessments/BodyPartCombobox";
+import { OBJECTIVE_PRIORITIES, INTERVENTION_INTENSITIES, expectedEndDate, FormValues, intOrNull } from "./plan-form-schema";
+import { InterventionNameInput, RowShell, ErrText, CollapsedRow, useCollapsibleRows } from "./PlanFormParts";
 import { Field } from "@/components/molecules/field";
 
 type Form = UseFormReturn<FormValues>;
 
 export function ObjectivesStep({ form, fields, onAdd, onRemove }: { form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void }) {
+  const goals = useWatch({ control: form.control, name: "objectives" });
+  const rows = useCollapsibleRows({ fields, names: () => (form.getValues("objectives") || []).map((g) => g.description), onAdd, onRemove });
+
   return (
       <SectionCard
         title="Treatment objectives"
         icon="Target"
-        description="SMART objectives with measurable baseline → target (used by progress reviews)"
-        actions={
-          <Button type="button" variant="outline" size="sm" onClick={() => onAdd()}>
-            <AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add objective
-          </Button>
-        }
+        description="The goals of this plan — each is evaluated at every progress review"
       >
         <div className="space-y-3">
-          {fields.map((field, idx) => (
-            <RowShell key={field.id} index={idx} label="Objective" onRemove={() => onRemove(idx)}>
-              <div className="grid gap-2 sm:grid-cols-12 *:min-w-0">
-                <div className="sm:col-span-6">
-                  <Input placeholder="e.g. Reduce pain from 7/10 to 3/10" {...form.register(`objectives.${idx}.description` as never)} />
+          {fields.map((field, idx) => {
+            const goal = goals?.[idx];
+            // a goal with a validation error stays open so the message is visible
+            const open = rows.isOpen(idx) || !!form.formState.errors.objectives?.[idx];
+            if (!open) {
+              return (
+                <CollapsedRow
+                  key={field.id} index={idx} label="Goal" name={goal?.description?.trim()}
+                  summary={[
+                    goal?.target ? `Target: ${goal.target}` : null,
+                    goal?.timeline ? `Timeline: ${goal.timeline}` : null,
+                    goal?.priority ? `${labelize(goal.priority)} priority` : null,
+                  ].filter(Boolean).join(" · ")}
+                  onEdit={() => rows.open(idx)} onRemove={() => rows.remove(idx)}
+                />
+              );
+            }
+            return (
+            <RowShell key={field.id} index={idx} label="Goal" onRemove={() => rows.remove(idx)}>
+              <div className="grid gap-3 sm:grid-cols-12 *:min-w-0">
+                <Field label={<>Goal name <span className="text-rose-500">*</span></>} className="sm:col-span-12">
+                  <Input placeholder="e.g. Reduce lower back pain" {...form.register(`objectives.${idx}.description` as never)} />
                   <ErrText form={form} name={`objectives.${idx}.description`} />
-                </div>
-                <Input className="sm:col-span-2" placeholder="Baseline" {...form.register(`objectives.${idx}.baseline` as never)} />
-                <Input className="sm:col-span-2" placeholder="Target" {...form.register(`objectives.${idx}.target` as never)} />
-                <Input className="sm:col-span-2" placeholder="Unit" {...form.register(`objectives.${idx}.unit` as never)} />
-                <div className="sm:col-span-4">
+                </Field>
+                <Field label="Target" className="sm:col-span-5">
+                  <Input placeholder="e.g. Pain 3/10 or less" {...form.register(`objectives.${idx}.target` as never)} />
+                </Field>
+                <Field label="Expected timeline" className="sm:col-span-4">
+                  <Input placeholder="e.g. 6 weeks" {...form.register(`objectives.${idx}.timeline` as never)} />
+                </Field>
+                <Field label="Priority" className="sm:col-span-3">
                   <Controller
                     control={form.control}
                     name={`objectives.${idx}.priority` as never}
                     render={({ field }) => (
                       <Select value={field.value || ""} onValueChange={(v) => field.onChange(v)}>
-                        <SelectTrigger className="w-full"><SelectValue placeholder="Priority (optional)" /></SelectTrigger>
+                        <SelectTrigger className="w-full"><SelectValue placeholder="Select" /></SelectTrigger>
                         <SelectContent>
-                          {OBJECTIVE_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                          {OBJECTIVE_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{labelize(p)}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     )}
                   />
-                </div>
-                <Input className="sm:col-span-4" type="date" title="Expected date" {...form.register(`objectives.${idx}.expectedDate` as never)} />
+                </Field>
               </div>
             </RowShell>
-          ))}
+            );
+          })}
           {fields.length === 0 ? (
-            <EmptyStateCompact message="No objectives yet — add at least one measurable objective" />
+            <EmptyStateCompact message="No goals yet — add at least one" />
           ) : null}
-        </div>
-      </SectionCard>
-  );
-}
-
-export function MilestonesStep({ form, fields, onAdd, onRemove, objectives }: { form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void; objectives: FormValues["objectives"] | undefined }) {
-  return (
-      <SectionCard
-        title="Rehabilitation milestones"
-        icon="Flag"
-        description="Optional checkpoints on the way to the objectives"
-        actions={
-          <Button type="button" variant="outline" size="sm" onClick={() => onAdd()}>
-            <AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add milestone
+          <Button type="button" variant="outline" size="sm" className="w-full border-dashed" onClick={rows.add}>
+            <AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add goal
           </Button>
-        }
-      >
-        <div className="space-y-3">
-          {fields.map((field, idx) => (
-            <RowShell key={field.id} index={idx} label="Milestone" onRemove={() => onRemove(idx)}>
-              <div className="grid gap-2 sm:grid-cols-12 *:min-w-0">
-                <div className="sm:col-span-6">
-                  <Input placeholder="e.g. Pain below 5/10 with daily activities" {...form.register(`milestones.${idx}.description` as never)} />
-                  <ErrText form={form} name={`milestones.${idx}.description`} />
-                </div>
-                <div className="sm:col-span-3">
-                  <Controller
-                    control={form.control}
-                    name={`milestones.${idx}.objectiveIdx` as never}
-                    render={({ field }) => (
-                      <Select value={field.value || ""} onValueChange={(v) => field.onChange(v)}>
-                        <SelectTrigger className="w-full"><SelectValue placeholder="Linked objective" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">Not linked</SelectItem>
-                          {(objectives || []).map((o, oi) => (
-                            o?.description ? <SelectItem key={oi} value={String(oi)}>Objective {oi + 1}: {o.description.slice(0, 44)}</SelectItem> : null
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                </div>
-                <Input className="sm:col-span-2" type="date" title="Expected date" {...form.register(`milestones.${idx}.expectedDate` as never)} />
-                <div className="sm:col-span-1">
-                  <Controller
-                    control={form.control}
-                    name={`milestones.${idx}.status` as never}
-                    render={({ field }) => (
-                      <Select value={field.value || "PENDING"} onValueChange={(v) => field.onChange(v)}>
-                        <SelectTrigger className="px-2"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {MILESTONE_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                </div>
-              </div>
-            </RowShell>
-          ))}
-          {fields.length === 0 ? (
-            <EmptyStateCompact message="No milestones — this section is optional" />
-          ) : null}
         </div>
       </SectionCard>
   );
 }
 
 export function InterventionsStep({ form, fields, onAdd, onRemove }: { form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void }) {
+  const items = useWatch({ control: form.control, name: "interventions" });
+  const rows = useCollapsibleRows({ fields, names: () => (form.getValues("interventions") || []).map((i) => i.name), onAdd, onRemove });
+
   return (
       <SectionCard
         title="Interventions"
         icon="ClipboardList"
-        description="Techniques and modalities with frequency and dosage"
-        actions={
-          <Button type="button" variant="outline" size="sm" onClick={() => onAdd()}>
-            <AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add intervention
-          </Button>
-        }
+        description="The treatments to be given — they are pre-listed on each therapy session"
       >
         <div className="space-y-3">
-          {fields.map((field, idx) => (
-            <RowShell key={field.id} index={idx} label="Intervention" onRemove={() => onRemove(idx)}>
-              <div className="grid gap-2 sm:grid-cols-12 *:min-w-0">
-                <div className="sm:col-span-4">
+          {fields.map((field, idx) => {
+            const item = items?.[idx];
+            const open = rows.isOpen(idx) || !!form.formState.errors.interventions?.[idx];
+            if (!open) {
+              return (
+                <CollapsedRow
+                  key={field.id} index={idx} label="Intervention" name={item?.name?.trim()}
+                  summary={[item?.targetArea, item?.frequency, item?.duration, item?.intensity].filter(Boolean).join(" · ")}
+                  onEdit={() => rows.open(idx)} onRemove={() => rows.remove(idx)}
+                />
+              );
+            }
+            return (
+            <RowShell key={field.id} index={idx} label="Intervention" onRemove={() => rows.remove(idx)}>
+              <div className="grid gap-3 sm:grid-cols-12 *:min-w-0">
+                <Field label={<>Intervention name <span className="text-rose-500">*</span></>} className="sm:col-span-6">
                   <Controller
                     control={form.control}
                     name={`interventions.${idx}.name` as never}
@@ -156,41 +125,76 @@ export function InterventionsStep({ form, fields, onAdd, onRemove }: { form: For
                     )}
                   />
                   <ErrText form={form} name={`interventions.${idx}.name`} />
-                </div>
-                <Input className="sm:col-span-4" placeholder="Description / dosage details" {...form.register(`interventions.${idx}.description` as never)} />
-                <Input className="sm:col-span-2" placeholder="Frequency (e.g. 2x/week)" {...form.register(`interventions.${idx}.frequency` as never)} />
-                <Input className="sm:col-span-2" placeholder="Duration (e.g. 4 weeks)" {...form.register(`interventions.${idx}.duration` as never)} />
-                <Input className="sm:col-span-7" placeholder="Instructions (technique, parameters…)" {...form.register(`interventions.${idx}.instructions` as never)} />
-                <Input className="sm:col-span-5" placeholder="Notes (optional)" {...form.register(`interventions.${idx}.notes` as never)} />
+                </Field>
+                <Field label="Target area" className="sm:col-span-6">
+                  <Controller
+                    control={form.control}
+                    name={`interventions.${idx}.targetArea` as never}
+                    render={({ field }) => <BodyPartCombobox value={field.value || ""} onChange={field.onChange} />}
+                  />
+                </Field>
+                <Field label="Frequency" className="sm:col-span-4">
+                  <Input placeholder="e.g. 2x/week" {...form.register(`interventions.${idx}.frequency` as never)} />
+                </Field>
+                <Field label="Duration" className="sm:col-span-4">
+                  <Input placeholder="e.g. 15 minutes" {...form.register(`interventions.${idx}.duration` as never)} />
+                </Field>
+                <Field label="Intensity" className="sm:col-span-4">
+                  <Controller
+                    control={form.control}
+                    name={`interventions.${idx}.intensity` as never}
+                    render={({ field }) => (
+                      <Select value={field.value || ""} onValueChange={(v) => field.onChange(v)}>
+                        <SelectTrigger className="w-full"><SelectValue placeholder="Select" /></SelectTrigger>
+                        <SelectContent>
+                          {INTERVENTION_INTENSITIES.map((i) => <SelectItem key={i} value={i}>{i}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </Field>
+                <Field label="Instructions" className="sm:col-span-12">
+                  <Input placeholder="Technique, sets and reps, settings…" {...form.register(`interventions.${idx}.instructions` as never)} />
+                </Field>
               </div>
             </RowShell>
-          ))}
+            );
+          })}
           {fields.length === 0 ? (
             <EmptyStateCompact message="No interventions yet — add at least one" />
           ) : null}
+          <Button type="button" variant="outline" size="sm" className="w-full border-dashed" onClick={rows.add}>
+            <AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add intervention
+          </Button>
         </div>
       </SectionCard>
   );
 }
 
 export function ScheduleStep({ form }: { form: Form }) {
+  // recalculated only when one of its inputs is changed, so opening a saved plan never alters it
+  const recalcEnd = () => {
+    const [start, perWeek, total] = form.getValues(["startDate", "sessionsPerWeek", "expectedTotalSessions"]);
+    form.setValue("endDate", expectedEndDate(start, perWeek, total), { shouldDirty: true });
+  };
   return (
       <SectionCard title="Session schedule" icon="CalendarClock" description="Planned frequency, volume and review cadence">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 *:min-w-0">
           <Field label="Sessions per week">
-            <Input type="number" min="1" placeholder="e.g. 3" {...form.register("sessionsPerWeek")} />
+            <Input type="number" min="1" placeholder="e.g. 3" {...form.register("sessionsPerWeek", { onChange: recalcEnd })} />
           </Field>
           <Field label="Expected total sessions">
-            <Input type="number" min="1" placeholder="e.g. 24" {...form.register("expectedTotalSessions")} />
+            <Input type="number" min="1" placeholder="e.g. 24" {...form.register("expectedTotalSessions", { onChange: recalcEnd })} />
           </Field>
           <Field label="Session duration (minutes)">
             <Input type="number" min="1" placeholder="e.g. 45" {...form.register("sessionDurationMin")} />
           </Field>
           <Field label="Start date">
-            <Input type="date" {...form.register("startDate")} />
+            <Input type="date" {...form.register("startDate", { onChange: recalcEnd })} />
           </Field>
           <Field label="End date (expected)">
-            <Input type="date" {...form.register("endDate")} />
+            <Input type="date" readOnly tabIndex={-1} className="bg-muted text-muted-foreground" {...form.register("endDate")} />
+            <p className="text-xs text-muted-foreground">Auto calculated end date.</p>
           </Field>
           <Field label="Review threshold (sessions)">
             <Input type="number" min="1" placeholder="Clinic default (15)" {...form.register("reviewThresholdSessions")} />
@@ -223,17 +227,16 @@ export function PrecautionsStep({ form }: { form: Form }) {
   );
 }
 
-export function ReviewStep({ form, mode, objectives, milestones, interventions, perWeek, total, duration, start, end, episodeLabel }: {
+export function ReviewStep({ form, mode, objectives, interventions, perWeek, total, duration, start, end, diagnosisLabel }: {
   form: Form; mode: "create" | "edit" | "revise";
-  objectives: FormValues["objectives"] | undefined; milestones: FormValues["milestones"] | undefined; interventions: FormValues["interventions"] | undefined;
-  perWeek: string; total: string; duration: string; start: string; end: string; episodeLabel: string;
+  objectives: FormValues["objectives"] | undefined; interventions: FormValues["interventions"] | undefined;
+  perWeek: string; total: string; duration: string; start: string; end: string; diagnosisLabel: string;
 }) {
   return (
       <SectionCard title="Review & save" icon="CheckCircle2" description="Confirm the plan before saving">
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2 text-xs">
             <Badge variant="outline" className="bg-navy-50 text-navy-800">{objectives?.length ?? 0} objectives</Badge>
-            <Badge variant="outline" className="bg-navy-50 text-navy-800">{milestones?.length ?? 0} milestones</Badge>
             <Badge variant="outline" className="bg-navy-50 text-navy-800">{interventions?.length ?? 0} interventions</Badge>
             {intOrNull(perWeek) ? <Badge variant="outline">{intOrNull(perWeek)} sessions/week</Badge> : null}
             {intOrNull(total) ? <Badge variant="outline">{intOrNull(total)} total sessions</Badge> : null}
@@ -243,7 +246,7 @@ export function ReviewStep({ form, mode, objectives, milestones, interventions, 
           </div>
           {mode === "create" ? (
             <p className="text-sm text-muted-foreground">
-              Episode: <span className="font-medium text-foreground">{episodeLabel}</span>
+              Diagnosis: <span className="font-medium text-foreground">{diagnosisLabel}</span>
             </p>
           ) : null}
           {(objectives || []).length > 0 ? (

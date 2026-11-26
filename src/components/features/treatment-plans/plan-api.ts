@@ -1,14 +1,14 @@
 // ============ Treatment Plans: client API helpers ============
 import { apiFetch } from "@/lib/api-client";
 import type {
-  EpisodeOptionDto, PatientOptionDto, PlanListResponse, TreatmentPlanDto,
+  DiagnosisOptionDto, PatientOptionDto, PlanListResponse, TreatmentPlanDto,
 } from "./types";
 
 export type PlanListParams = {
   page?: number;
   pageSize?: number;
   status?: string;
-  episodeId?: string;
+  diagnosisId?: string;
   patientId?: string;
   search?: string;
   stats?: boolean;
@@ -24,7 +24,7 @@ function qs(params: Record<string, string | number | boolean | undefined>) {
 }
 
 export interface CreatePlanPayload {
-  episodeId: string;
+  diagnosisId: string;
   status: "DRAFT" | "ACTIVE";
   sessionsPerWeek?: number | null;
   expectedTotalSessions?: number | null;
@@ -33,7 +33,6 @@ export interface CreatePlanPayload {
   endDate?: string | null;
   reviewThresholdSessions?: number | null;
   objectives: Record<string, unknown>[];
-  milestones: Record<string, unknown>[];
   interventions: Record<string, unknown>[];
   precautions?: Record<string, string | null>;
 }
@@ -62,15 +61,15 @@ export async function searchPatients(search: string): Promise<PatientOptionDto[]
   return items || [];
 }
 
-/** Open episodes (not discharged/discontinued) for a patient, via the patients module API. */
-export async function fetchPatientEpisodes(patientId: string): Promise<EpisodeOptionDto[]> {
+/** Open diagnoses (not discharged/discontinued) for a patient, via the patients module API. */
+export async function fetchPatientDiagnoses(patientId: string): Promise<DiagnosisOptionDto[]> {
   const res = await apiFetch<Record<string, unknown>>(`/api/patients/${patientId}`);
   const candidates: unknown[] = [
-    res?.episodes,
-    (res?.patient as Record<string, unknown> | undefined)?.episodes,
-    (res?.data as Record<string, unknown> | undefined)?.episodes,
+    res?.diagnoses,
+    (res?.patient as Record<string, unknown> | undefined)?.diagnoses,
+    (res?.data as Record<string, unknown> | undefined)?.diagnoses,
   ];
-  const raw = candidates.find((c) => Array.isArray(c)) as EpisodeOptionDto[] | undefined;
-  const episodes = raw || [];
-  return episodes.filter((e) => !["DISCHARGED", "DISCONTINUED"].includes(e.status));
+  const raw = candidates.find((c) => Array.isArray(c)) as DiagnosisOptionDto[] | undefined;
+  const diagnoses = raw || [];
+  return diagnoses.filter((e) => !["DISCHARGED", "DISCONTINUED"].includes(e.status));
 }

@@ -10,15 +10,17 @@ import { fullName } from "@/lib/format";
 import * as API from "./assessments-api";
 
 // ===================== patient search select =====================
-export function PatientSearchSelect({ selected, onSelect, onClear, autoFocus }: {
+export function PatientSearchSelect({ selected, onSelect, onClear, autoFocus, withActivePlan }: {
+  /** only offer patients with a treatment running under an active plan */
+  withActivePlan?: boolean;
   selected?: API.PatientLite | null; onSelect: (p: API.PatientLite) => void; onClear?: () => void; autoFocus?: boolean;
 }) {
   const [q, setQ] = useState("");
   const dq = API.useDebounced(q, 300);
   const [open, setOpen] = useState(false);
   const searchQ = useQuery({
-    queryKey: ["assessments", "patient-search", dq],
-    queryFn: () => API.searchPatients(dq),
+    queryKey: ["assessments", "patient-search", dq, !!withActivePlan],
+    queryFn: () => API.searchPatients(dq, withActivePlan),
     enabled: open && dq.trim().length > 0,
   });
 
@@ -58,7 +60,7 @@ export function PatientSearchSelect({ selected, onSelect, onClear, autoFocus }: 
           {searchQ.isLoading ? (
             <p className="px-3 py-2 text-xs text-muted-foreground">Searching…</p>
           ) : !searchQ.data?.length ? (
-            <p className="px-3 py-2 text-xs text-muted-foreground">No matching patients</p>
+            <p className="px-3 py-2 text-xs text-muted-foreground">{withActivePlan ? "No matching patients with an active treatment plan" : "No matching patients"}</p>
           ) : (
             <div className="max-h-56 overflow-y-auto custom-scrollbar">
               {searchQ.data.map((p) => (

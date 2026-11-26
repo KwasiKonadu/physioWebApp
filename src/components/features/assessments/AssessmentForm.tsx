@@ -24,10 +24,10 @@ import { FormValues, EMPTY_FORM, SECTIONS, toFormValues, buildPayload, validateF
 import { Field } from "./AssessmentFormParts";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { CompletedView } from "./CompletedView";
-import { ComplaintStep, PainStep, ExaminationStep, FunctionalStep, VitalsStep, FindingsStep, ReviewStep } from "./AssessmentFormSteps";
+import { ComplaintStep, PainStep, ExaminationStep, FunctionalStep, VitalsStep, FindingsStep, DiagnosisStep, ReviewStep } from "./AssessmentFormSteps";
 
 // ===================== props =====================
-export interface AssessmentFormTarget { assessmentId?: string | null; patientId?: string; episodeId?: string }
+export interface AssessmentFormTarget { assessmentId?: string | null; patientId?: string }
 interface AssessmentFormProps {
   target: AssessmentFormTarget;
   onTargetChange: (t: AssessmentFormTarget) => void;
@@ -51,7 +51,6 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
 
   // Entry state (create mode)
   const [patient, setPatient] = useState<API.PatientLite | null>(null);
-  const [episode, setEpisode] = useState<API.EpisodeLite | null>(null);
   const [selectedTherapistId, setTherapistId] = useState("");
   const [step, setStep] = useState(1); // step 0 (visit info) now lives in the patient strip
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -67,8 +66,8 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   });
   const therapistsQ = API.useActiveTherapists();
 
-  // one therapist per patient: default to the episode's therapist (never silently to "first in the list")
-  const currentTherapistId = episode?.therapist?.id ?? null;
+  // one therapist per patient: default to the patient's current therapist (never silently to "first in the list")
+  const currentTherapistId = bundleQ.data?.patient.assignedTherapistId ?? detail?.patient?.assignedTherapistId ?? null;
   const therapistId = selectedTherapistId || currentTherapistId || "";
   const isTransfer = !assessmentId && !!currentTherapistId && !!therapistId && therapistId !== currentTherapistId;
 
@@ -76,71 +75,50 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   const romArr = useFieldArray({ control: form.control, name: "rom" });
   const strengthArr = useFieldArray({ control: form.control, name: "strength" });
   const fnArr = useFieldArray({ control: form.control, name: "functional" });
+  const dxArr = useFieldArray({ control: form.control, name: "diagnoses" });
+  // a correction draft re-states the clinical findings; its diagnoses stay with the original assessment
+  const isCorrection = !!detail?.correctedFromId;
   const values = useWatch({ control: form.control }) as FormValues;
 
   // hydrate from an existing assessment
   useEffect(() => {
     if (!detail) return;
     /* eslint-disable react-hooks/set-state-in-effect -- hydrate local state from the loaded assessment */
-    setPatient((detail.episode?.patient as API.PatientLite) ?? null);
-    setEpisode((detail.episode as API.EpisodeLite) ?? null);
+    setPatient((detail.patient as API.PatientLite) ?? null);
     setTherapistId(detail.therapistId);
     /* eslint-enable react-hooks/set-state-in-effect */
     form.reset(toFormValues(detail));
   }, [detail?.id]);
 
-  // resolve prefill targets from navigation
+  // resolve prefill target from navigation (patient chosen on the patient profile / patients list)
   useEffect(() => {
     if (assessmentId || patient) return;
     const pid = target.patientId;
-    const eid = target.episodeId;
-    if (!pid && !eid) return;
+    if (!pid) return;
     let cancelled = false;
     (async () => {
-      if (pid) {
-        const bundle = await API.fetchPatientBundle(pid);
-        if (cancelled || !bundle) return;
-        setPatient(bundle.patient);
-        const open = bundle.episodes.filter((e) => API.OPEN_EPISODE_STATUSES.includes(e.status || ""));
-        const found = eid ? bundle.episodes.find((e) => e.id === eid) : undefined;
-        setEpisode(found ?? open[0] ?? bundle.episodes[0] ?? null);
-      } else if (eid) {
-        try {
-          const res = await API.fetchAssessments({ episodeId: eid, pageSize: 1 });
-          const item = res.items?.[0];
-          if (!cancelled && item?.episode?.patient) {
-            setPatient(item.episode.patient as API.PatientLite);
-            setEpisode(item.episode as API.EpisodeLite);
-          }
-        } catch { /* fall through to manual selection */ }
-      }
+      const bundle = await API.fetchPatientBundle(pid);
+      if (!cancelled && bundle) setPatient(bundle.patient);
     })();
     return () => { cancelled = true; };
-  }, [assessmentId, target.patientId, target.episodeId, patient?.id]);
+  }, [assessmentId, target.patientId, patient?.id]);
 
-  // Adopt an existing DRAFT assessment for the selected episode instead of creating a
-  // duplicate record on completion (completed records must stay unique per draft chain).
+  // Adopt the patient's existing DRAFT assessment instead of creating a duplicate record
+  // (completed records must stay unique per draft chain).
   const draftAdoptedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (assessmentId || !episode?.id || draftAdoptedFor.current === episode.id) return;
+    if (assessmentId || !patient?.id || draftAdoptedFor.current === patient.id) return;
     let cancelled = false;
-    draftAdoptedFor.current = episode.id;
+    draftAdoptedFor.current = patient.id;
     (async () => {
       try {
-        const res = await API.fetchAssessments({ episodeId: episode.id, status: "DRAFT", pageSize: 1 });
+        const res = await API.fetchAssessments({ patientId: patient.id, status: "DRAFT", pageSize: 1 });
         const draftId = res.items?.[0]?.id;
         if (!cancelled && draftId) onTargetChange({ assessmentId: draftId });
       } catch { /* non-fatal: fall through to create-on-complete */ }
     })();
     return () => { cancelled = true; };
-  }, [assessmentId, episode?.id]);
-
-  const episodeOptions = useMemo(() => {
-    const eps = bundleQ.data?.episodes || [];
-    const open = eps.filter((e) => API.OPEN_EPISODE_STATUSES.includes(e.status || ""));
-    if (episode && !open.some((e) => e.id === episode.id)) return [episode, ...open];
-    return open;
-  }, [bundleQ.data, episode]);
+  }, [assessmentId, patient?.id]);
 
   const activityOptions = useMemo(() => {
     const used = (values.functional || []).map((r) => r.activity).filter(Boolean);
@@ -150,40 +128,45 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   const isSectionComplete = (i: number): boolean => {
     const v = values;
     switch (i) {
-      case 0: return !!(episode || detail);
+      case 0: return !!(patient || detail);
       case 1: return !!(v.primaryComplaint?.trim() && v.bodyPart);
       case 2: return v.painCurrent !== undefined || v.painWorst !== undefined || !!v.painLocation;
       case 3: return (v.rom?.length ?? 0) + (v.strength?.length ?? 0) > 0 || !!(v.posture || v.gait || v.swelling || v.deformity);
       case 4: return (v.functional?.length ?? 0) > 0;
       case 5: return !!(v.bloodPressure || v.heartRate || v.respiratoryRate || v.temperature || v.oxygenSaturation || v.weightKg || v.heightCm);
       case 6: return !!(v.clinicalFindings || v.clinicalImpression || v.impairments || v.functionalLimitations);
-      case 7: return reviewVisited;
+      case 7: return isCorrection || ((v.diagnoses?.length ?? 0) > 0 && (v.diagnoses || []).every((d) => d.title.trim().length >= 2 && !!d.category));
+      case 8: return reviewVisited;
       default: return false;
     }
   };
   const NAV = SECTIONS.map((sec, i) => ({ ...sec, i })).filter((x) => x.i > 0);
   const completedCount = NAV.reduce((acc, x) => acc + (isSectionComplete(x.i) ? 1 : 0), 0);
-  const problem = validateForComplete(values);
-  const REQUIRED = new Set([1]);
+  const problem = validateForComplete(values, { requireDiagnosis: !isCorrection });
+  const REQUIRED = new Set([1, 7]);
   const hasError = (i: number) => reviewVisited && problem?.section === i;
 
   const goTo = (i: number) => {
     setStep(i);
-    if (i === 7) setReviewVisited(true);
+    if (i === 8) setReviewVisited(true);
   };
 
   const saveQ = useMutation({
     mutationFn: async (p: { status: "DRAFT" | "COMPLETED" }) => {
-      if (!patient || !episode) throw new Error("Select a patient and episode first");
+      if (!patient) throw new Error("Select a patient first");
       if (!therapistId) throw new Error("Select the assessing therapist");
-      const payload = buildPayload(values, { episodeId: episode.id, therapistId, status: p.status });
+      const payload = buildPayload(values, { patientId: patient.id, therapistId, status: p.status, includeDiagnoses: !isCorrection });
       return assessmentId ? API.updateAssessment(assessmentId, payload) : API.createAssessment(payload);
     },
     onSuccess: (data, p) => {
       qc.invalidateQueries({ queryKey: ["assessments"] });
       qc.invalidateQueries({ queryKey: ["patients"] });
       if (p.status === "COMPLETED") {
-        toast.success("Assessment completed", { description: "The episode is now awaiting a treatment plan." });
+        toast.success("Assessment completed", { description: "Next: create the treatment plan." });
+        // stay on this assessment: it turns into the completed page, which links on to the treatment plan
+        form.reset(form.getValues());
+        qc.setQueryData(["assessments", "detail", data.id], data);
+        onTargetChange({ assessmentId: data.id });
         onDone(data.id);
       } else {
         toast.success("Draft saved");
@@ -224,7 +207,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   const saveDraft = () => saveQ.mutate({ status: "DRAFT" });
 
   const complete = () => {
-    const problem = validateForComplete(values);
+    const problem = validateForComplete(values, { requireDiagnosis: !isCorrection });
     if (problem) {
       toast.error(problem.message);
       goTo(problem.section);
@@ -276,14 +259,14 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   }
 
   const therapistName = therapistsQ.data?.find((t) => t.id === therapistId);
-  const ready = !!(patient && episode && therapistId);
+  const ready = !!(patient && therapistId);
 
   return (
     <div className="pb-2">
       <PageBreadcrumb items={[{ label: "Assessments", onClick: requestLeave }, { label: assessmentId ? "Assessment (draft)" : "New assessment" }]} />
       <PageHeader
         title={assessmentId ? "Assessment (draft)" : "New assessment"}
-        description={patient ? `${fullName(patient)} · ${episode?.title || ""}` : "Select a patient and episode to begin"}
+        description={patient ? fullName(patient) : "Select a patient to begin"}
         icon="ClipboardList"
       />
 
@@ -297,9 +280,9 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
               <div className="flex flex-wrap items-center gap-2">
                 <p className="truncate text-sm font-semibold">{patient ? fullName(patient) : "—"}</p>
                 {patient?.patientCode ? <span className="rounded-md bg-navy-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-navy-800">{patient.patientCode}</span> : null}
-                {episode?.status ? <StatusBadge status={episode.status} /> : null}
+                {patient?.currentStatus ? <StatusBadge status={patient.currentStatus} /> : null}
               </div>
-              <p className="truncate text-xs text-muted-foreground">{episode?.title || "—"}</p>
+              <p className="truncate text-xs text-muted-foreground">{values.primaryComplaint?.trim() || "New assessment"}</p>
             </div>
           </div>
           <dl className="flex flex-wrap gap-x-8 gap-y-1">
@@ -320,32 +303,18 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
           >
             <DialogHeader>
               <DialogTitle>Start assessment</DialogTitle>
-              <DialogDescription>Choose the patient, episode and assessing therapist.</DialogDescription>
+              <DialogDescription>Choose the patient and the assessing therapist.</DialogDescription>
             </DialogHeader>
           <div className="space-y-4">
             <Field label="Patient">
               <PatientSearchSelect
                 autoFocus
                 selected={patient}
-                onSelect={(p) => { setPatient(p); setEpisode(null); }}
-                onClear={() => { setPatient(null); setEpisode(null); }}
+                onSelect={(p) => { setPatient(p); setTherapistId(""); }}
+                onClear={() => { setPatient(null); setTherapistId(""); }}
               />
             </Field>
             {patient ? (
-              <Field label="Episode" hint="Only episodes open for assessment are listed">
-                <Select value={episode?.id || undefined} onValueChange={(v) => { setEpisode(episodeOptions.find((e) => e.id === v) || null); setTherapistId(""); }}>
-                  <SelectTrigger className="w-full"><SelectValue placeholder="Select episode…" /></SelectTrigger>
-                  <SelectContent>
-                    {episodeOptions.length ? episodeOptions.map((e) => (
-                      <SelectItem key={e.id} value={e.id}>
-                        {e.title || `Episode ${e.episodeNumber ?? ""}`} {e.status ? `· ${labelize(e.status)}` : ""}
-                      </SelectItem>
-                    )) : <SelectItem value="_none" disabled>No open episodes for this patient</SelectItem>}
-                  </SelectContent>
-                </Select>
-              </Field>
-            ) : null}
-            {patient && episode ? (
               <Field label="Assessing therapist">
                 {therapistsQ.isLoading ? (
                   <Skeleton className="h-9 w-full" />
@@ -361,16 +330,16 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                 )}
                 {isTransfer ? (
                   <p className="mt-1.5 text-xs text-amber-700">
-                    Transferring therapist from {episode?.therapist?.firstName} {episode?.therapist?.lastName}
+                    This patient already has a therapist — saving transfers them to the one selected here.
                   </p>
                 ) : null}
               </Field>
             ) : null}
             {ready ? null : (
               <p className="text-xs text-muted-foreground">
-                {therapistsQ.data && !therapistsQ.data.length && patient && episode
+                {therapistsQ.data && !therapistsQ.data.length && patient
                   ? "No active therapists found."
-                  : "Complete all three to open the assessment form."}
+                  : "Choose the patient and therapist to open the assessment form."}
               </p>
             )}
           </div>
@@ -431,7 +400,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                     </span>
                     <span className="min-w-0 flex-1 truncate">{s.label}</span>
                     {err ? <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" aria-label="Needs attention" />
-                      : i < 7 ? <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">{REQUIRED.has(i) ? "Required" : "Optional"}</span> : null}
+                      : i < 8 ? <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">{REQUIRED.has(i) ? "Required" : "Optional"}</span> : null}
                   </button>
                 );
               })}
@@ -482,7 +451,9 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
 
               {step === 6 ? <FindingsStep form={form} /> : null}
 
-              {step === 7 ? <ReviewStep values={values} problem={problem} episode={episode} goTo={goTo} complete={complete} /> : null}
+              {step === 7 ? <DiagnosisStep form={form} values={values} dxArr={dxArr} locked={isCorrection} /> : null}
+
+              {step === 8 ? <ReviewStep values={values} problem={problem} goTo={goTo} complete={complete} /> : null}
 
               {/* sticky action bar */}
               <div className="sticky bottom-0 z-10 mt-5 rounded-lg border bg-background/95 p-3 backdrop-blur">
