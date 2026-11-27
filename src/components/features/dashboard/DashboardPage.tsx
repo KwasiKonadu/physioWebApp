@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api-client";
 import { formatMoney } from "@/lib/format";
 import { PageHeader } from "@/components/molecules/page-header";
 import { StatCard } from "@/components/molecules/stat-card";
-import { VIZ } from "./dashboard-viz";
+import { DONUT_COLORS } from "../reports/donut-colors";
 import { PERMS } from "@/lib/constants";
 import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
 import type { DashboardData, Range } from "./dashboard-types";
@@ -49,9 +49,9 @@ export default function DashboardPage() {
   const totalSessions = trend.reduce((s, t) => s + t.sessions, 0);
   const totalNewPatients = trend.reduce((s, t) => s + t.newPatients, 0);
   const mix = [
-    { name: "Pay-as-you-go", value: data?.revenue.paygCents ?? 0, color: VIZ.blue },
-    { name: "Packages", value: data?.revenue.packageCents ?? 0, color: VIZ.teal },
-    { name: "Insurance", value: data?.revenue.insuranceCents ?? 0, color: VIZ.amber },
+    { name: "Pay-as-you-go", value: data?.revenue.paygCents ?? 0, color: DONUT_COLORS[0] },
+    { name: "Packages", value: data?.revenue.packageCents ?? 0, color: DONUT_COLORS[1] },
+    { name: "Insurance", value: data?.revenue.insuranceCents ?? 0, color: DONUT_COLORS[2] },
   ];
   const mixTotal = mix.reduce((s, x) => s + x.value, 0) || 1;
 

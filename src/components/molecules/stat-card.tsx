@@ -58,14 +58,14 @@ export function StatCard({ label, value, icon = "Activity", hint, tone = "navy",
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-lg border border-border px-4 py-3",
+        "group relative overflow-hidden rounded-lg border border-border px-4 py-3",
         toneMap[tone],
         onClick && "cursor-pointer transition-shadow hover:border-navy-300"
       )}
       onClick={onClick}
     >
       {/* backdrop circle, bleeds off the bottom-right corner */}
-      <div aria-hidden className="absolute -bottom-10 -right-10 h-32 w-32 rounded-full bg-current opacity-[0.06]" />
+      <div aria-hidden className="absolute -bottom-10 -right-10 h-32 w-32 rounded-full bg-current opacity-[0.06] transition-transform duration-300 group-hover:scale-150" />
       {/* icon, centred on the circle */}
       <AtomIcon
         name={icon}

@@ -120,6 +120,11 @@ export const useUIStore = create<UIState>()(
           void _omit;
           rest = Object.keys(others).length ? others : null;
         }
+        // the diagnoses tab has its own URL
+        if (view === "assessments" && opts?.focusTab === "diagnoses") {
+          href = "/assessments?tab=diagnoses";
+          rest = null;
+        }
         set({ navOpts: rest });
         routerPush?.(href);
       },

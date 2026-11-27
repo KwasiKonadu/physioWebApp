@@ -56,7 +56,7 @@ export function StaffRemunerationTab({ s, stats, period, setPeriod, periodLabel,
         <SectionCard title="Computed remuneration" icon="Calculator" description={periodLabel}>
           <div className="mb-3 flex justify-end">
             <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-              <SelectTrigger className="h-9 w-[170px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-42.5"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
               </SelectContent>

@@ -1,7 +1,7 @@
 "use client";
 // Dashboard chart building blocks (recharts). Palette validated for colour-blind separation:
 // blue #306fdb · amber #e08a1e — always paired with a legend / direct values.
-import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { labelize } from "@/lib/constants";
 
 import { VIZ, type TrendPoint } from "./dashboard-viz";
@@ -76,31 +76,6 @@ export function ActivityAreaChart({ data }: { data: TrendPoint[] }) {
           dot={false} activeDot={{ r: 4, stroke: "#fff", strokeWidth: 2 }} />
       </AreaChart>
     </ResponsiveContainer>
-  );
-}
-
-/** Donut with a centre total; legend with values is rendered by the caller. */
-export function Donut({ slices, centre, sub }: {
-  slices: { name: string; value: number; color: string }[]; centre: string; sub: string;
-}) {
-  const total = slices.reduce((s, x) => s + x.value, 0);
-  const data = total > 0 ? slices : [{ name: "None", value: 1, color: "#eef1f5" }];
-  return (
-    <div className="relative mx-auto h-36 w-36">
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie data={data} dataKey="value" nameKey="name" innerRadius={46} outerRadius={64} paddingAngle={total > 0 ? 2 : 0}
-            stroke="none" cornerRadius={4}>
-            {data.map((s) => <Cell key={s.name} fill={s.color} />)}
-          </Pie>
-          {total > 0 ? <Tooltip content={<TooltipBox format={(v) => v.toLocaleString()} />} /> : null}
-        </PieChart>
-      </ResponsiveContainer>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <p className="text-base font-bold leading-tight text-navy-800">{centre}</p>
-        <p className="text-[11px] text-muted-foreground">{sub}</p>
-      </div>
-    </div>
   );
 }
 

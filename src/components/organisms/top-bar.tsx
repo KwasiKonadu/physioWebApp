@@ -1,6 +1,6 @@
 "use client";
 // ORGANISM: top navigation bar — page title (by section), actions and tabs (rendered by pages via slots), notifications, profile
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
@@ -17,7 +17,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { PERMS, TREATMENT_TABS, type ViewKey } from "@/lib/constants";
+import { PERMS, NAV_SECTIONS, type ViewKey } from "@/lib/constants";
 import { useTopBarSlots } from "@/components/templates/topbar-slots";
 
 interface NotificationsResponse { items: NotificationItem[]; unreadCount: number }
@@ -31,12 +31,10 @@ interface NotificationItem {
   createdAt: string;
 }
 
-// Sections with a title. It follows the URL, so it stays on the section's detail pages too.
+// Titles for single pages (grouped pages take theirs from NAV_SECTIONS).
+// The title follows the URL, so it stays on detail pages too.
 const PAGE_TITLES: Partial<Record<ViewKey, string>> = {
   patients: "Patient Management",
-  "therapy-sessions": "Treatment & Progress",
-  "progress-reviews": "Treatment & Progress",
-  discharges: "Treatment & Progress",
   appointments: "Appointments",
   inventory: "Inventory Management",
   staff: "Staff Management",
@@ -52,9 +50,12 @@ export function TopBar() {
   const slots = useTopBarSlots();
   const pathname = usePathname();
   const activeView = viewFromPath(pathname);
-  const showTreatmentTabs = TREATMENT_TABS.some((tab) => tab.key === activeView) && hasPermission(user, PERMS.clinicalView);
+  const diagnosesOpen = useSearchParams().get("tab") === "diagnoses" && pathname === VIEW_PATHS.assessments;
+  const found = NAV_SECTIONS.find((s) => s.tabs.some((tab) => tab.view === activeView));
+  const section = found && hasPermission(user, PERMS.clinicalView) ? found : undefined;
+  const activeTab = section?.tabs.find((tab) => tab.view === activeView && (tab.focusTab === "diagnoses") === diagnosesOpen);
   // someone without staff access only reaches their own profile there, so it isn't "Staff management"
-  const title = activeView === "staff" && !hasPermission(user, PERMS.staffView) ? undefined : PAGE_TITLES[activeView];
+  const title = activeView === "staff" && !hasPermission(user, PERMS.staffView) ? undefined : section?.title ?? PAGE_TITLES[activeView];
 
   const notifications = useQuery({
     queryKey: ["notifications"],
@@ -187,12 +188,16 @@ export function TopBar() {
           "[&_[data-slot=tabs-trigger][data-state=active]]:border-navy-900! [&_[data-slot=tabs-trigger][data-state=active]]:font-semibold [&_[data-slot=tabs-trigger][data-state=active]]:text-navy-900 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-none"
         )}
       >
-        {showTreatmentTabs ? (
-          // each tab is its own page; on a detail page, clicking the current tab goes back to its list
-          <Tabs value={activeView} activationMode="manual">
+        {section && activeTab ? (
+          // each tab has its own URL; on a detail page, clicking the current tab goes back to its list
+          <Tabs value={activeTab.label} activationMode="manual">
             <TabsList>
-              {TREATMENT_TABS.map((tab) => (
-                <TabsTrigger key={tab.key} value={tab.key} onClick={() => { if (pathname !== VIEW_PATHS[tab.key]) navigate(tab.key); }}>
+              {section.tabs.map((tab) => (
+                <TabsTrigger
+                  key={tab.label}
+                  value={tab.label}
+                  onClick={() => { if (tab !== activeTab || pathname !== VIEW_PATHS[tab.view]) navigate(tab.view, tab.focusTab ? { focusTab: tab.focusTab } : undefined); }}
+                >
                   {tab.label}
                 </TabsTrigger>
               ))}

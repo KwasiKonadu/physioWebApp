@@ -33,6 +33,7 @@ export function StaffCard({ staff: s, onOpen }: { staff: StaffListItem; onOpen: 
         { icon: s.hasAccount ? "Link2" : "Link2Off", text: account },
       ]}
       footer={<Badge variant="outline" className={staffRoleTone(s.staffRole)}>{s.roleName || labelize(s.staffRole)}</Badge>}
+      backdropIcon="Stethoscope"
       onOpen={() => onOpen(s.id)}
     />
   );

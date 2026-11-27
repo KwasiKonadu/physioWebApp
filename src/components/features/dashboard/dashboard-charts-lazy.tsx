@@ -12,10 +12,6 @@ export const ActivityAreaChart = dynamic(() => import("./DashboardCharts").then(
   ssr: false,
   loading: () => <Skeleton className="h-full min-h-32 w-full" />,
 });
-export const Donut = dynamic(() => import("./DashboardCharts").then((m) => m.Donut), {
-  ssr: false,
-  loading: () => <Skeleton className="h-full min-h-32 w-full" />,
-});
 export const StatusBars = dynamic(() => import("./DashboardCharts").then((m) => m.StatusBars), {
   ssr: false,
   loading: () => <Skeleton className="h-full min-h-32 w-full" />,

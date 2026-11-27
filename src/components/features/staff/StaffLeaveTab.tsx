@@ -97,7 +97,7 @@ export function StaffLeaveTab({ canManage, staffId }: { canManage: boolean; /** 
       <DataToolbar onRefresh={() => void refetch()} refreshing={isFetching}
         filters={
           <Select value={status} onValueChange={(v) => { setStatus(v); setPage(1); }}>
-            <SelectTrigger className="h-9 w-[160px]"><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectTrigger className="h-9 w-40"><SelectValue placeholder="Status" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All statuses</SelectItem>
               {LEAVE_STATUSES.map((s) => <SelectItem key={s} value={s}>{labelize(s)}</SelectItem>)}
@@ -161,7 +161,7 @@ export function StaffLeaveTab({ canManage, staffId }: { canManage: boolean; /** 
             <DialogTitle>{mode === "self" ? "Apply for leave" : "New leave request"}</DialogTitle>
             <DialogDescription>{mode === "self" ? "Your request goes to the administrator for approval." : "Record leave for a staff member. It starts as pending until approved."}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 [&>*]:min-w-0">
+          <div className="grid gap-4 *:min-w-0">
             {mode === "other" ? (
             <Field label="Staff member" required>
               <Select value={form.staffId} onValueChange={(v) => setForm({ ...form, staffId: v })}>
@@ -180,7 +180,7 @@ export function StaffLeaveTab({ canManage, staffId }: { canManage: boolean; /** 
                 </SelectContent>
               </Select>
             </Field>
-            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+            <div className="grid grid-cols-2 gap-3 *:min-w-0">
               <Field label="Start date" required>
                 <Input type="date" className="min-w-0" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
               </Field>

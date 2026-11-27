@@ -1,24 +1,40 @@
 "use client";
 // Dashboard Middle column: revenue mix, appointment status and items needing attention.
 
+import { useState } from "react";
 import { formatMoney, minutesToTime, formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { SectionCard } from "@/components/molecules/section-card";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { Button } from "@/components/ui/button";
-import { Donut, StatusBars } from "./dashboard-charts-lazy";
+import { StatusBars } from "./dashboard-charts-lazy";
+import { ReportDonut } from "../reports/report-charts-lazy";
 import { useUIStore } from "@/stores/app-store";
 import type { DashboardData } from "./dashboard-types";
 import { EmptyStateCompact } from "./DashboardParts";
 
 export function DashboardMiddleColumn({ windowLabel, mix, mixTotal, m, data, isLoading }: { windowLabel: string; mix: { name: string; value: number; color: string }[]; mixTotal: number; m: DashboardData["metrics"] | undefined; data: DashboardData | undefined; isLoading: boolean }) {
   const navigate = useUIStore((s) => s.navigate);
+  const [activeSlice, setActiveSlice] = useState<number | null>(null); // shared by the revenue ring and its list
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <SectionCard title="Revenue mix" icon="PieChart" description="Selected period" loading={isLoading}>
-          <Donut slices={mix} centre={m ? formatMoney(m.revenueCollectedCents) : "—"} sub="collected" />
-          <div className="mt-3 space-y-1.5">
-            {mix.map((x) => (
-              <div key={x.name} className="flex items-center gap-2 text-sm">
+          <ReportDonut data={mix} formatValue={formatMoney} centreValue={m ? formatMoney(m.revenueCollectedCents) : "—"} centreLabel="collected" showLegend={false} active={activeSlice} onActiveChange={setActiveSlice} />
+          <div className="mt-3 space-y-0.5">
+            {mix.map((x, i) => (
+              <div
+                key={x.name}
+                tabIndex={0}
+                onMouseEnter={() => setActiveSlice(i)}
+                onMouseLeave={() => setActiveSlice(null)}
+                onFocus={() => setActiveSlice(i)}
+                onBlur={() => setActiveSlice(null)}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-2 py-1 text-sm outline-none transition-colors",
+                  activeSlice === i ? "bg-slate-100" : "hover:bg-slate-50",
+                  activeSlice !== null && activeSlice !== i && "opacity-50",
+                )}
+              >
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: x.color }} />
                 <span className="text-slate-600">{x.name}</span>
                 <span className="ml-auto font-semibold">{formatMoney(x.value)}</span>

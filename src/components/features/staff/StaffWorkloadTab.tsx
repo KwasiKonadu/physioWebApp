@@ -17,7 +17,7 @@ export function StaffWorkloadTab({ data, stats, name, period, setPeriod, periodL
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">Completed sessions only count towards workload.</p>
         <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-          <SelectTrigger className="h-9 w-[170px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-42.5"><SelectValue /></SelectTrigger>
           <SelectContent>
             {PERIODS.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
           </SelectContent>

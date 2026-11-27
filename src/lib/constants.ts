@@ -122,11 +122,28 @@ export type ViewKey =
   | "treatment-plans" | "therapy-sessions" | "progress-reviews"
   | "discharges" | "billing" | "inventory" | "reports" | "staff" | "settings";
 
-// The pages shown together as one "Treatment Progress" section: one sidebar item, switched by tabs in the top bar.
-export const TREATMENT_TABS: { key: ViewKey; label: string }[] = [
-  { key: "therapy-sessions", label: "Therapy Sessions" },
-  { key: "progress-reviews", label: "Progress Reviews" },
-  { key: "discharges", label: "Discharges" },
+// Pages shown together as one section: one sidebar item, a shared title and tabs in the top bar.
+export interface NavSection {
+  title: string;
+  tabs: { label: string; view: ViewKey; focusTab?: string }[];
+}
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    title: "Assessments & Plans",
+    tabs: [
+      { label: "Assessments", view: "assessments" },
+      { label: "Diagnoses", view: "assessments", focusTab: "diagnoses" },
+      { label: "Treatment Plans", view: "treatment-plans" },
+    ],
+  },
+  {
+    title: "Treatment & Progress",
+    tabs: [
+      { label: "Therapy Sessions", view: "therapy-sessions" },
+      { label: "Progress Reviews", view: "progress-reviews" },
+      { label: "Discharges", view: "discharges" },
+    ],
+  },
 ];
 
 // `includes` = other views that keep this sidebar item highlighted
@@ -134,8 +151,7 @@ export const NAV_ITEMS: { key: ViewKey; label: string; icon: string; permission:
   { key: "dashboard", label: "Dashboard", icon: "LayoutDashboard", permission: PERMS.dashboardView },
   { key: "patients", label: "Patients", icon: "Users", permission: PERMS.patientsView },
   { key: "appointments", label: "Appointments", icon: "CalendarDays", permission: PERMS.appointmentsView },
-  { key: "assessments", label: "Assessments", icon: "ClipboardList", permission: PERMS.clinicalView },
-  { key: "treatment-plans", label: "Treatment Plans", icon: "Map", permission: PERMS.clinicalView },
+  { key: "assessments", label: "Assessments & Plans", icon: "ClipboardList", permission: PERMS.clinicalView, includes: ["treatment-plans"] },
   { key: "therapy-sessions", label: "Treatment & Progress", icon: "Activity", permission: PERMS.clinicalView, includes: ["progress-reviews", "discharges"] },
   { key: "billing", label: "Billing & Payments", icon: "Receipt", permission: PERMS.billingView },
   { key: "inventory", label: "Inventory", icon: "Package", permission: PERMS.inventoryView },

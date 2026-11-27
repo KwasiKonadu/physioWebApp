@@ -29,6 +29,7 @@ export function PatientCard({ patient: p, onOpen }: { patient: PatientListItem; 
         { icon: "CalendarDays", text: formatDate(p.createdAt) },
       ]}
       footer={<Badge variant="outline" className={PAYMENT_TONES[p.paymentArrangement] || ""}>{labelize(p.paymentArrangement)}</Badge>}
+      backdropIcon="HeartPulse"
       onOpen={() => onOpen(p.id)}
     />
   );

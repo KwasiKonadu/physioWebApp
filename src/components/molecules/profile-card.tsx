@@ -22,6 +22,35 @@ export function avatarTone(seed: string): string {
   return AVATAR_TONES[h % AVATAR_TONES.length];
 }
 
+// Optional helper for the `status` slot: a compact dot + label pill.
+const STATUS_TONES = {
+  success: "bg-emerald-50 text-emerald-700",
+  warning: "bg-amber-50 text-amber-700",
+  info: "bg-sky-50 text-sky-700",
+  danger: "bg-rose-50 text-rose-700",
+  neutral: "bg-slate-100 text-slate-600",
+} as const;
+
+export function ProfileStatus({
+  tone = "neutral",
+  children,
+}: {
+  tone?: keyof typeof STATUS_TONES;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full py-0.5 pl-2 pr-2.5 text-[11px] font-medium",
+        STATUS_TONES[tone],
+      )}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {children}
+    </span>
+  );
+}
+
 export interface ProfileCardDetail {
   icon: string;
   text: React.ReactNode;
@@ -31,58 +60,89 @@ interface ProfileCardProps {
   initials: string;
   name: string;
   code: string;
-  /** status badge shown top-right */
+  /** status badge shown top-right (use <ProfileStatus /> or your own) */
   status?: React.ReactNode;
   /** one line under the header (diagnosis title, job title …) */
   subtitle?: React.ReactNode;
   details: ProfileCardDetail[];
   /** badge shown bottom-left */
   footer?: React.ReactNode;
+  /** large faint icon in a circle, bleeding off the bottom-right corner (e.g. "Stethoscope") */
+  backdropIcon?: string;
   onOpen: () => void;
   className?: string;
 }
 
-export function ProfileCard({ initials, name, code, status, subtitle, details, footer, onOpen, className }: ProfileCardProps) {
+export function ProfileCard({
+  initials,
+  name,
+  code,
+  status,
+  subtitle,
+  details,
+  footer,
+  backdropIcon,
+  onOpen,
+  className,
+}: ProfileCardProps) {
   return (
     <button
       type="button"
       onClick={onOpen}
       className={cn(
-        "group flex flex-col gap-4 rounded-2xl border bg-card p-5 text-left shadow-xs transition-all",
-        "hover:-translate-y-0.5 hover:border-navy-600/50 hover:shadow-md focus-visible:border-navy-600 focus-visible:outline-none",
+        "group relative isolate flex flex-col gap-3 overflow-hidden rounded-xl border border-border/70 bg-card p-3.5 text-left transition-all duration-200",
+        "hover:-translate-y-0.5 hover:border-navy-600/30 hover:shadow-sm focus-visible:border-navy-600 focus-visible:outline-none",
         className,
       )}
     >
-      <div className="flex items-start gap-3">
-        <Avatar className="h-12 w-12">
-          <AvatarFallback className={cn("text-sm font-semibold", avatarTone(code))}>
+      {backdropIcon ? (
+        <>
+          {/* circle: 144px, offset -40px → its centre sits 32px in from each edge */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -bottom-10 -right-10 -z-10 h-36 w-36 rounded-full bg-foreground/3 transition-transform duration-300 group-hover:scale-150"
+          />
+          {/* icon: 72px, offset -4px → centred on the circle (32 − 72/2 = −4) */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -bottom-1 -right-1 -z-10 h-18 w-18 rotate-[-8deg] text-foreground opacity-[0.06]"
+          >
+            <AtomIcon name={backdropIcon} className="h-full w-full" />
+          </span>
+        </>
+      ) : null}
+
+      <div className="flex items-center gap-2.5">
+        <Avatar className="h-9 w-9">
+          <AvatarFallback className={cn("text-xs font-semibold", avatarTone(code))}>
             {initials}
           </AvatarFallback>
         </Avatar>
-        <div className="min-w-0 flex-1 pt-0.5">
-          <p className="truncate text-[15px] font-semibold leading-tight">{name}</p>
-          <p className="mt-0.5 font-mono text-xs text-muted-foreground">{code}</p>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold leading-tight tracking-tight">{name}</p>
+          <p className="mt-0.5 whitespace-nowrap font-mono text-[11px] text-muted-foreground">{code}</p>
         </div>
-        {status}
+        {status ? <div className="flex shrink-0 self-start">{status}</div> : null}
       </div>
 
-      {subtitle ? <p className="-mt-1 truncate text-xs text-muted-foreground">{subtitle}</p> : null}
+      {subtitle ? <p className="-mt-0.5 truncate text-xs font-medium text-slate-700">{subtitle}</p> : null}
 
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-slate-500">
         {details.map((d, i) => (
-          <div key={i} className="flex min-w-0 items-center gap-2 text-slate-600">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-50 text-slate-400">
-              <AtomIcon name={d.icon} className="h-3.5 w-3.5" />
-            </span>
+          <div key={i} className="flex min-w-0 items-center gap-1.5">
+            <AtomIcon name={d.icon} className="h-3 w-3 shrink-0 text-slate-400" />
             <dd className="truncate">{d.text}</dd>
           </div>
         ))}
       </dl>
 
-      <div className="mt-auto flex items-center justify-between border-t pt-3">
+      <div className="mt-auto flex items-center justify-between">
         {footer}
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-50 text-slate-400 transition-colors group-hover:bg-navy-800 group-hover:text-white">
-          <AtomIcon name="ArrowRight" className="h-3.5 w-3.5" />
+        <span className="ml-auto flex h-6 w-6 items-center justify-center rounded-full text-slate-400 transition-colors group-hover:bg-navy-800 group-hover:text-white">
+          <AtomIcon
+            name="ArrowRight"
+            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+          />
         </span>
       </div>
     </button>
