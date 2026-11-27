@@ -133,7 +133,6 @@ export default function PatientsDirectory({ onOpen }: Props) {
     <div>
       <PageHeader
         title="Patient Management"
-        description="Register new patients, manage records and open treatment profiles"
         icon="Users"
       />
 

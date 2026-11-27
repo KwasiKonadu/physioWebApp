@@ -210,7 +210,7 @@ export default function StaffPage() {
           <Tabs value={tab} onValueChange={(v) => setTab(v as StaffTab)}>
             <TabsList className="h-9">
               <TabsTrigger value="directory" className="text-xs">Directory</TabsTrigger>
-              <TabsTrigger value="leave" className="text-xs">Leave management</TabsTrigger>
+              <TabsTrigger value="leave" className="text-xs">Leave Management</TabsTrigger>
               <TabsTrigger value="salaries" className="text-xs">Salaries</TabsTrigger>
             </TabsList>
           </Tabs>
@@ -241,7 +241,7 @@ export default function StaffPage() {
           filters={
             <>
               <Select value={role} onValueChange={(v) => { setRole(v); setPage(1); }}>
-                <SelectTrigger className="h-9 w-[150px]"><SelectValue placeholder="Role" /></SelectTrigger>
+                <SelectTrigger className="h-9 w-37.5"><SelectValue placeholder="Role" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">All roles</SelectItem>
                   {(rolesQ.data?.items || []).map((r) => (
@@ -250,7 +250,7 @@ export default function StaffPage() {
                 </SelectContent>
               </Select>
               <Select value={status} onValueChange={(v) => { setStatus(v); setPage(1); }}>
-                <SelectTrigger className="h-9 w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
+                <SelectTrigger className="h-9 w-37.5"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">All statuses</SelectItem>
                   {EMPLOYMENT_STATUSES.map((s) => (

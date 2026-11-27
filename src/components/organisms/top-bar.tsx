@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
-import { useAuthStore, useUIStore, viewFromPath, hasPermission } from "@/stores/app-store";
+import { useAuthStore, useUIStore, viewFromPath, hasPermission, VIEW_PATHS } from "@/stores/app-store";
 import { initials, relativeTime } from "@/lib/format";
 import { AtomIcon } from "@/components/atoms/icon";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { PERMS, type ViewKey } from "@/lib/constants";
+import { PERMS, TREATMENT_TABS, type ViewKey } from "@/lib/constants";
 import { useTopBarSlots } from "@/components/templates/topbar-slots";
 
 interface NotificationsResponse { items: NotificationItem[]; unreadCount: number }
@@ -33,9 +34,12 @@ interface NotificationItem {
 // Sections with a title. It follows the URL, so it stays on the section's detail pages too.
 const PAGE_TITLES: Partial<Record<ViewKey, string>> = {
   patients: "Patient Management",
+  "therapy-sessions": "Treatment & Progress",
+  "progress-reviews": "Treatment & Progress",
+  discharges: "Treatment & Progress",
   appointments: "Appointments",
   inventory: "Inventory Management",
-  staff: "Staff management",
+  staff: "Staff Management",
   reports: "Management Reports",
 };
 
@@ -46,7 +50,9 @@ export function TopBar() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const slots = useTopBarSlots();
-  const activeView = viewFromPath(usePathname());
+  const pathname = usePathname();
+  const activeView = viewFromPath(pathname);
+  const showTreatmentTabs = TREATMENT_TABS.some((tab) => tab.key === activeView) && hasPermission(user, PERMS.clinicalView);
   // someone without staff access only reaches their own profile there, so it isn't "Staff management"
   const title = activeView === "staff" && !hasPermission(user, PERMS.staffView) ? undefined : PAGE_TITLES[activeView];
 
@@ -180,7 +186,20 @@ export function TopBar() {
           "**:data-[slot=tabs-trigger]:h-full **:data-[slot=tabs-trigger]:flex-none **:data-[slot=tabs-trigger]:rounded-none **:data-[slot=tabs-trigger]:border-0 **:data-[slot=tabs-trigger]:border-b-2 **:data-[slot=tabs-trigger]:border-transparent! **:data-[slot=tabs-trigger]:bg-transparent! **:data-[slot=tabs-trigger]:items-end **:data-[slot=tabs-trigger]:px-1 **:data-[slot=tabs-trigger]:pb-2 **:data-[slot=tabs-trigger]:pt-0 **:data-[slot=tabs-trigger]:text-sm **:data-[slot=tabs-trigger]:font-medium **:data-[slot=tabs-trigger]:text-slate-500 **:data-[slot=tabs-trigger]:shadow-none **:data-[slot=tabs-trigger]:hover:text-navy-800",
           "[&_[data-slot=tabs-trigger][data-state=active]]:border-navy-900! [&_[data-slot=tabs-trigger][data-state=active]]:font-semibold [&_[data-slot=tabs-trigger][data-state=active]]:text-navy-900 [&_[data-slot=tabs-trigger][data-state=active]]:shadow-none"
         )}
-      />
+      >
+        {showTreatmentTabs ? (
+          // each tab is its own page; on a detail page, clicking the current tab goes back to its list
+          <Tabs value={activeView} activationMode="manual">
+            <TabsList>
+              {TREATMENT_TABS.map((tab) => (
+                <TabsTrigger key={tab.key} value={tab.key} onClick={() => { if (pathname !== VIEW_PATHS[tab.key]) navigate(tab.key); }}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        ) : null}
+      </div>
     </header>
   );
 }

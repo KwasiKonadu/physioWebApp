@@ -98,7 +98,9 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
     let cancelled = false;
     (async () => {
       const bundle = await API.fetchPatientBundle(pid);
-      if (!cancelled && bundle) setPatient(bundle.patient);
+      if (cancelled) return;
+      if (bundle) setPatient(bundle.patient);
+      else onTargetChange({}); // not found: let them search instead
     })();
     return () => { cancelled = true; };
   }, [assessmentId, target.patientId, patient?.id]);
@@ -260,6 +262,10 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
 
   const therapistName = therapistsQ.data?.find((t) => t.id === therapistId);
   const ready = !!(patient && therapistId);
+  // arriving from a patient: they are already chosen, so never ask for them again
+  const fromPatient = !assessmentId && !!target.patientId;
+  // don't flash the entry pop-up while that patient and their therapist are still loading
+  const resolving = fromPatient && (!patient || bundleQ.isLoading);
 
   return (
     <div className="pb-2">
@@ -294,7 +300,9 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
       ) : null}
 
       {/* Entry gate */}
-      {!ready ? (
+      {!ready && resolving ? (
+        <Skeleton className="h-40 w-full" />
+      ) : !ready ? (
         <Dialog open onOpenChange={(v) => { if (!v) onBack(); }}>
           <DialogContent
             showCloseButton={false}
@@ -303,7 +311,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
           >
             <DialogHeader>
               <DialogTitle>Start assessment</DialogTitle>
-              <DialogDescription>Choose the patient and the assessing therapist.</DialogDescription>
+              <DialogDescription>{fromPatient ? "Choose the assessing therapist." : "Choose the patient and the assessing therapist."}</DialogDescription>
             </DialogHeader>
           <div className="space-y-4">
             <Field label="Patient">
@@ -311,7 +319,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                 autoFocus
                 selected={patient}
                 onSelect={(p) => { setPatient(p); setTherapistId(""); }}
-                onClear={() => { setPatient(null); setTherapistId(""); }}
+                onClear={fromPatient ? undefined : () => { setPatient(null); setTherapistId(""); }}
               />
             </Field>
             {patient ? (
@@ -339,7 +347,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
               <p className="text-xs text-muted-foreground">
                 {therapistsQ.data && !therapistsQ.data.length && patient
                   ? "No active therapists found."
-                  : "Choose the patient and therapist to open the assessment form."}
+                  : fromPatient ? "Choose a therapist to open the assessment form." : "Choose the patient and therapist to open the assessment form."}
               </p>
             )}
           </div>

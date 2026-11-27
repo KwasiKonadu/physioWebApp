@@ -122,15 +122,21 @@ export type ViewKey =
   | "treatment-plans" | "therapy-sessions" | "progress-reviews"
   | "discharges" | "billing" | "inventory" | "reports" | "staff" | "settings";
 
-export const NAV_ITEMS: { key: ViewKey; label: string; icon: string; permission: string }[] = [
+// The pages shown together as one "Treatment Progress" section: one sidebar item, switched by tabs in the top bar.
+export const TREATMENT_TABS: { key: ViewKey; label: string }[] = [
+  { key: "therapy-sessions", label: "Therapy Sessions" },
+  { key: "progress-reviews", label: "Progress Reviews" },
+  { key: "discharges", label: "Discharges" },
+];
+
+// `includes` = other views that keep this sidebar item highlighted
+export const NAV_ITEMS: { key: ViewKey; label: string; icon: string; permission: string; includes?: ViewKey[] }[] = [
   { key: "dashboard", label: "Dashboard", icon: "LayoutDashboard", permission: PERMS.dashboardView },
   { key: "patients", label: "Patients", icon: "Users", permission: PERMS.patientsView },
   { key: "appointments", label: "Appointments", icon: "CalendarDays", permission: PERMS.appointmentsView },
   { key: "assessments", label: "Assessments", icon: "ClipboardList", permission: PERMS.clinicalView },
   { key: "treatment-plans", label: "Treatment Plans", icon: "Map", permission: PERMS.clinicalView },
-  { key: "therapy-sessions", label: "Therapy Sessions", icon: "Activity", permission: PERMS.clinicalView },
-  { key: "progress-reviews", label: "Progress Reviews", icon: "TrendingUp", permission: PERMS.clinicalView },
-  { key: "discharges", label: "Discharges", icon: "LogOut", permission: PERMS.clinicalView },
+  { key: "therapy-sessions", label: "Treatment & Progress", icon: "Activity", permission: PERMS.clinicalView, includes: ["progress-reviews", "discharges"] },
   { key: "billing", label: "Billing & Payments", icon: "Receipt", permission: PERMS.billingView },
   { key: "inventory", label: "Inventory", icon: "Package", permission: PERMS.inventoryView },
   { key: "reports", label: "Reports", icon: "BarChart3", permission: PERMS.reportsView },

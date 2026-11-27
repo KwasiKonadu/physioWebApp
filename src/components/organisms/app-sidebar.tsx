@@ -60,7 +60,7 @@ export function AppSidebar() {
 
           <div className="mt-4 flex w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto custom-scrollbar">
             {items.map((item) => {
-              const active = activeView === item.key;
+              const active = activeView === item.key || !!item.includes?.includes(activeView);
               return (
                 <Tooltip key={`${item.key}-${collapsed}`}>
                   <TooltipTrigger asChild>
@@ -99,7 +99,7 @@ export function AppSidebar() {
             </div>
             <nav className="mt-4 flex w-full flex-1 flex-col items-stretch gap-0.5 pr-1.5 overflow-y-auto custom-scrollbar">
               {items.map((item) => {
-                const active = activeView === item.key;
+                const active = activeView === item.key || !!item.includes?.includes(activeView);
                 return (
                   <button
                     key={item.key}
