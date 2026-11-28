@@ -70,7 +70,6 @@ export default function DiagnosisCard({ diagnosis, patientId, onChanged }: Props
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-sm font-semibold">{diagnosis.title}</h3>
-            {diagnosis.provisional ? <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">Provisional</Badge> : null}
             <StatusBadge status={diagnosis.status} />
             {diagnosis.reviewDue && isOpen ? (
               <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">Review due</Badge>

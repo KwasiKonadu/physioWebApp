@@ -108,7 +108,7 @@ export function AssessmentsList({ canManage, onOpen }: {
             id: "stage", header: "Stage", className: "whitespace-nowrap",
             cell: (r) => (
               <Badge variant="outline" className={cn(r.stage === "DRAFT" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-sky-200 bg-sky-50 text-sky-700")}>
-                {r.stage === "AWAITING" ? "Awaiting assessment" : r.correction ? "Correction draft" : "Draft"}
+                {r.stage === "AWAITING" ? "Awaiting assessment" : r.correction ? "Correction draft" : r.awaitingMedical ? "Awaiting medical assessment" : "Draft"}
               </Badge>
             ),
           },

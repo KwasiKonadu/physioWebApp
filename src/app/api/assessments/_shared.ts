@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, ApiError, getSetting } from "@/server/api-exports";
 import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { canonicalBodyPart } from "@/lib/body-part";
+import { missingVitals } from "@/lib/assessment-vitals";
 
 // ---- Normalizers (SQLite: trim, empty strings -> null) ----
 export function str(v: unknown): string | null {
@@ -31,13 +32,13 @@ export const diagnosisInputSchema = z.object({
   affectedSide: z.string().nullish(),
   severity: z.string().nullish(),
   explanation: z.string().nullish(),
-  provisional: z.boolean().optional(),
 });
 export type DiagnosisInput = z.infer<typeof diagnosisInputSchema>;
 
 export const assessmentInputSchema = z.object({
   patientId: z.string().min(1, "patientId is required"),
   diagnoses: z.array(diagnosisInputSchema).max(10).optional(),
+  awaitingMedical: z.boolean().optional(),
   therapistId: z.string().min(1).optional(),
   status: z.enum(["DRAFT", "COMPLETED"]).optional(),
   assessmentDate: z.string().optional(),
@@ -60,7 +61,8 @@ export const assessmentInputSchema = z.object({
   painType: z.string().nullish(),
   painFrequency: z.string().nullish(),
   painNotes: z.string().nullish(),
-  // Physical examination — observation
+  // Physical observation
+  observation: z.string().nullish(),
   posture: z.string().nullish(),
   swelling: z.string().nullish(),
   deformity: z.string().nullish(),
@@ -119,7 +121,7 @@ const TEXT_FIELDS = [
   "primaryComplaint", "bodyPart", "affectedSide", "duration", "onset", "cause",
   "aggravating", "relieving", "previousTreatment", "additionalHistory",
   "painLocation", "painType", "painFrequency", "painNotes",
-  "posture", "swelling", "deformity", "skinCondition", "muscleWasting", "gait",
+  "observation", "posture", "swelling", "deformity", "skinCondition", "muscleWasting", "gait",
   "bloodPressure",
   "clinicalFindings", "impairments", "functionalLimitations", "clinicalImpression",
   "precautions", "additionalNotes", "therapistSignature",
@@ -203,7 +205,7 @@ export function parseDraftDiagnoses(raw: string | null | undefined): DiagnosisIn
 
 /** Diagnoses to show for an assessment: real rows once completed, the typed drafts before that. */
 export function shapeDiagnoses<T extends { status: string; draftDiagnoses: string; diagnoses: unknown[] }>(a: T) {
-  return a.status === "DRAFT" ? parseDraftDiagnoses(a.draftDiagnoses).map((d) => ({ ...d, status: "DRAFT", provisional: d.provisional ?? false })) : a.diagnoses;
+  return a.status === "DRAFT" ? parseDraftDiagnoses(a.draftDiagnoses).map((d) => ({ ...d, status: "DRAFT" })) : a.diagnoses;
 }
 
 /**
@@ -219,13 +221,14 @@ export async function syncAssessmentDiagnosesTx(
   diagnoses.forEach(validateDiagnosisEnums);
   const cleaned = diagnoses.map((d) => ({
     title: d.title.trim(), category: d.category, bodyPart: str(d.bodyPart), affectedSide: str(d.affectedSide),
-    severity: str(d.severity), explanation: str(d.explanation), provisional: d.provisional ?? false,
+    severity: str(d.severity), explanation: str(d.explanation),
   }));
   await tx.assessment.update({ where: { id: a.id }, data: { draftDiagnoses: JSON.stringify(cleaned) } });
 }
 
 /**
  * Complete an assessment inside a transaction:
+ * - all vital signs are required (a correction draft keeps what the original recorded)
  * - at least one diagnosis is required (a correction draft keeps the diagnoses of the assessment it corrects)
  * - each typed diagnosis becomes a Diagnosis row (a case) awaiting its treatment plan
  * - marks COMPLETED with completedAt
@@ -236,9 +239,11 @@ export async function completeAssessmentTx(tx: Prisma.TransactionClient, assessm
     include: { patient: { select: { id: true, firstName: true, lastName: true } } },
   });
   if (!a) throw new ApiError(404, "Assessment not found");
+  const missing = a.correctedFromId ? [] : missingVitals(a);
+  if (missing.length) throw new ApiError(400, `Vital signs are required to complete the assessment — missing: ${missing.join(", ")}`);
   const drafts = parseDraftDiagnoses(a.draftDiagnoses);
   if (!a.correctedFromId && drafts.length === 0) {
-    throw new ApiError(400, "Add at least one diagnosis (it can be marked provisional) before completing the assessment");
+    throw new ApiError(400, "Add at least one diagnosis before completing the assessment");
   }
   const threshold = Math.max(1, parseInt(await getSetting(a.clinicId, "reviewThreshold", "15"), 10) || 15);
   const created: string[] = [];
@@ -249,13 +254,13 @@ export async function completeAssessmentTx(tx: Prisma.TransactionClient, assessm
         clinicId: a.clinicId, patientId: a.patientId, assessmentId: a.id,
         title: d.title.trim(), category: d.category,
         bodyPart: str(d.bodyPart) ?? a.bodyPart ?? null, affectedSide: str(d.affectedSide) ?? a.affectedSide ?? null,
-        severity: str(d.severity), explanation: str(d.explanation), provisional: d.provisional ?? false,
+        severity: str(d.severity), explanation: str(d.explanation),
         diagnosisDate: new Date(), therapistId: a.therapistId, reviewThreshold: threshold, status: "AWAITING_PLAN",
       },
     });
     created.push(d.title.trim());
   }
-  await tx.assessment.update({ where: { id: assessmentId }, data: { status: "COMPLETED", completedAt: new Date(), draftDiagnoses: "[]" } });
+  await tx.assessment.update({ where: { id: assessmentId }, data: { status: "COMPLETED", completedAt: new Date(), draftDiagnoses: "[]", awaitingMedical: false } });
   // a correction replaces the record it corrects: its diagnoses move to the corrected version
   if (a.correctedFromId) {
     await tx.diagnosis.updateMany({ where: { assessmentId: a.correctedFromId }, data: { assessmentId } });

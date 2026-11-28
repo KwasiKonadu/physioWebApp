@@ -1,5 +1,6 @@
 // Assessment form: value types, section list, presets, and payload / validation helpers.
 import * as API from "./assessments-api";
+import { missingVitals } from "@/lib/assessment-vitals";
 
 // ===================== types =====================
 export interface RomFormRow { bodyPart: string; movement: string; side: string; activeRom: string; passiveRom: string; normalValue: string; notes: string }
@@ -12,13 +13,14 @@ export interface FormValues {
   previousTreatment: string; additionalHistory: string;
   painCurrent?: number; painWorst?: number; painLowest?: number;
   painLocation: string; painType: string; painFrequency: string; painNotes: string;
-  posture: string; swelling: string; deformity: string; skinCondition: string; muscleWasting: string; gait: string;
+  observation: string;
   rom: RomFormRow[]; strength: StrengthFormRow[]; functional: FunctionalFormRow[];
   bloodPressure: string; heartRate: string; respiratoryRate: string; temperature: string;
   oxygenSaturation: string; weightKg: string; heightCm: string;
   clinicalFindings: string; impairments: string; functionalLimitations: string;
   clinicalImpression: string; precautions: string; additionalNotes: string; therapistSignature: string;
   diagnoses: API.DiagnosisDraft[];
+  awaitingMedical: boolean;
 }
 
 export const EMPTY_FORM: FormValues = {
@@ -26,26 +28,23 @@ export const EMPTY_FORM: FormValues = {
   duration: "", onset: "", cause: "", aggravating: "", relieving: "",
   previousTreatment: "", additionalHistory: "",
   painLocation: "", painType: "", painFrequency: "", painNotes: "",
-  posture: "", swelling: "", deformity: "", skinCondition: "", muscleWasting: "", gait: "",
+  observation: "",
   rom: [], strength: [], functional: [],
   bloodPressure: "", heartRate: "", respiratoryRate: "", temperature: "", oxygenSaturation: "", weightKg: "", heightCm: "",
   clinicalFindings: "", impairments: "", functionalLimitations: "", clinicalImpression: "",
   precautions: "", additionalNotes: "", therapistSignature: "",
   diagnoses: [],
+  awaitingMedical: false,
 };
 
 export const EMPTY_DIAGNOSIS: API.DiagnosisDraft = {
-  title: "", category: "", bodyPart: "", affectedSide: "", severity: "", explanation: "", provisional: false,
+  title: "", category: "", bodyPart: "", affectedSide: "", severity: "", explanation: "",
 };
 
 export const SECTIONS = [
   { key: "visit", label: "Visit info", icon: "CalendarDays" },
-  { key: "complaint", label: "Presenting complaint", icon: "MessageSquareText" },
-  { key: "pain", label: "Pain assessment", icon: "Activity" },
-  { key: "exam", label: "Physical examination", icon: "Stethoscope" },
-  { key: "functional", label: "Functional assessment", icon: "Accessibility" },
   { key: "vitals", label: "Vital signs", icon: "HeartPulse" },
-  { key: "findings", label: "Clinical findings", icon: "ClipboardCheck" },
+  { key: "physical", label: "Physical assessment", icon: "Stethoscope" },
   { key: "diagnosis", label: "Diagnosis", icon: "FileText" },
   { key: "review", label: "Review & complete", icon: "ListChecks" },
 ] as const;
@@ -79,8 +78,7 @@ export function toFormValues(d: API.AssessmentDetail): FormValues {
     previousTreatment: d.previousTreatment || "", additionalHistory: d.additionalHistory || "",
     painCurrent: d.painCurrent ?? undefined, painWorst: d.painWorst ?? undefined, painLowest: d.painLowest ?? undefined,
     painLocation: d.painLocation || "", painType: d.painType || "", painFrequency: d.painFrequency || "", painNotes: d.painNotes || "",
-    posture: d.posture || "", swelling: d.swelling || "", deformity: d.deformity || "",
-    skinCondition: d.skinCondition || "", muscleWasting: d.muscleWasting || "", gait: d.gait || "",
+    observation: d.observation || "",
     rom: (d.romMeasurements || []).map((r) => ({
       bodyPart: r.bodyPart, movement: r.movement, side: r.side,
       activeRom: s(r.activeRom), passiveRom: s(r.passiveRom), normalValue: s(r.normalValue), notes: r.notes || "",
@@ -97,11 +95,11 @@ export function toFormValues(d: API.AssessmentDetail): FormValues {
     clinicalFindings: d.clinicalFindings || "", impairments: d.impairments || "",
     functionalLimitations: d.functionalLimitations || "", clinicalImpression: d.clinicalImpression || "",
     precautions: d.precautions || "", additionalNotes: d.additionalNotes || "", therapistSignature: d.therapistSignature || "",
+    awaitingMedical: !!d.awaitingMedical,
     diagnoses: (d.diagnoses || []).map((x) => ({
       id: x.id, title: x.title, category: (x as { category?: string }).category || "",
       bodyPart: (x as { bodyPart?: string | null }).bodyPart || "", affectedSide: (x as { affectedSide?: string | null }).affectedSide || "",
       severity: (x as { severity?: string | null }).severity || "", explanation: (x as { explanation?: string | null }).explanation || "",
-      provisional: x.provisional,
     })),
   };
 }
@@ -135,12 +133,7 @@ export function buildPayload(v: FormValues, opts: { patientId: string; therapist
     painType: v.painType.trim() || null,
     painFrequency: v.painFrequency.trim() || null,
     painNotes: v.painNotes.trim() || null,
-    posture: v.posture.trim() || null,
-    swelling: v.swelling.trim() || null,
-    deformity: v.deformity.trim() || null,
-    skinCondition: v.skinCondition.trim() || null,
-    muscleWasting: v.muscleWasting.trim() || null,
-    gait: v.gait.trim() || null,
+    observation: v.observation.trim() || null,
     bloodPressure: v.bloodPressure.trim() || null,
     heartRate: numOrNull(v.heartRate),
     respiratoryRate: numOrNull(v.respiratoryRate),
@@ -157,12 +150,13 @@ export function buildPayload(v: FormValues, opts: { patientId: string; therapist
     therapistSignature: v.therapistSignature.trim() || null,
     // a correction draft doesn't own diagnoses — those are revised from the Diagnoses tab
     ...(opts.includeDiagnoses ? {
+      awaitingMedical: v.awaitingMedical && !(v.diagnoses || []).length,
       diagnoses: (v.diagnoses || [])
         .filter((d) => d.title.trim() || d.category)
         .map((d) => ({
           id: d.id, title: d.title.trim(), category: d.category,
           bodyPart: d.bodyPart || null, affectedSide: d.affectedSide || null, severity: d.severity || null,
-          explanation: d.explanation.trim() || null, provisional: d.provisional,
+          explanation: d.explanation.trim() || null,
         })),
     } : {}),
     rom: (v.rom || [])
@@ -184,19 +178,26 @@ export function buildPayload(v: FormValues, opts: { patientId: string; therapist
   };
 }
 
-export function validateForComplete(v: FormValues, opts: { requireDiagnosis: boolean } = { requireDiagnosis: true }): { section: number; message: string } | null {
-  if (!v.primaryComplaint.trim()) return { section: 1, message: "Primary complaint is required to complete an assessment" };
+export function validateForComplete(v: FormValues, opts: { requireDiagnosis: boolean; requireVitals: boolean }): { section: number; message: string } | null {
+  const missing = opts.requireVitals ? missingVitals(v) : [];
+  if (missing.length) return { section: 1, message: `Vital signs are required — still missing: ${missing.join(", ")}` };
+  if (!v.primaryComplaint.trim()) return { section: 2, message: "Primary complaint is required to complete an assessment" };
   const romIdx = (v.rom || []).findIndex((r) => (r.bodyPart || r.movement || r.side || r.activeRom || r.passiveRom || r.normalValue) && (!r.bodyPart || !r.movement || !r.side));
-  if (romIdx >= 0) return { section: 3, message: `ROM row ${romIdx + 1}: body part, movement and side are required (or clear the row)` };
+  if (romIdx >= 0) return { section: 2, message: `ROM row ${romIdx + 1}: body part, movement and side are required (or clear the row)` };
   const strIdx = (v.strength || []).findIndex((r) => (r.bodyPart || r.muscleGroup || r.notes) && (!r.bodyPart || !r.muscleGroup || !r.side));
-  if (strIdx >= 0) return { section: 3, message: `Muscle strength row ${strIdx + 1}: body part, muscle group and side are required` };
+  if (strIdx >= 0) return { section: 2, message: `Muscle strength row ${strIdx + 1}: body part, muscle group and side are required` };
   const fnIdx = (v.functional || []).findIndex((r) => !r.activity && r.notes);
-  if (fnIdx >= 0) return { section: 4, message: `Functional row ${fnIdx + 1}: choose an activity (or clear the row)` };
+  if (fnIdx >= 0) return { section: 2, message: `Functional row ${fnIdx + 1}: choose an activity (or clear the row)` };
   if (opts.requireDiagnosis) {
     const dx = v.diagnoses || [];
-    if (dx.length === 0) return { section: 7, message: "Add at least one diagnosis (it can be marked provisional) to complete the assessment" };
+    if (dx.length === 0) return {
+      section: 3,
+      message: v.awaitingMedical
+        ? "Awaiting medical assessment — add the diagnosis once it is in, then complete"
+        : "Add at least one diagnosis to complete the assessment, or mark it as awaiting a medical assessment",
+    };
     const bad = dx.findIndex((d) => d.title.trim().length < 2 || !d.category);
-    if (bad >= 0) return { section: 7, message: `Diagnosis ${bad + 1}: a title and category are required` };
+    if (bad >= 0) return { section: 3, message: `Diagnosis ${bad + 1}: a title and category are required` };
   }
   return null;
 }

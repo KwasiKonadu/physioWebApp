@@ -115,7 +115,6 @@ export interface DiagnosisDto {
   bodyPart?: string | null;
   affectedSide?: string | null;
   severity?: string | null;
-  provisional: boolean;
   status: string;
   diagnosisDate: string;
   closedDate?: string | null;
@@ -141,7 +140,7 @@ export interface PatientAssessmentDto {
   primaryComplaint?: string | null;
   bodyPart?: string | null;
   correctedFromId?: string | null;
-  diagnoses: { id: string; title: string; status: string; provisional: boolean }[];
+  diagnoses: { id: string; title: string; status: string }[];
 }
 
 export interface AppointmentDto {

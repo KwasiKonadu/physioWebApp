@@ -38,7 +38,6 @@ export function AssessmentDiagnoses({ items, selectedId, canManage, onSaved }: {
                   <StatusBadge status={dx.status} />
                   <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200">{labelize(dx.category)}</Badge>
                   {dx.severity ? severityBadge(dx.severity) : null}
-                  {dx.provisional ? <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-200">Provisional</Badge> : null}
                 </div>
                 {canManage && !["DISCHARGED", "DISCONTINUED"].includes(dx.status) ? (
                   <Button size="sm" variant="outline" onClick={() => setReviseItem(dx)}>
@@ -51,7 +50,7 @@ export function AssessmentDiagnoses({ items, selectedId, canManage, onSaved }: {
                 <DRow label="Affected side" value={dx.affectedSide ? labelize(dx.affectedSide) : ""} />
                 <DRow label="Diagnosed" value={formatDate(dx.diagnosisDate)} />
                 <DRow label="Treating therapist" value={dx.therapistName} />
-                <DRow label="Clinical explanation" value={dx.explanation} />
+                <DRow label="Medical assessment" value={dx.explanation} />
               </DetailGrid>
               {history.length ? (
                 <div className="mt-3 border-t pt-2">

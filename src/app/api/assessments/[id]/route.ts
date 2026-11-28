@@ -96,6 +96,7 @@ export const PATCH = route(async (req, ctx) => {
       ...assessmentFields(b, true),
       ...(bodyPart !== undefined ? { bodyPart } : {}),
       therapistId,
+      ...(b.awaitingMedical !== undefined ? { awaitingMedical: b.awaitingMedical && !b.diagnoses?.length } : {}),
     } as Prisma.AssessmentUncheckedUpdateInput;
     if (completing) {
       data.status = "COMPLETED";

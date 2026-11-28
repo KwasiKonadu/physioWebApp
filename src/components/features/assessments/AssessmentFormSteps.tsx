@@ -1,118 +1,141 @@
 "use client";
 // Wizard steps of the assessment form (each receives the form and what it edits).
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SectionCard } from "@/components/molecules/section-card";
 import { DetailGrid } from "@/components/molecules/detail-row";
 import { AtomIcon } from "@/components/atoms/icon";
-import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BODY_PARTS, SIDES, SEVERITIES, DIAGNOSIS_CATEGORIES, FUNCTIONAL_ACTIVITIES, FUNCTIONAL_DIFFICULTY_LABELS, labelize } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
 import type { UseFieldArrayReturn, UseFormReturn } from "react-hook-form";
 import { FormValues, ROM_PRESETS, MRC_GRADES, MRC_LABELS, EMPTY_DIAGNOSIS, validateForComplete } from "./assessment-form-model";
 import { BodyPartCombobox } from "./BodyPartCombobox";
+import { CreatableCombobox } from "./CreatableCombobox";
+import { canonicalActivity } from "@/lib/body-part";
 import { Field, DRow, PainSlider, MeasurementTable } from "./AssessmentFormParts";
 
-export function ComplaintStep({ form, values }: { form: UseFormReturn<FormValues>; values: FormValues }) {
+function RemoveBlock({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <SectionCard title="Presenting complaint" icon="MessageSquareText">
-      <div className="space-y-4">
-        <Field label="Primary complaint">
-          <Textarea rows={3} placeholder="e.g. Persistent lower back pain radiating to the left buttock" {...form.register("primaryComplaint")} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
-          <Field label="Body part">
-            <BodyPartCombobox value={values.bodyPart} onChange={(v) => form.setValue("bodyPart", v, { shouldDirty: true })} />
-          </Field>
-          <Field label="Affected side">
-            <Select value={values.affectedSide || undefined} onValueChange={(v) => form.setValue("affectedSide", v)}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select side…" /></SelectTrigger>
-              <SelectContent>
-                {SIDES.map((s) => <SelectItem key={s} value={s}>{labelize(s)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
-          <Field label="Duration">
-            <Input placeholder="e.g. 4 months" {...form.register("duration")} />
-          </Field>
-          <Field label="Onset">
-            <Select value={values.onset || undefined} onValueChange={(v) => form.setValue("onset", v)}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select onset…" /></SelectTrigger>
-              <SelectContent>
-                {["SUDDEN", "GRADUAL", "INSIDIOUS"].map((o) => <SelectItem key={o} value={o}>{labelize(o)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-        <Field label="Cause / mechanism of injury">
-          <Textarea rows={2} placeholder="e.g. Prolonged sitting and frequent heavy lifting at work" {...form.register("cause")} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
-          <Field label="Aggravating factors">
-            <Textarea rows={2} placeholder="e.g. Sitting, bending, lifting" {...form.register("aggravating")} />
-          </Field>
-          <Field label="Relieving factors">
-            <Textarea rows={2} placeholder="e.g. Rest, heat, lying down" {...form.register("relieving")} />
-          </Field>
-        </div>
-        <Field label="Previous treatment">
-          <Textarea rows={2} placeholder="Prior physiotherapy, medication, imaging…" {...form.register("previousTreatment")} />
-        </Field>
-        <Field label="Additional history">
-          <Textarea rows={2} placeholder="Relevant medical history, red flags…" {...form.register("additionalHistory")} />
-        </Field>
-      </div>
-    </SectionCard>
+    <Button type="button" variant="ghost" size="sm" className="text-rose-600 hover:text-rose-700" onClick={onClick}>
+      <AtomIcon name="X" className="h-4 w-4" />{label}
+    </Button>
   );
 }
 
-export function PainStep({ form, values }: { form: UseFormReturn<FormValues>; values: FormValues }) {
-  return (
-    <SectionCard title="Pain assessment" description="Rate each on a 0–10 scale" icon="Activity">
-      <div className="space-y-4">
-        <div className="grid gap-4 xl:grid-cols-3 *:min-w-0">
-          <PainSlider label="Current pain" value={values.painCurrent} onChange={(v) => form.setValue("painCurrent", v)} />
-          <PainSlider label="Worst pain" value={values.painWorst} onChange={(v) => form.setValue("painWorst", v)} />
-          <PainSlider label="Lowest pain" value={values.painLowest} onChange={(v) => form.setValue("painLowest", v)} />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
-          <Field label="Pain location">
-            <Input placeholder="e.g. Left lumbar region radiating to buttock" {...form.register("painLocation")} />
-          </Field>
-          <Field label="Pain type">
-            <Input placeholder="e.g. Aching, sharp, burning" {...form.register("painType")} />
-          </Field>
-        </div>
-        <Field label="Pain frequency">
-          <Input placeholder="e.g. Daily, intermittent, constant at night" {...form.register("painFrequency")} />
-        </Field>
-        <Field label="Pain notes">
-          <Textarea rows={2} {...form.register("painNotes")} />
-        </Field>
-      </div>
-    </SectionCard>
-  );
-}
+type Block = "measurements" | "functional";
+const BLOCKS: { key: Block; label: string; icon: string }[] = [
+  { key: "measurements", label: "Measurements", icon: "Ruler" },
+  { key: "functional", label: "Functional assessment", icon: "Accessibility" },
+];
 
-export function ExaminationStep({ form, values, romArr, strengthArr }: { form: UseFormReturn<FormValues>; values: FormValues; romArr: UseFieldArrayReturn<FormValues, "rom">; strengthArr: UseFieldArrayReturn<FormValues, "strength"> }) {
+/** Complaint, pain scale and observations, plus the optional parts the therapist chooses to add. */
+export function ComplaintStep({ form, values, romArr, strengthArr, fnArr }: {
+  form: UseFormReturn<FormValues>; values: FormValues; fnArr: UseFieldArrayReturn<FormValues, "functional">;
+  romArr: UseFieldArrayReturn<FormValues, "rom">; strengthArr: UseFieldArrayReturn<FormValues, "strength">;
+}) {
+  const filled: Record<Block, boolean> = {
+    measurements: (values.rom?.length ?? 0) + (values.strength?.length ?? 0) > 0,
+    functional: (values.functional?.length ?? 0) > 0,
+  };
+  // a block already holding something opens by itself, and stays open while it is being edited
+  const [added, setAdded] = useState<Record<Block, boolean>>(() => ({ ...filled }));
+  const [confirming, setConfirming] = useState<Block | null>(null);
+  const shown = (b: Block) => added[b] || filled[b];
+
+  const remove = (b: Block) => {
+    if (b === "measurements") { romArr.replace([]); strengthArr.replace([]); }
+    if (b === "functional") fnArr.replace([]);
+    setAdded((a) => ({ ...a, [b]: false }));
+    setConfirming(null);
+  };
+  // ask first only when there is something to lose
+  const askRemove = (b: Block) => (filled[b] ? setConfirming(b) : remove(b));
+  const hidden = BLOCKS.filter((b) => !shown(b.key));
+
   return (
     <div className="space-y-5">
-      <SectionCard title="Observation" icon="Eye">
-        <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
-          <Field label="Posture"><Input {...form.register("posture")} /></Field>
-          <Field label="Swelling"><Input {...form.register("swelling")} /></Field>
-          <Field label="Deformity"><Input {...form.register("deformity")} /></Field>
-          <Field label="Skin condition"><Input {...form.register("skinCondition")} /></Field>
-          <Field label="Muscle wasting"><Input {...form.register("muscleWasting")} /></Field>
-          <Field label="Gait"><Input {...form.register("gait")} /></Field>
+      <h2 className="text-base font-semibold">Physical assessment</h2>
+      <SectionCard title="Presenting complaint" icon="MessageSquareText">
+        <div className="space-y-4">
+          <Field label="Primary complaint">
+            <Textarea rows={5} placeholder="e.g. Persistent lower back pain radiating to the left buttock" {...form.register("primaryComplaint")} />
+          </Field>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Pain scale <span className="font-normal text-muted-foreground">(0–10)</span></p>
+            <div className="grid gap-4 xl:grid-cols-3 *:min-w-0">
+              <PainSlider label="Current pain" value={values.painCurrent} onChange={(v) => form.setValue("painCurrent", v)} />
+              <PainSlider label="Worst pain" value={values.painWorst} onChange={(v) => form.setValue("painWorst", v)} />
+              <PainSlider label="Lowest pain" value={values.painLowest} onChange={(v) => form.setValue("painLowest", v)} />
+            </div>
+          </div>
         </div>
       </SectionCard>
+
+      <SectionCard title="Observations" icon="Eye">
+        <Textarea rows={4} aria-label="Observations" placeholder="e.g. Posture, swelling, deformity, skin condition, muscle wasting, gait" {...form.register("observation")} />
+      </SectionCard>
+
+      {shown("measurements") ? (
+        <MeasurementsBlock form={form} values={values} romArr={romArr} strengthArr={strengthArr} onRemove={() => askRemove("measurements")} />
+      ) : null}
+
+      {shown("functional") ? (
+        <FunctionalBlock form={form} values={values} fnArr={fnArr} onRemove={() => askRemove("functional")} />
+      ) : null}
+
+      {hidden.length ? (
+        <div className="flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm">
+                <AtomIcon name="Plus" className="h-4 w-4" />Add more
+                <AtomIcon name="ChevronDown" className="h-4 w-4 opacity-50" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-56">
+              {hidden.map((b) => (
+                <DropdownMenuItem key={b.key} onSelect={() => setAdded((a) => ({ ...a, [b.key]: true }))}>
+                  <AtomIcon name={b.icon} className="h-4 w-4" />{b.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : null}
+
+      <AlertDialog open={!!confirming} onOpenChange={(v) => { if (!v) setConfirming(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {BLOCKS.find((b) => b.key === confirming)?.label.toLowerCase()}?</AlertDialogTitle>
+            <AlertDialogDescription>What you entered in it will be cleared.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction onClick={() => confirming && remove(confirming)}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function MeasurementsBlock({ form, values, romArr, strengthArr, onRemove }: { form: UseFormReturn<FormValues>; values: FormValues; romArr: UseFieldArrayReturn<FormValues, "rom">; strengthArr: UseFieldArrayReturn<FormValues, "strength">; onRemove: () => void }) {
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold">Measurements</h3>
+        <RemoveBlock label="Remove measurements" onClick={onRemove} />
+      </div>
 
       <SectionCard
         title="Range of motion"
@@ -260,54 +283,37 @@ export function ExaminationStep({ form, values, romArr, strengthArr }: { form: U
   );
 }
 
-export function FunctionalStep({ form, values, fnArr, activityOptions, customActivity, setCustomActivity }: { form: UseFormReturn<FormValues>; values: FormValues; fnArr: UseFieldArrayReturn<FormValues, "functional">; activityOptions: string[]; customActivity: string; setCustomActivity: (v: string) => void }) {
+function FunctionalBlock({ form, values, fnArr, onRemove }: { form: UseFormReturn<FormValues>; values: FormValues; fnArr: UseFieldArrayReturn<FormValues, "functional">; onRemove: () => void }) {
+  const customQ = API.useCustomActivities();
+  // standard list, ones saved before, and ones just added on other rows
+  const used = (values.functional || []).map((r) => r.activity).filter(Boolean);
+  const activityOptions = [...new Set([...FUNCTIONAL_ACTIVITIES, ...(customQ.data || []), ...used])];
   return (
     <SectionCard
       title="Functional assessment"
       icon="Accessibility"
-      description="Difficulty performing daily activities (0 — no difficulty … 4 — unable)"
       actions={(
-        <Button type="button" variant="outline" size="sm" onClick={() => fnArr.append({ activity: FUNCTIONAL_ACTIVITIES[0], difficulty: "0", notes: "" })}>
-          <AtomIcon name="Plus" className="h-4 w-4" />Add activity
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => fnArr.append({ activity: "", difficulty: "0", notes: "" })}>
+            <AtomIcon name="Plus" className="h-4 w-4" />Add activity
+          </Button>
+          <RemoveBlock label="Remove" onClick={onRemove} />
+        </div>
       )}
     >
-      <div className="mb-4 flex gap-2">
-        <Input
-          value={customActivity}
-          onChange={(e) => setCustomActivity(e.target.value)}
-          placeholder="Add a custom activity (e.g. Squatting)…"
-          className="flex-1"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && customActivity.trim()) {
-              e.preventDefault();
-              fnArr.append({ activity: customActivity.trim(), difficulty: "0", notes: "" });
-              setCustomActivity("");
-            }
-          }}
-        />
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={!customActivity.trim()}
-          onClick={() => { fnArr.append({ activity: customActivity.trim(), difficulty: "0", notes: "" }); setCustomActivity(""); }}
-        >
-          <AtomIcon name="Plus" className="h-4 w-4" />Add
-        </Button>
-      </div>
       {fnArr.fields.length === 0 ? (
-        <p className="empty-note">No activities recorded yet — add one above or use “Add activity”.</p>
+        <p className="empty-note">No activities recorded yet — use “Add activity”.</p>
       ) : (
         <div className="space-y-2">
           {fnArr.fields.map((f, idx) => (
             <div key={f.id} className="grid items-end gap-2 rounded-lg border bg-muted/10 p-3 sm:grid-cols-[1fr_220px_1fr_auto]">
               <Field label="Activity">
-                <Select value={values.functional?.[idx]?.activity || undefined} onValueChange={(v) => form.setValue(`functional.${idx}.activity`, v)}>
-                  <SelectTrigger className="h-9 w-full"><SelectValue placeholder="Activity…" /></SelectTrigger>
-                  <SelectContent>
-                    {activityOptions.map((a) => <SelectItem key={a} value={a}>{a}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <CreatableCombobox
+                  value={values.functional?.[idx]?.activity || ""}
+                  onChange={(v) => form.setValue(`functional.${idx}.activity`, v, { shouldDirty: true })}
+                  options={activityOptions} format={canonicalActivity}
+                  placeholder="Select activity…" emptyText="No activities found"
+                />
               </Field>
               <Field label="Difficulty">
                 <Select value={values.functional?.[idx]?.difficulty || undefined} onValueChange={(v) => form.setValue(`functional.${idx}.difficulty`, v)}>
@@ -329,9 +335,9 @@ export function FunctionalStep({ form, values, fnArr, activityOptions, customAct
   );
 }
 
-export function VitalsStep({ form }: { form: UseFormReturn<FormValues> }) {
+export function VitalsStep({ form, required }: { form: UseFormReturn<FormValues>; required: boolean }) {
   return (
-    <SectionCard title="Vital signs" description="None of these are mandatory" icon="HeartPulse">
+    <SectionCard title="Vital signs" description={required ? "All are required to complete the assessment" : "Correct the readings taken at the assessment"} icon="HeartPulse">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 *:min-w-0">
         <Field label="Blood pressure"><Input placeholder="120/80" {...form.register("bloodPressure")} /></Field>
         <Field label="Heart rate (bpm)"><Input type="number" inputMode="numeric" {...form.register("heartRate")} /></Field>
@@ -345,60 +351,47 @@ export function VitalsStep({ form }: { form: UseFormReturn<FormValues> }) {
   );
 }
 
-export function FindingsStep({ form }: { form: UseFormReturn<FormValues> }) {
-  return (
-    <SectionCard title="Clinical findings" icon="ClipboardCheck">
-      <div className="space-y-4">
-        <Field label="Clinical findings">
-          <Textarea rows={3} {...form.register("clinicalFindings")} />
-        </Field>
-        <Field label="Impairments">
-          <Textarea rows={2} {...form.register("impairments")} />
-        </Field>
-        <Field label="Functional limitations">
-          <Textarea rows={2} {...form.register("functionalLimitations")} />
-        </Field>
-        <Field label="Clinical impression">
-          <Textarea rows={3} {...form.register("clinicalImpression")} />
-        </Field>
-        <Field label="Precautions">
-          <Textarea rows={2} {...form.register("precautions")} />
-        </Field>
-        <Field label="Additional notes">
-          <Textarea rows={2} {...form.register("additionalNotes")} />
-        </Field>
-        <Field label="Therapist signature" hint="Typed signature recorded with this assessment">
-          <Input placeholder="e.g. A. Frimpong, PT" {...form.register("therapistSignature")} />
-        </Field>
-      </div>
-    </SectionCard>
-  );
-}
-
 export function DiagnosisStep({ form, values, dxArr, locked }: {
   form: UseFormReturn<FormValues>; values: FormValues; dxArr: UseFieldArrayReturn<FormValues, "diagnoses">; locked: boolean;
 }) {
   const rows = values.diagnoses || [];
   const set = (i: number, key: keyof API.DiagnosisDraft, v: string | boolean) =>
     form.setValue(`diagnoses.${i}.${key}` as `diagnoses.${number}.title`, v as never, { shouldDirty: true });
-  const add = () => dxArr.append({ ...EMPTY_DIAGNOSIS, bodyPart: values.bodyPart || "", affectedSide: values.affectedSide || "" });
+  const setAwaiting = (v: boolean) => form.setValue("awaitingMedical", v, { shouldDirty: true });
+  const add = () => {
+    setAwaiting(false);
+    dxArr.append({ ...EMPTY_DIAGNOSIS, bodyPart: values.bodyPart || "", affectedSide: values.affectedSide || "" });
+  };
+  const awaiting = values.awaitingMedical && rows.length === 0;
 
   return (
     <SectionCard
       title="Diagnosis"
       description="Each diagnosis becomes its own case — the treatment plan, sessions, reviews and discharge are all tracked against it."
       icon="FileText"
-      actions={locked ? undefined : <Button size="sm" variant="outline" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>}
+      actions={locked || rows.length === 0 ? undefined : <Button size="sm" variant="outline" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>}
     >
       {locked ? (
         <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
           This is a correction draft. Diagnoses stay with the original assessment — revise them from the Diagnoses tab.
         </p>
+      ) : awaiting ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-center">
+          <p className="flex items-center justify-center gap-2 text-sm font-medium text-amber-900"><AtomIcon name="Clock" className="h-4 w-4" />Awaiting medical assessment</p>
+          <p className="mt-1 text-xs text-amber-800">Save the assessment now, then come back to add the diagnosis and complete it once the medical assessment is in.</p>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant="outline" className="bg-white" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAwaiting(false)}>No longer waiting</Button>
+          </div>
+        </div>
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed p-6 text-center">
           <p className="text-sm font-medium">No diagnosis yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">At least one diagnosis is required to complete the assessment. Mark it provisional if it is pending confirmation.</p>
-          <Button className="mt-3" size="sm" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>
+          <p className="mt-1 text-xs text-muted-foreground">A diagnosis is needed to complete the assessment. If it depends on a medical assessment, mark it as awaiting and save.</p>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <Button size="sm" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>
+            <Button size="sm" variant="outline" onClick={() => setAwaiting(true)}><AtomIcon name="Clock" className="h-4 w-4" />Awaiting medical assessment</Button>
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
@@ -439,16 +432,9 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
                     </Select>
                   </Field>
                 </div>
-                <Field label="Clinical explanation">
-                  <Textarea rows={3} value={d.explanation} onChange={(e) => set(i, "explanation", e.target.value)} placeholder="Supporting findings, imaging, clinical reasoning…" />
+                <Field label="Medical assessment">
+                  <Textarea rows={3} value={d.explanation} onChange={(e) => set(i, "explanation", e.target.value)} placeholder="Findings from the medical assessment, imaging, test results…" />
                 </Field>
-                <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-                  <div>
-                    <p className="text-sm font-medium">Provisional diagnosis</p>
-                    <p className="text-xs text-muted-foreground">Pending confirmation — can still be edited directly</p>
-                  </div>
-                  <Switch checked={d.provisional} onCheckedChange={(v) => set(i, "provisional", v)} />
-                </div>
               </div>
             );
           })}
@@ -458,7 +444,7 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
   );
 }
 
-export function ReviewStep({ values, problem, goTo, complete }: { values: FormValues; problem: ReturnType<typeof validateForComplete>; goTo: (i: number) => void; complete: () => void }) {
+export function ReviewStep({ form, values, problem, goTo, complete }: { form: UseFormReturn<FormValues>; values: FormValues; problem: ReturnType<typeof validateForComplete>; goTo: (i: number) => void; complete: () => void }) {
   return (
     <SectionCard title="Review" description="Verify all captured information, then complete the assessment" icon="ListChecks">
       <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2 *:min-w-0">
@@ -469,79 +455,82 @@ export function ReviewStep({ values, problem, goTo, complete }: { values: FormVa
           </div>
         ) : null}
         <div>
-          <h4 className="mb-2 text-sm font-semibold">Presenting complaint</h4>
-          <DetailGrid cols={2}>
-            <DRow label="Primary complaint" value={values.primaryComplaint} />
-            <DRow label="Body part" value={values.bodyPart} />
-            <DRow label="Affected side" value={values.affectedSide ? labelize(values.affectedSide) : ""} />
-            <DRow label="Duration" value={values.duration} />
-            <DRow label="Onset" value={values.onset ? labelize(values.onset) : ""} />
-            <DRow label="Cause" value={values.cause} />
-            <DRow label="Aggravating" value={values.aggravating} />
-            <DRow label="Relieving" value={values.relieving} />
-            <DRow label="Previous treatment" value={values.previousTreatment} />
-          </DetailGrid>
-        </div>
-        <div>
-          <h4 className="mb-2 text-sm font-semibold">Pain</h4>
+          <h4 className="mb-2 text-sm font-semibold">Vital signs</h4>
           <DetailGrid cols={3}>
-            <DRow label="Current" value={values.painCurrent !== undefined ? `${values.painCurrent}/10` : ""} />
-            <DRow label="Worst" value={values.painWorst !== undefined ? `${values.painWorst}/10` : ""} />
-            <DRow label="Lowest" value={values.painLowest !== undefined ? `${values.painLowest}/10` : ""} />
-            <DRow label="Location" value={values.painLocation} />
-            <DRow label="Type" value={values.painType} />
-            <DRow label="Frequency" value={values.painFrequency} />
-          </DetailGrid>
-        </div>
-        <div>
-          <h4 className="mb-2 text-sm font-semibold">
-            Examination — {values.rom?.length || 0} ROM · {values.strength?.length || 0} strength measurements
-          </h4>
-          {(values.rom?.length || 0) > 0 ? (
-            <MeasurementTable rows={values.rom || []} columns={[
-              ["Body part", (r) => r.bodyPart || "—"], ["Movement", (r) => r.movement || "—"],
-              ["Side", (r) => (r.side ? labelize(r.side) : "—")], ["Active", (r) => r.activeRom || "—"],
-              ["Passive", (r) => r.passiveRom || "—"], ["Normal", (r) => r.normalValue || "—"],
-            ]} />
-          ) : null}
-          {(values.strength?.length || 0) > 0 ? (
-            <MeasurementTable rows={values.strength || []} columns={[
-              ["Body part", (r) => r.bodyPart || "—"], ["Muscle group", (r) => r.muscleGroup || "—"],
-              ["Side", (r) => (r.side ? labelize(r.side) : "—")], ["Grade", (r) => `${r.grade}/5`],
-            ]} />
-          ) : null}
-        </div>
-        <div>
-          <h4 className="mb-2 text-sm font-semibold">Functional — {values.functional?.length || 0} activities</h4>
-          {(values.functional?.length || 0) > 0 ? (
-            <MeasurementTable rows={values.functional || []} columns={[
-              ["Activity", (r) => r.activity], ["Difficulty", (r) => FUNCTIONAL_DIFFICULTY_LABELS[Number(r.difficulty || 0)]],
-              ["Notes", (r) => r.notes || "—"],
-            ]} />
-          ) : null}
-        </div>
-        <div>
-          <h4 className="mb-2 text-sm font-semibold">Vitals & findings</h4>
-          <DetailGrid cols={2}>
             <DRow label="Blood pressure" value={values.bloodPressure} />
             <DRow label="Heart rate" value={values.heartRate ? `${values.heartRate} bpm` : ""} />
             <DRow label="Respiratory rate" value={values.respiratoryRate} />
             <DRow label="Temperature" value={values.temperature ? `${values.temperature} °C` : ""} />
             <DRow label="SpO₂" value={values.oxygenSaturation ? `${values.oxygenSaturation}%` : ""} />
             <DRow label="Weight / Height" value={[values.weightKg ? `${values.weightKg} kg` : "", values.heightCm ? `${values.heightCm} cm` : ""].filter(Boolean).join(" · ")} />
-            <DRow label="Clinical impression" value={values.clinicalImpression} />
-            <DRow label="Precautions" value={values.precautions} />
           </DetailGrid>
         </div>
+        <div>
+          <h4 className="mb-2 text-sm font-semibold">Presenting complaint</h4>
+          <DetailGrid cols={1}>
+            <DRow label="Primary complaint" value={values.primaryComplaint} />
+          </DetailGrid>
+        </div>
+        <div>
+          <h4 className="mb-2 text-sm font-semibold">Pain scale</h4>
+          <DetailGrid cols={3}>
+            <DRow label="Current" value={values.painCurrent !== undefined ? `${values.painCurrent}/10` : ""} />
+            <DRow label="Worst" value={values.painWorst !== undefined ? `${values.painWorst}/10` : ""} />
+            <DRow label="Lowest" value={values.painLowest !== undefined ? `${values.painLowest}/10` : ""} />
+          </DetailGrid>
+        </div>
+        {values.observation?.trim() ? (
+          <div>
+            <h4 className="mb-2 text-sm font-semibold">Observations</h4>
+            <p className="whitespace-pre-wrap text-sm">{values.observation}</p>
+          </div>
+        ) : null}
+        {(values.rom?.length || 0) + (values.strength?.length || 0) > 0 ? (
+          <div>
+            <h4 className="mb-2 text-sm font-semibold">
+              Measurements — {values.rom?.length || 0} ROM · {values.strength?.length || 0} strength
+            </h4>
+            {(values.rom?.length || 0) > 0 ? (
+              <MeasurementTable rows={values.rom || []} columns={[
+                ["Body part", (r) => r.bodyPart || "—"], ["Movement", (r) => r.movement || "—"],
+                ["Side", (r) => (r.side ? labelize(r.side) : "—")], ["Active", (r) => r.activeRom || "—"],
+                ["Passive", (r) => r.passiveRom || "—"], ["Normal", (r) => r.normalValue || "—"],
+              ]} />
+            ) : null}
+            {(values.strength?.length || 0) > 0 ? (
+              <MeasurementTable rows={values.strength || []} columns={[
+                ["Body part", (r) => r.bodyPart || "—"], ["Muscle group", (r) => r.muscleGroup || "—"],
+                ["Side", (r) => (r.side ? labelize(r.side) : "—")], ["Grade", (r) => `${r.grade}/5`],
+              ]} />
+            ) : null}
+          </div>
+        ) : null}
+        {(values.functional?.length || 0) > 0 ? (
+          <div>
+            <h4 className="mb-2 text-sm font-semibold">Functional — {values.functional?.length || 0} activities</h4>
+            <MeasurementTable rows={values.functional || []} columns={[
+              ["Activity", (r) => r.activity], ["Difficulty", (r) => FUNCTIONAL_DIFFICULTY_LABELS[Number(r.difficulty || 0)]],
+              ["Notes", (r) => r.notes || "—"],
+            ]} />
+          </div>
+        ) : null}
         <div>
           <h4 className="mb-2 text-sm font-semibold">Diagnoses — {values.diagnoses?.length || 0}</h4>
           {(values.diagnoses?.length || 0) > 0 ? (
             <MeasurementTable rows={values.diagnoses || []} columns={[
               ["Diagnosis", (r) => r.title || "—"], ["Category", (r) => (r.category ? labelize(r.category) : "—")],
               ["Body part", (r) => [r.bodyPart, r.affectedSide ? labelize(r.affectedSide) : ""].filter(Boolean).join(" · ") || "—"],
-              ["Severity", (r) => (r.severity ? labelize(r.severity) : "—")], ["Provisional", (r) => (r.provisional ? "Yes" : "No")],
+              ["Severity", (r) => (r.severity ? labelize(r.severity) : "—")],
             ]} />
-          ) : <p className="text-sm text-muted-foreground">None added yet.</p>}
+          ) : <p className="text-sm text-muted-foreground">{values.awaitingMedical ? "Awaiting medical assessment." : "None added yet."}</p>}
+        </div>
+        <div className="space-y-4 border-t pt-4 xl:col-span-2">
+          <Field label="Precautions">
+            <Textarea rows={2} placeholder="e.g. Avoid heavy lifting; stop if pain goes above 6/10" {...form.register("precautions")} />
+          </Field>
+          <Field label="Therapist signature" hint="Typed signature recorded with this assessment">
+            <Input placeholder="e.g. A. Frimpong, PT" {...form.register("therapistSignature")} />
+          </Field>
         </div>
         <p className="rounded-lg border border-navy-200 bg-navy-50 px-3 py-2 text-xs text-navy-800 xl:col-span-2">
           Completing the assessment starts each diagnosis at <strong>awaiting plan</strong> and locks this record. Corrections create a new draft linked in the audit trail.

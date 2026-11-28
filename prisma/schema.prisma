@@ -375,6 +375,8 @@ model Assessment {
   correctedFromId       String? // set on a correction draft: id of the completed assessment it corrects
   // JSON: diagnoses typed into a DRAFT assessment. They become Diagnosis rows (cases) only when the assessment is completed.
   draftDiagnoses        String    @default("[]")
+  // a draft parked until the medical assessment (and with it the diagnosis) is in
+  awaitingMedical       Boolean   @default(false)
   therapistId           String
   assessmentDate        DateTime  @default(now())
   status                String    @default("DRAFT")
@@ -397,7 +399,8 @@ model Assessment {
   painType              String?
   painFrequency         String?
   painNotes             String?
-  // Physical examination - observation
+  // Physical observation (one free-text field; the columns below are no longer collected)
+  observation           String?
   posture               String?
   swelling              String?
   deformity             String?

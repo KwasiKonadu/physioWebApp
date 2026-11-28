@@ -313,8 +313,7 @@ async function main() {
         aggravating: o.agg, relieving: o.rel,
         painCurrent: o.painCurrent, painWorst: o.painWorst, painLowest: o.painLowest,
         painLocation: o.bodyPart, painType: "Aching", painFrequency: "Daily",
-        posture: "Slight antalgic posture", swelling: "None observed", deformity: "None", skinCondition: "Intact",
-        muscleWasting: "None", gait: "Antalgic gait noted",
+        observation: "Slight antalgic posture and antalgic gait. No swelling, deformity or muscle wasting; skin intact.",
         bloodPressure: o.vitals?.bloodPressure || null, heartRate: o.vitals?.heartRate || null,
         temperature: o.vitals?.temperature || null, weightKg: o.vitals?.weightKg || null,
         heightCm: o.vitals?.heightCm || null, oxygenSaturation: o.vitals?.oxygenSaturation || null,
@@ -457,14 +456,14 @@ async function main() {
   });
 
   // ================= DIAGNOSES =================
-  const diag = async (o: { episodeId: string; therapistId: string; title: string; category: string; bodyPart: string; side: string; severity: string; explanation: string; provisional?: boolean; daysAgo: number }) => {
+  const diag = async (o: { episodeId: string; therapistId: string; title: string; category: string; bodyPart: string; side: string; severity: string; explanation: string; daysAgo: number }) => {
     // a diagnosis is always made inside an assessment — give the case a minimal completed one when the seed has none
     if (!assessmentIdByCase.has(o.episodeId)) {
       const spec = cases.get(o.episodeId)!;
       const a = await db.assessment.create({ data: { clinicId: clinic.id, patientId: spec.patientId, therapistId: o.therapistId, assessmentDate: d(-o.daysAgo), status: "COMPLETED", completedAt: d(-o.daysAgo + 1), primaryComplaint: o.title, bodyPart: o.bodyPart, affectedSide: o.side, clinicalImpression: o.title, therapistSignature: "Signed electronically" } });
       assessmentIdByCase.set(o.episodeId, a.id);
     }
-    return db.diagnosis.create({ data: { id: o.episodeId, clinicId: clinic.id, patientId: cases.get(o.episodeId)!.patientId, assessmentId: assessmentIdByCase.get(o.episodeId)!, branchId: branchMain.id, status: cases.get(o.episodeId)!.status, closedDate: cases.get(o.episodeId)!.closedAfterDays ? d(-cases.get(o.episodeId)!.closedAfterDays!) : null, totalCompletedSessions: cases.get(o.episodeId)!.totalSessions || 0, sessionsSinceReview: cases.get(o.episodeId)!.sinceReview || 0, reviewDue: cases.get(o.episodeId)!.reviewDue || false, holdHistory: JSON.stringify(cases.get(o.episodeId)!.holdHistory || []), reviewThreshold: 15, title: o.title, category: o.category, bodyPart: o.bodyPart, affectedSide: o.side, severity: o.severity, explanation: o.explanation, provisional: o.provisional || false, diagnosisDate: d(-o.daysAgo), therapistId: o.therapistId } });
+    return db.diagnosis.create({ data: { id: o.episodeId, clinicId: clinic.id, patientId: cases.get(o.episodeId)!.patientId, assessmentId: assessmentIdByCase.get(o.episodeId)!, branchId: branchMain.id, status: cases.get(o.episodeId)!.status, closedDate: cases.get(o.episodeId)!.closedAfterDays ? d(-cases.get(o.episodeId)!.closedAfterDays!) : null, totalCompletedSessions: cases.get(o.episodeId)!.totalSessions || 0, sessionsSinceReview: cases.get(o.episodeId)!.sinceReview || 0, reviewDue: cases.get(o.episodeId)!.reviewDue || false, holdHistory: JSON.stringify(cases.get(o.episodeId)!.holdHistory || []), reviewThreshold: 15, title: o.title, category: o.category, bodyPart: o.bodyPart, affectedSide: o.side, severity: o.severity, explanation: o.explanation, diagnosisDate: d(-o.daysAgo), therapistId: o.therapistId } });
   };
 
   await diag({ episodeId: e1.id, therapistId: stAkosua.id, title: "Lumbar disc herniation with radiculopathy (L4-L5, left)", category: "MUSCULOSKELETAL", bodyPart: "Lumbar spine", side: "LEFT", severity: "MODERATE", explanation: "Clinical presentation and physical examination consistent with L4-L5 discogenic pain with left radiculopathy. MRI recommended if symptoms persist beyond 8 weeks of conservative care.", daysAgo: 112 });
@@ -474,7 +473,7 @@ async function main() {
   await diag({ episodeId: e5.id, therapistId: stEfua.id, title: "Adhesive capsulitis (frozen shoulder) — right", category: "MUSCULOSKELETAL", bodyPart: "Shoulder", side: "RIGHT", severity: "MODERATE", explanation: "Capsular restriction pattern with progressive stiffness, consistent with frozen shoulder in freezing stage.", daysAgo: 70 });
   await diag({ episodeId: e6.id, therapistId: stAkosua.id, title: "Grade 2 hamstring strain", category: "SPORTS_INJURY", bodyPart: "Hip", side: "LEFT", severity: "MODERATE", explanation: "Partial hamstring tear confirmed by clinical assessment; MRI showed grade 2 injury of biceps femoris.", daysAgo: 66 });
   await diag({ episodeId: e7.id, therapistId: stAkosua.id, title: "Plantar fasciitis", category: "MUSCULOSKELETAL", bodyPart: "Ankle/Foot", side: "RIGHT", severity: "MILD", explanation: "Classical presentation with medial calcaneal tenderness and positive windlass test.", daysAgo: 36 });
-  await diag({ episodeId: e9.id, therapistId: stEfua.id, title: "Subacromial impingement syndrome", category: "MUSCULOSKELETAL", bodyPart: "Shoulder", side: "RIGHT", severity: "MILD", explanation: "Painful arc and positive Neer/Hawkins tests. Responsive to conservative management so far.", provisional: true, daysAgo: 58 });
+  await diag({ episodeId: e9.id, therapistId: stEfua.id, title: "Subacromial impingement syndrome", category: "MUSCULOSKELETAL", bodyPart: "Shoulder", side: "RIGHT", severity: "MILD", explanation: "Painful arc and positive Neer/Hawkins tests. Responsive to conservative management so far.", daysAgo: 58 });
   await diag({ episodeId: e10.id, therapistId: stYaw.id, title: "Post total knee arthroplasty rehabilitation", category: "POST_SURGICAL", bodyPart: "Knee", side: "RIGHT", severity: "MODERATE", explanation: "Status post elective TKA for primary osteoarthritis.", daysAgo: 48 });
   await diag({ episodeId: e11.id, therapistId: stAkosua.id, title: "Lumbar radiculopathy (sciatica)", category: "MUSCULOSKELETAL", bodyPart: "Lumbar spine", side: "LEFT", severity: "MODERATE", explanation: "Dermatomal pain distribution with positive SLR; MRI referral pending.", daysAgo: 30 });
   await diag({ episodeId: e12.id, therapistId: stAkosua.id, title: "Lateral epicondylitis (tennis elbow)", category: "MUSCULOSKELETAL", bodyPart: "Elbow", side: "RIGHT", severity: "MILD", explanation: "Localised tenderness over lateral epicondyle with resisted wrist extension pain.", daysAgo: 44 });

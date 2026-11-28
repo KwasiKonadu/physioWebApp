@@ -48,7 +48,7 @@ export const GET = route(async (req) => {
       take: pageSize,
       include: {
         patient: patientSelect,
-        diagnoses: { select: { id: true, title: true, status: true, provisional: true }, orderBy: { createdAt: "asc" } },
+        diagnoses: { select: { id: true, title: true, status: true }, orderBy: { createdAt: "asc" } },
         // (draftDiagnoses is a scalar, so it is already part of the row)
         _count: { select: { romMeasurements: true, strengthMeasurements: true, functionalItems: true } },
       },
@@ -92,6 +92,7 @@ export const POST = route(async (req) => {
         status: "DRAFT",
         ...assessmentFields(b, false),
         bodyPart,
+        awaitingMedical: !!b.awaitingMedical && !b.diagnoses?.length,
         ...(romRows(b.rom).length ? { romMeasurements: { create: romRows(b.rom) } } : {}),
         ...(strengthRows(b.strength).length ? { strengthMeasurements: { create: strengthRows(b.strength) } } : {}),
         ...(functionalRows(b.functional).length ? { functionalItems: { create: functionalRows(b.functional) } } : {}),

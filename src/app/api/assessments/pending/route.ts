@@ -36,7 +36,7 @@ export const GET = route(async (req) => {
 
   const [patients, drafts, awaitingMatches, draftMatches, awaitingAll, draftAll] = await Promise.all([
     wantAwaiting ? db.patient.findMany({ where: awaitingWhere, orderBy: { createdAt: "asc" }, take, select: { id: true, patientCode: true, firstName: true, middleName: true, lastName: true, createdAt: true } }) : [],
-    wantDrafts ? db.assessment.findMany({ where: draftWhere, orderBy: { createdAt: "asc" }, take, select: { id: true, createdAt: true, therapistId: true, primaryComplaint: true, correctedFromId: true, patient: patientSelect } }) : [],
+    wantDrafts ? db.assessment.findMany({ where: draftWhere, orderBy: { createdAt: "asc" }, take, select: { id: true, createdAt: true, therapistId: true, primaryComplaint: true, correctedFromId: true, awaitingMedical: true, patient: patientSelect } }) : [],
     wantAwaiting ? db.patient.count({ where: awaitingWhere }) : 0,
     wantDrafts ? db.assessment.count({ where: draftWhere }) : 0,
     db.patient.count({ where: awaitingBase }),
@@ -48,12 +48,12 @@ export const GET = route(async (req) => {
     ...patients.map((p) => ({
       stage: "AWAITING" as const, since: p.createdAt, assessmentId: null as string | null,
       patient: { id: p.id, patientCode: p.patientCode, firstName: p.firstName, middleName: p.middleName, lastName: p.lastName },
-      therapistName: null as string | null, complaint: null as string | null, correction: false,
+      therapistName: null as string | null, complaint: null as string | null, correction: false, awaitingMedical: false,
     })),
     ...drafts.map((d) => ({
       stage: "DRAFT" as const, since: d.createdAt, assessmentId: d.id as string | null,
       patient: d.patient,
-      therapistName: names.get(d.therapistId) || null, complaint: d.primaryComplaint, correction: !!d.correctedFromId,
+      therapistName: names.get(d.therapistId) || null, complaint: d.primaryComplaint, correction: !!d.correctedFromId, awaitingMedical: d.awaitingMedical,
     })),
   ]
     .sort((a, b) => a.since.getTime() - b.since.getTime())

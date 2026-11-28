@@ -12,7 +12,7 @@ export interface PatientLite {
   currentStatus?: string | null; phone?: string | null; assignedTherapistId?: string | null;
 }
 /** A diagnosis as shown next to an assessment. */
-export interface DiagnosisLite { id: string; title: string; status: string; provisional: boolean }
+export interface DiagnosisLite { id: string; title: string; status: string }
 export interface StaffLite {
   id: string; firstName: string; lastName: string; jobTitle?: string | null;
   isTherapist?: boolean; employmentStatus?: string; staffRole?: string;
@@ -47,6 +47,8 @@ export interface AssessmentDetail extends AssessmentListItem {
   aggravating?: string | null; relieving?: string | null;
   previousTreatment?: string | null; additionalHistory?: string | null;
   painLocation?: string | null; painType?: string | null; painFrequency?: string | null; painNotes?: string | null;
+  observation?: string | null;
+  awaitingMedical?: boolean;
   posture?: string | null; swelling?: string | null; deformity?: string | null;
   skinCondition?: string | null; muscleWasting?: string | null; gait?: string | null;
   bloodPressure?: string | null; heartRate?: number | null; respiratoryRate?: number | null;
@@ -59,19 +61,19 @@ export interface AssessmentDetail extends AssessmentListItem {
 
 export interface DiagnosisChangeEntry {
   date: string; from: string; justification: string; by: string;
-  previous?: { title: string; category: string; bodyPart?: string | null; affectedSide?: string | null; severity?: string | null; explanation?: string | null; provisional: boolean };
+  previous?: { title: string; category: string; bodyPart?: string | null; affectedSide?: string | null; severity?: string | null; explanation?: string | null };
 }
 
 /** A diagnosis row inside the assessment form (not yet, or already, saved). */
 export interface DiagnosisDraft {
   id?: string; title: string; category: string; bodyPart: string; affectedSide: string; severity: string;
-  explanation: string; provisional: boolean;
+  explanation: string;
 }
 
 export interface DiagnosisListItem {
   id: string; patientId: string; assessmentId: string; title: string; category: string;
   bodyPart?: string | null; affectedSide?: string | null; severity?: string | null;
-  explanation?: string | null; provisional: boolean; diagnosisDate: string; status: string;
+  explanation?: string | null; diagnosisDate: string; status: string;
   therapistId: string; changeHistory?: string | null; createdAt?: string;
   totalCompletedSessions?: number; sessionsSinceReview?: number; reviewThreshold?: number; reviewDue?: boolean;
   patient?: PatientLite | null;
@@ -108,7 +110,7 @@ export function updateAssessment(id: string, body: Record<string, unknown>): Pro
 // ---- pending (to-do) list ----
 export interface PendingAssessment {
   stage: "AWAITING" | "DRAFT"; since: string; assessmentId: string | null; patient: PatientLite;
-  therapistName: string | null; complaint: string | null; correction: boolean;
+  therapistName: string | null; complaint: string | null; correction: boolean; awaitingMedical: boolean;
 }
 export function fetchPendingAssessments(params: { stage?: string; search?: string; page?: number; pageSize?: number }) {
   return apiFetch<ListRes<PendingAssessment> & { stats: { awaiting: number; drafts: number } }>(`/api/assessments/pending${qs(params)}`);
@@ -194,6 +196,15 @@ export function useDebounced<T>(value: T, delay = 300): T {
     return () => clearTimeout(t);
   }, [value, delay]);
   return v;
+}
+
+// Custom functional activities saved on earlier assessments
+export function useCustomActivities() {
+  return useQuery({
+    queryKey: ["assessments", "activities"],
+    queryFn: async () => (await apiFetch<{ items: string[] }>("/api/assessments/activities")).items,
+    staleTime: 60_000,
+  });
 }
 
 // Custom body parts saved on earlier assessments (merged with the standard list in the form)

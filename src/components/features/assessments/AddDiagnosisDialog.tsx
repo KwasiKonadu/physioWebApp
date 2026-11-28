@@ -5,9 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { SidePanel, SidePanelBody, SidePanelFooter } from "@/components/molecules/side-panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES, BODY_PARTS, labelize } from "@/lib/constants";
@@ -29,7 +27,6 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
   const [affectedSide, setAffectedSide] = useState("");
   const [severity, setSeverity] = useState("");
   const [explanation, setExplanation] = useState("");
-  const [provisional, setProvisional] = useState(false);
 
   const assessmentsQ = useQuery({
     queryKey: ["diagnoses", "patient-assessments", patient?.id],
@@ -53,7 +50,6 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
       affectedSide: affectedSide || null,
       severity: severity || null,
       explanation: explanation.trim() || null,
-      provisional,
       therapistId: therapistId || undefined,
     }),
     onSuccess: () => {
@@ -67,7 +63,7 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
 
   const reset = () => {
     setPatient(null); setAssessmentId(""); setTherapistId(""); setTitle(""); setCategory("");
-    setBodyPart(""); setAffectedSide(""); setSeverity(""); setExplanation(""); setProvisional(false);
+    setBodyPart(""); setAffectedSide(""); setSeverity(""); setExplanation("");
   };
 
   const submit = () => {
@@ -142,16 +138,9 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
               </Select>
             </Field>
           </div>
-          <Field label="Clinical explanation">
-            <Textarea rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="Supporting findings, imaging, clinical reasoning…" />
+          <Field label="Medical assessment">
+            <Textarea rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="Findings from the medical assessment, imaging, test results…" />
           </Field>
-          <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-            <div>
-              <Label className="text-sm">Provisional diagnosis</Label>
-              <p className="text-xs text-muted-foreground">Pending confirmation — provisional records allow minor direct edits</p>
-            </div>
-            <Switch checked={provisional} onCheckedChange={setProvisional} />
-          </div>
           {therapistsQ.data?.length ? (
             <Field label="Diagnosing therapist">
               <Select value={therapistId || undefined} onValueChange={setTherapistId}>

@@ -163,7 +163,7 @@ export async function buildClinicalBaseline(diagnosisId: string, clinicId: strin
             current: a.painCurrent, worst: a.painWorst, lowest: a.painLowest,
             location: a.painLocation, type: a.painType, frequency: a.painFrequency, notes: a.painNotes,
           },
-          observation: { posture: a.posture, swelling: a.swelling, deformity: a.deformity, skinCondition: a.skinCondition, muscleWasting: a.muscleWasting, gait: a.gait },
+          observation: a.observation,
           vitals: {
             bloodPressure: a.bloodPressure, heartRate: a.heartRate, respiratoryRate: a.respiratoryRate,
             temperature: a.temperature, oxygenSaturation: a.oxygenSaturation, weightKg: a.weightKg, heightCm: a.heightCm,

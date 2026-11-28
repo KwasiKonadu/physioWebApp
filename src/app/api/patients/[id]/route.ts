@@ -56,7 +56,7 @@ async function loadBundle(id: string, clinicId: string) {
         take: 20,
         select: {
           id: true, status: true, assessmentDate: true, completedAt: true, therapistId: true, primaryComplaint: true, bodyPart: true, correctedFromId: true,
-          diagnoses: { select: { id: true, title: true, status: true, provisional: true }, orderBy: { createdAt: "asc" } },
+          diagnoses: { select: { id: true, title: true, status: true }, orderBy: { createdAt: "asc" } },
         },
       }),
       db.appointment.findMany({

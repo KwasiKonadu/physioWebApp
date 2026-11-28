@@ -1,17 +1,18 @@
-// ============ /api/assessments/body-parts: custom body parts previously saved on assessments ============
+// ============ /api/assessments/body-parts: custom body parts previously saved on assessments and diagnoses ============
 import { db, route, json, requireAuth } from "@/server/api-exports";
 import { canonicalBodyPart } from "@/lib/body-part";
 import { BODY_PARTS } from "@/lib/constants";
 
-// GET — distinct non-standard body parts used on this clinic's assessments (saved only when an assessment is saved)
+// GET — distinct non-standard body parts used on this clinic's records
 export const GET = route(async (req) => {
   const auth = requireAuth(req);
-  const rows = await db.assessment.findMany({
+  const query = {
     where: { clinicId: auth.clinicId, bodyPart: { not: null } },
-    distinct: ["bodyPart"],
+    distinct: ["bodyPart" as const],
     select: { bodyPart: true },
-    orderBy: { bodyPart: "asc" },
-  });
+  };
+  const [fromAssessments, fromDiagnoses] = await Promise.all([db.assessment.findMany(query), db.diagnosis.findMany(query)]);
+  const rows = [...fromAssessments, ...fromDiagnoses];
   const std = new Set((BODY_PARTS as readonly string[]).map((b) => b.toLowerCase()));
   // normalise stored values; "Head" and "HEAD" stay separate, spacing/odd-case variants merge
   const items = [...new Set(rows.map((r) => canonicalBodyPart(r.bodyPart || "")))]

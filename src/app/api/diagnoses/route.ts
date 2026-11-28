@@ -16,7 +16,6 @@ const dxCreateSchema = z.object({
   affectedSide: z.string().nullish(),
   severity: z.string().nullish(),
   explanation: z.string().nullish(),
-  provisional: z.boolean().optional(),
   diagnosisDate: z.string().nullish(),
   therapistId: z.string().optional(),
 });
@@ -104,7 +103,6 @@ export const POST = route(async (req) => {
       affectedSide: str(b.affectedSide),
       severity: str(b.severity),
       explanation: str(b.explanation),
-      provisional: b.provisional ?? false,
       diagnosisDate: b.diagnosisDate ? new Date(b.diagnosisDate) : new Date(),
       therapistId,
       reviewThreshold: threshold,
@@ -116,7 +114,7 @@ export const POST = route(async (req) => {
   await audit({
     clinicId: auth.clinicId, userId: auth.userId, userName: auth.name,
     action: "DIAGNOSIS_ADDED", entityType: "Diagnosis", entityId: created.id,
-    newValues: { title: created.title, category: created.category, assessmentId: created.assessmentId, provisional: created.provisional },
+    newValues: { title: created.title, category: created.category, assessmentId: created.assessmentId },
   });
   await syncPatientStatus(assessment.patientId);
 

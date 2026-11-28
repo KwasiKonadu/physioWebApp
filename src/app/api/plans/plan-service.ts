@@ -210,7 +210,7 @@ export async function activatePlanTx(tx: Tx, opts: { planId: string; clinicId: s
 const patientSelect = { id: true, patientCode: true, firstName: true, lastName: true, currentStatus: true } as const;
 const therapistSelect = { id: true, staffCode: true, firstName: true, lastName: true, jobTitle: true } as const;
 const diagnosisSelect = {
-  id: true, title: true, status: true, category: true, bodyPart: true, affectedSide: true, severity: true, provisional: true, diagnosisDate: true,
+  id: true, title: true, status: true, category: true, bodyPart: true, affectedSide: true, severity: true, diagnosisDate: true,
   totalCompletedSessions: true, sessionsSinceReview: true, reviewThreshold: true, reviewDue: true,
   patient: { select: patientSelect },
   therapist: { select: therapistSelect },

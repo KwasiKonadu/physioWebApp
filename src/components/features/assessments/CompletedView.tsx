@@ -101,7 +101,7 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
               { l: "Assessed", v: formatDate(detail.assessmentDate) },
               { l: "Completed", v: detail.completedAt ? formatDate(detail.completedAt) : "—" },
               { l: "Therapist", v: detail.therapist ? fullName(detail.therapist) : detail.therapistName || "—", sub: detail.therapist?.jobTitle },
-              { l: "Signed by", v: detail.therapistSignature || "—" },
+              ...(detail.therapistSignature ? [{ l: "Signed by", v: detail.therapistSignature }] : []),
             ].map((x) => (
               <div key={x.l} className="min-w-0">
                 <dt className="label-caps-sm">{x.l}</dt>
@@ -163,80 +163,94 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
           <SectionCard title="Presenting complaint" icon="MessageSquareText">
             <DetailGrid cols={2}>
               <DRow label="Primary complaint" value={detail.primaryComplaint} />
-              <DRow label="Body part" value={detail.bodyPart} />
-              <DRow label="Affected side" value={detail.affectedSide ? labelize(detail.affectedSide) : ""} />
-              <DRow label="Duration" value={detail.duration} />
-              <DRow label="Onset" value={detail.onset ? labelize(detail.onset) : ""} />
-              <DRow label="Cause / mechanism" value={detail.cause} />
-              <DRow label="Aggravating" value={detail.aggravating} />
-              <DRow label="Relieving" value={detail.relieving} />
-              <DRow label="Previous treatment" value={detail.previousTreatment} />
-              <DRow label="Additional history" value={detail.additionalHistory} />
+              {/* fields no longer collected: shown only where an older record has them */}
+              {([
+                ["Body part", detail.bodyPart],
+                ["Affected side", detail.affectedSide ? labelize(detail.affectedSide) : ""],
+                ["Duration", detail.duration],
+                ["Onset", detail.onset ? labelize(detail.onset) : ""],
+                ["Cause / mechanism", detail.cause],
+                ["Aggravating", detail.aggravating],
+                ["Relieving", detail.relieving],
+                ["Previous treatment", detail.previousTreatment],
+                ["Additional history", detail.additionalHistory],
+              ] as const).map(([label, value]) => (value ? <DRow key={label} label={label} value={value} /> : null))}
             </DetailGrid>
           </SectionCard>
 
-          <SectionCard title="Physical examination" icon="Stethoscope">
-            <DetailGrid cols={3}>
-              <DRow label="Posture" value={detail.posture} />
-              <DRow label="Swelling" value={detail.swelling} />
-              <DRow label="Deformity" value={detail.deformity} />
-              <DRow label="Skin condition" value={detail.skinCondition} />
-              <DRow label="Muscle wasting" value={detail.muscleWasting} />
-              <DRow label="Gait" value={detail.gait} />
-            </DetailGrid>
-            {rom.length ? (
-              <div className="mt-4">
-                <h4 className="label-caps mb-2">Range of motion</h4>
-                <div className="overflow-hidden rounded-lg border">
-                  <MeasurementTable rows={rom} columns={[
-                    ["Body part", (r) => r.bodyPart], ["Movement", (r) => r.movement], ["Side", (r) => labelize(r.side)],
-                    ["Active", (r) => r.activeRom ?? "—"], ["Passive", (r) => r.passiveRom ?? "—"],
-                    ["Normal", (r) => r.normalValue ?? "—"], ["Notes", (r) => r.notes || "—"],
-                  ]} />
-                </div>
-              </div>
-            ) : null}
-            {strength.length ? (
-              <div className="mt-4">
-                <h4 className="label-caps mb-2">Muscle strength (MRC)</h4>
-                <div className="overflow-hidden rounded-lg border">
-                  <MeasurementTable rows={strength} columns={[
-                    ["Body part", (r) => r.bodyPart], ["Muscle group", (r) => r.muscleGroup], ["Side", (r) => labelize(r.side)],
-                    ["Grade", (r) => <Badge variant="outline" className="bg-navy-50 text-navy-800 border-navy-200">{r.grade}/5</Badge>],
-                    ["Notes", (r) => r.notes || "—"],
-                  ]} />
-                </div>
-              </div>
-            ) : null}
-          </SectionCard>
+          {detail.observation ? (
+            <SectionCard title="Observations" icon="Eye">
+              <p className="whitespace-pre-wrap text-sm">{detail.observation}</p>
+            </SectionCard>
+          ) : null}
 
-          <SectionCard title="Clinical findings" icon="ClipboardCheck" className="flex-1">
-            {detail.clinicalImpression ? (
-              <div className="mb-4 rounded-lg border border-navy-200 bg-navy-50/60 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-navy-800">Clinical impression</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm">{detail.clinicalImpression}</p>
-              </div>
-            ) : null}
-            <DetailGrid cols={2}>
-              <DRow label="Clinical findings" value={detail.clinicalFindings} />
-              <DRow label="Impairments" value={detail.impairments} />
-              <DRow label="Functional limitations" value={detail.functionalLimitations} />
-              <DRow label="Precautions" value={detail.precautions} />
-              <DRow label="Additional notes" value={detail.additionalNotes} />
-            </DetailGrid>
-          </SectionCard>
+          {rom.length + strength.length > 0 ? (
+            <SectionCard title="Measurements" icon="Ruler">
+              {rom.length ? (
+                <div className="mt-4">
+                  <h4 className="label-caps mb-2">Range of motion</h4>
+                  <div className="overflow-hidden rounded-lg border">
+                    <MeasurementTable rows={rom} columns={[
+                      ["Body part", (r) => r.bodyPart], ["Movement", (r) => r.movement], ["Side", (r) => labelize(r.side)],
+                      ["Active", (r) => r.activeRom ?? "—"], ["Passive", (r) => r.passiveRom ?? "—"],
+                      ["Normal", (r) => r.normalValue ?? "—"], ["Notes", (r) => r.notes || "—"],
+                    ]} />
+                  </div>
+                </div>
+              ) : null}
+              {strength.length ? (
+                <div className="mt-4">
+                  <h4 className="label-caps mb-2">Muscle strength (MRC)</h4>
+                  <div className="overflow-hidden rounded-lg border">
+                    <MeasurementTable rows={strength} columns={[
+                      ["Body part", (r) => r.bodyPart], ["Muscle group", (r) => r.muscleGroup], ["Side", (r) => labelize(r.side)],
+                      ["Grade", (r) => <Badge variant="outline" className="bg-navy-50 text-navy-800 border-navy-200">{r.grade}/5</Badge>],
+                      ["Notes", (r) => r.notes || "—"],
+                    ]} />
+                  </div>
+                </div>
+              ) : null}
+            </SectionCard>
+          ) : null}
+
+          {detail.precautions ? (
+            <SectionCard title="Precautions" icon="AlertTriangle">
+              <p className="whitespace-pre-wrap text-sm">{detail.precautions}</p>
+            </SectionCard>
+          ) : null}
+
+          {/* no longer collected: shown only for older records that have findings */}
+          {detail.clinicalImpression || detail.clinicalFindings || detail.impairments || detail.functionalLimitations || detail.additionalNotes ? (
+            <SectionCard title="Clinical findings" icon="ClipboardCheck" className="flex-1">
+              {detail.clinicalImpression ? (
+                <div className="mb-4 rounded-lg border border-navy-200 bg-navy-50/60 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-navy-800">Clinical impression</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm">{detail.clinicalImpression}</p>
+                </div>
+              ) : null}
+              <DetailGrid cols={2}>
+                <DRow label="Clinical findings" value={detail.clinicalFindings} />
+                <DRow label="Impairments" value={detail.impairments} />
+                <DRow label="Functional limitations" value={detail.functionalLimitations} />
+                <DRow label="Additional notes" value={detail.additionalNotes} />
+              </DetailGrid>
+            </SectionCard>
+          ) : null}
         </div>
 
         {/* ---------- right: pain, vitals, functional ---------- */}
         <div className="flex min-w-0 flex-col gap-4">
-          <SectionCard title="Pain details" icon="Activity">
-            <DetailGrid cols={1}>
-              <DRow label="Location" value={detail.painLocation} />
-              <DRow label="Type" value={detail.painType} />
-              <DRow label="Frequency" value={detail.painFrequency} />
-              <DRow label="Notes" value={detail.painNotes} />
-            </DetailGrid>
-          </SectionCard>
+          {/* no longer collected: shown only for older records that have these details */}
+          {detail.painLocation || detail.painType || detail.painFrequency || detail.painNotes ? (
+            <SectionCard title="Pain details" icon="Activity">
+              <DetailGrid cols={1}>
+                <DRow label="Location" value={detail.painLocation} />
+                <DRow label="Type" value={detail.painType} />
+                <DRow label="Frequency" value={detail.painFrequency} />
+                <DRow label="Notes" value={detail.painNotes} />
+              </DetailGrid>
+            </SectionCard>
+          ) : null}
 
           <SectionCard title="Vital signs" icon="HeartPulse">
             <div className="grid grid-cols-2 gap-2 *:min-w-0">
@@ -257,16 +271,14 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
             </div>
           </SectionCard>
 
-          <SectionCard title="Functional assessment" icon="Accessibility" noPadding={functional.length > 0} className="flex-1">
-            {functional.length ? (
+          {functional.length ? (
+            <SectionCard title="Functional assessment" icon="Accessibility" noPadding className="flex-1">
               <MeasurementTable rows={functional} columns={[
                 ["Activity", (r) => r.activity], ["Difficulty", (r) => FUNCTIONAL_DIFFICULTY_LABELS[Number(r.difficulty ?? 0)] || "—"],
                 ["Notes", (r) => r.notes || "—"],
               ]} />
-            ) : (
-              <p className="text-sm text-muted-foreground">No functional activities recorded.</p>
-            )}
-          </SectionCard>
+            </SectionCard>
+          ) : null}
         </div>
       </div>
 

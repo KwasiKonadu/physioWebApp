@@ -12,9 +12,7 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES, BODY_PARTS, labelize } from "@/lib/constants";
@@ -31,7 +29,6 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
   const [affectedSide, setAffectedSide] = useState("");
   const [severity, setSeverity] = useState("");
   const [explanation, setExplanation] = useState("");
-  const [provisional, setProvisional] = useState(false);
   const [justification, setJustification] = useState("");
 
   // prefill whenever a new item is targeted
@@ -45,7 +42,6 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
     setAffectedSide(item.affectedSide || "_none");
     setSeverity(item.severity || "_none");
     setExplanation(item.explanation || "");
-    setProvisional(item.provisional);
     setJustification("");
   }
 
@@ -61,7 +57,6 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
       affectedSide: affectedSide === "_none" ? null : affectedSide,
       severity: severity === "_none" ? null : severity,
       explanation: explanation.trim() || null,
-      provisional,
       justification: justification.trim(),
     }),
     onSuccess: async (data) => {
@@ -150,16 +145,9 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
                   </Select>
                 </Field>
               </div>
-              <Field label="Clinical explanation">
+              <Field label="Medical assessment">
                 <Textarea rows={3} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
               </Field>
-              <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-                <div>
-                  <Label className="text-sm">Provisional</Label>
-                  <p className="text-xs text-muted-foreground">Pending confirmation</p>
-                </div>
-                <Switch checked={provisional} onCheckedChange={setProvisional} />
-              </div>
               <Field label="Justification (required)" hint="Recorded in the diagnosis change history">
                 <Textarea rows={3} value={justification} onChange={(e) => setJustification(e.target.value)} placeholder="e.g. MRI confirms L4-L5 left paracentral disc extrusion — refining diagnosis" />
               </Field>

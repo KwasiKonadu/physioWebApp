@@ -39,10 +39,11 @@ export function BaselineSection({ baseline }: { baseline: ClinicalBaseline }) {
           {a ? (
             <div className="space-y-1">
               <DetailRow label="Primary complaint" value={a.primaryComplaint} />
-              <DetailRow label="Body part / side" value={[a.bodyPart, a.affectedSide && labelize(a.affectedSide)].filter(Boolean).join(" · ") || "—"} />
-              <DetailRow label="Duration / onset" value={[a.duration, labelize(a.onset)].filter(Boolean).join(" · ") || "—"} />
-              <DetailRow label="Cause" value={a.cause} />
-              <DetailRow label="Aggravating / relieving" value={[a.aggravating, a.relieving].filter(Boolean).join("  |  ") || "—"} />
+              {a.bodyPart || a.affectedSide ? <DetailRow label="Body part / side" value={[a.bodyPart, a.affectedSide && labelize(a.affectedSide)].filter(Boolean).join(" · ")} /> : null}
+              {a.duration || a.onset ? <DetailRow label="Duration / onset" value={[a.duration, a.onset && labelize(a.onset)].filter(Boolean).join(" · ")} /> : null}
+              {a.observation ? <DetailRow label="Observations" value={a.observation} /> : null}
+              {a.cause ? <DetailRow label="Cause" value={a.cause} /> : null}
+              {a.aggravating || a.relieving ? <DetailRow label="Aggravating / relieving" value={[a.aggravating, a.relieving].filter(Boolean).join("  |  ")} /> : null}
               <DetailRow
                 label="Pain"
                 value={
@@ -56,9 +57,10 @@ export function BaselineSection({ baseline }: { baseline: ClinicalBaseline }) {
               <DetailRow label="Vitals" value={[
                 a.vitals.bloodPressure, a.vitals.heartRate && `${a.vitals.heartRate} bpm`, a.vitals.weightKg && `${a.vitals.weightKg} kg`, a.vitals.heightCm && `${a.vitals.heightCm} cm`,
               ].filter(Boolean).join(" · ") || "—"} />
-              <DetailRow label="Clinical findings" value={a.clinicalFindings} />
-              <DetailRow label="Clinical impression" value={a.clinicalImpression} />
-              <DetailRow label="Impairments" value={a.impairments} />
+              {a.precautions ? <DetailRow label="Precautions" value={a.precautions} /> : null}
+              {a.clinicalFindings ? <DetailRow label="Clinical findings" value={a.clinicalFindings} /> : null}
+              {a.clinicalImpression ? <DetailRow label="Clinical impression" value={a.clinicalImpression} /> : null}
+              {a.impairments ? <DetailRow label="Impairments" value={a.impairments} /> : null}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">The review can proceed without an initial assessment baseline.</p>

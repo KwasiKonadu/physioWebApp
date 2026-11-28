@@ -1,8 +1,8 @@
 "use client";
-// ============ AssessmentForm: 8-section clinical assessment editor + read-only completed view ============
+// ============ AssessmentForm: 4-section clinical assessment editor + read-only completed view ============
 
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -15,16 +15,17 @@ import { PageHeader } from "@/components/molecules/page-header";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { AtomIcon } from "@/components/atoms/icon";
-import { FUNCTIONAL_ACTIVITIES, PERMS, labelize } from "@/lib/constants";
+import { PERMS, labelize } from "@/lib/constants";
 import { formatDate, fullName, initials } from "@/lib/format";
 import { useAuthStore, hasPermission, setNavGuard } from "@/stores/app-store";
 import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
+import { missingVitals } from "@/lib/assessment-vitals";
 import { FormValues, EMPTY_FORM, SECTIONS, toFormValues, buildPayload, validateForComplete } from "./assessment-form-model";
 import { Field } from "./AssessmentFormParts";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { CompletedView } from "./CompletedView";
-import { ComplaintStep, PainStep, ExaminationStep, FunctionalStep, VitalsStep, FindingsStep, DiagnosisStep, ReviewStep } from "./AssessmentFormSteps";
+import { ComplaintStep, VitalsStep, DiagnosisStep, ReviewStep } from "./AssessmentFormSteps";
 
 // ===================== props =====================
 export interface AssessmentFormTarget { assessmentId?: string | null; patientId?: string }
@@ -57,7 +58,6 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   const [leaveOpen, setLeaveOpen] = useState(false);
   const pendingLeave = useRef<(() => void) | null>(null); // set when a sidebar click was intercepted
   const [reviewVisited, setReviewVisited] = useState(false);
-  const [customActivity, setCustomActivity] = useState("");
 
   const bundleQ = useQuery({
     queryKey: ["assessments", "bundle", patient?.id],
@@ -88,6 +88,8 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
     setTherapistId(detail.therapistId);
     /* eslint-enable react-hooks/set-state-in-effect */
     form.reset(toFormValues(detail));
+    // reopening a parked assessment: go straight to the diagnosis (not right after saving it here)
+    if (detail.status === "DRAFT" && detail.awaitingMedical && !savedAt) setStep(3);
   }, [detail?.id]);
 
   // resolve prefill target from navigation (patient chosen on the patient profile / patients list)
@@ -122,35 +124,26 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
     return () => { cancelled = true; };
   }, [assessmentId, patient?.id]);
 
-  const activityOptions = useMemo(() => {
-    const used = (values.functional || []).map((r) => r.activity).filter(Boolean);
-    return [...new Set([...FUNCTIONAL_ACTIVITIES, ...used])];
-  }, [values.functional]);
-
   const isSectionComplete = (i: number): boolean => {
     const v = values;
     switch (i) {
       case 0: return !!(patient || detail);
-      case 1: return !!(v.primaryComplaint?.trim() && v.bodyPart);
-      case 2: return v.painCurrent !== undefined || v.painWorst !== undefined || !!v.painLocation;
-      case 3: return (v.rom?.length ?? 0) + (v.strength?.length ?? 0) > 0 || !!(v.posture || v.gait || v.swelling || v.deformity);
-      case 4: return (v.functional?.length ?? 0) > 0;
-      case 5: return !!(v.bloodPressure || v.heartRate || v.respiratoryRate || v.temperature || v.oxygenSaturation || v.weightKg || v.heightCm);
-      case 6: return !!(v.clinicalFindings || v.clinicalImpression || v.impairments || v.functionalLimitations);
-      case 7: return isCorrection || ((v.diagnoses?.length ?? 0) > 0 && (v.diagnoses || []).every((d) => d.title.trim().length >= 2 && !!d.category));
-      case 8: return reviewVisited;
+      case 1: return missingVitals(v).length === 0;
+      case 2: return !!v.primaryComplaint?.trim();
+      case 3: return isCorrection || ((v.diagnoses?.length ?? 0) > 0 && (v.diagnoses || []).every((d) => d.title.trim().length >= 2 && !!d.category));
+      case 4: return reviewVisited;
       default: return false;
     }
   };
   const NAV = SECTIONS.map((sec, i) => ({ ...sec, i })).filter((x) => x.i > 0);
   const completedCount = NAV.reduce((acc, x) => acc + (isSectionComplete(x.i) ? 1 : 0), 0);
-  const problem = validateForComplete(values, { requireDiagnosis: !isCorrection });
-  const REQUIRED = new Set([1, 7]);
+  const problem = validateForComplete(values, { requireDiagnosis: !isCorrection, requireVitals: !isCorrection });
+  const REQUIRED = new Set([1, 2, 3]);
   const hasError = (i: number) => reviewVisited && problem?.section === i;
 
   const goTo = (i: number) => {
     setStep(i);
-    if (i === 8) setReviewVisited(true);
+    if (i === 4) setReviewVisited(true);
   };
 
   const saveQ = useMutation({
@@ -207,9 +200,12 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   }, [dirty]);
 
   const saveDraft = () => saveQ.mutate({ status: "DRAFT" });
+  // parked until the medical assessment is in: saved as a draft, then back to the list
+  const saveAwaiting = () => saveQ.mutate({ status: "DRAFT" }, { onSuccess: () => onBack() });
+  const awaiting = !isCorrection && values.awaitingMedical && !(values.diagnoses || []).length;
 
   const complete = () => {
-    const problem = validateForComplete(values, { requireDiagnosis: !isCorrection });
+    const problem = validateForComplete(values, { requireDiagnosis: !isCorrection, requireVitals: !isCorrection });
     if (problem) {
       toast.error(problem.message);
       goTo(problem.section);
@@ -408,7 +404,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                     </span>
                     <span className="min-w-0 flex-1 truncate">{s.label}</span>
                     {err ? <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" aria-label="Needs attention" />
-                      : i < 8 ? <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">{REQUIRED.has(i) ? "Required" : "Optional"}</span> : null}
+                      : i < 4 ? <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">{REQUIRED.has(i) ? "Required" : "Optional"}</span> : null}
                   </button>
                 );
               })}
@@ -427,10 +423,6 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                   <p className="text-[11px] text-muted-foreground">Primary complaint</p>
                   <p className="line-clamp-4 text-sm">{values.primaryComplaint?.trim() || "—"}</p>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-xs *:min-w-0">
-                  <div><p className="text-muted-foreground">Body part</p><p className="font-medium">{values.bodyPart || "—"}</p></div>
-                  <div><p className="text-muted-foreground">Side</p><p className="font-medium">{values.affectedSide ? labelize(values.affectedSide) : "—"}</p></div>
-                </div>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs *:min-w-0">
                   <div className="rounded-lg border px-2 py-1.5"><p className="font-semibold">{values.rom?.length ?? 0}</p><p className="text-[10px] text-muted-foreground">ROM</p></div>
                   <div className="rounded-lg border px-2 py-1.5"><p className="font-semibold">{values.strength?.length ?? 0}</p><p className="text-[10px] text-muted-foreground">Strength</p></div>
@@ -447,21 +439,17 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
 
             {/* section content */}
             <div className="w-full min-w-0 **:data-[slot=card]:w-full">
-              {step === 1 ? <ComplaintStep form={form} values={values} /> : null}
+              {step === 1 ? <VitalsStep form={form} required={!isCorrection} /> : null}
 
-              {step === 2 ? <PainStep form={form} values={values} /> : null}
+              {step === 2 ? (
+                <ComplaintStep
+                  form={form} values={values} romArr={romArr} strengthArr={strengthArr} fnArr={fnArr}
+                />
+              ) : null}
 
-              {step === 3 ? <ExaminationStep form={form} values={values} romArr={romArr} strengthArr={strengthArr} /> : null}
+              {step === 3 ? <DiagnosisStep form={form} values={values} dxArr={dxArr} locked={isCorrection} /> : null}
 
-              {step === 4 ? <FunctionalStep form={form} values={values} fnArr={fnArr} activityOptions={activityOptions} customActivity={customActivity} setCustomActivity={setCustomActivity} /> : null}
-
-              {step === 5 ? <VitalsStep form={form} /> : null}
-
-              {step === 6 ? <FindingsStep form={form} /> : null}
-
-              {step === 7 ? <DiagnosisStep form={form} values={values} dxArr={dxArr} locked={isCorrection} /> : null}
-
-              {step === 8 ? <ReviewStep values={values} problem={problem} goTo={goTo} complete={complete} /> : null}
+              {step === 4 ? <ReviewStep form={form} values={values} problem={problem} goTo={goTo} complete={complete} /> : null}
 
               {/* sticky action bar */}
               <div className="sticky bottom-0 z-10 mt-5 rounded-lg border bg-background/95 p-3 backdrop-blur">
@@ -484,6 +472,10 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                     ) : null}
                     {step < SECTIONS.length - 1 ? (
                       <Button size="sm" onClick={() => goTo(step + 1)}>Continue<AtomIcon name="ArrowRight" className="h-4 w-4" /></Button>
+                    ) : awaiting ? (
+                      <Button size="sm" disabled={saveQ.isPending || !canManage} onClick={saveAwaiting}>
+                        <AtomIcon name="Clock" className="h-4 w-4" />Save as awaiting medical assessment
+                      </Button>
                     ) : (
                       <Button size="sm" disabled={saveQ.isPending || !canManage} onClick={complete}>
                         <AtomIcon name="CheckCircle2" className="h-4 w-4" />{saveQ.isPending ? "Completing…" : "Complete Assessment"}
