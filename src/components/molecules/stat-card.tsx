@@ -58,7 +58,7 @@ export function StatCard({ label, value, icon = "Activity", hint, tone = "navy",
   return (
     <div
       className={cn(
-        "group relative overflow-hidden rounded-lg border border-border px-4 py-3",
+        "group relative overflow-hidden rounded-lg border-[1.5px] border-navy-200 px-4 py-3",
         toneMap[tone],
         onClick && "cursor-pointer transition-shadow hover:border-navy-300"
       )}

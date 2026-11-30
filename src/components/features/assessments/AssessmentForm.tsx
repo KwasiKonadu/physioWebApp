@@ -273,7 +273,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
       />
 
       {ready ? (
-        <div className="mb-4 flex flex-col gap-3 rounded-lg border bg-card p-3 md:flex-row md:items-center md:justify-between md:px-4">
+        <div className="mb-4 flex flex-col gap-3 rounded-lg border-[1.5px] border-navy-200 bg-card p-3 md:flex-row md:items-center md:justify-between md:px-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-50 text-sm font-semibold text-navy-800">
               {initials(patient ? fullName(patient) : "")}

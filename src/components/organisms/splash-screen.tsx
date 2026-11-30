@@ -65,7 +65,7 @@ export function SplashScreen({ leaving }: { leaving?: boolean }) {
             className="ecg-trace"
             onAnimationIteration={next}
             fill="none"
-            stroke="#2dd4bf"
+            stroke="#8bd0c4"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"

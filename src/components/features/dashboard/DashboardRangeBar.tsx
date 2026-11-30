@@ -15,7 +15,7 @@ export function DashboardRangeBar({ range, setRange, customFrom, setCustomFrom, 
   customTo: Date | undefined; setCustomTo: (d: Date | undefined) => void;
 }) {
   return (
-  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-white p-1.5">
+  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border-[1.5px] border-navy-200 bg-white p-1.5">
     <Tabs value={range} onValueChange={(v) => setRange(v as Range)}>
       <TabsList className="h-8">
         <TabsTrigger value="today">Today</TabsTrigger>

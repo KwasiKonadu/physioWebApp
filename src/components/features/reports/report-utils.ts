@@ -16,8 +16,8 @@ export function previousRange(range: { from: string; to: string }): { from: stri
   return { from: prevFrom.toISOString(), to: prevTo.toISOString() };
 }
 
-export const TEAL = "#7fa9ee";
-export const NAVY = "#306fdb";
+export const TEAL = "#a5dcd3";
+export const NAVY = "#5bb8a8";
 
 export function rangeFor(preset: RangePreset, customFrom?: Date, customTo?: Date): { from: string; to: string; label: string } {
   const now = new Date();

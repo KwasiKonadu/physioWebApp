@@ -90,8 +90,8 @@ export function ProfileCard({
       type="button"
       onClick={onOpen}
       className={cn(
-        "group relative isolate flex flex-col gap-3 overflow-hidden rounded-xl border border-border/70 bg-card p-3.5 text-left transition-all duration-200",
-        "hover:-translate-y-0.5 hover:border-navy-600/30 hover:shadow-sm focus-visible:border-navy-600 focus-visible:outline-none",
+        "group relative isolate flex flex-col gap-3 overflow-hidden rounded-xl border-[1.5px] border-border bg-card p-3.5 text-left transition-all duration-200",
+        "hover:-translate-y-0.5 hover:border-navy-800 hover:shadow-sm focus-visible:border-navy-600 focus-visible:outline-none",
         className,
       )}
     >
