@@ -59,6 +59,7 @@ export interface TreatmentPlanDto {
   version: number;
   status: string;
   sessionsPerWeek: number | null;
+  scheduleUnit: string;
   expectedTotalSessions: number | null;
   sessionDurationMin: number | null;
   startDate: string | null;
@@ -86,6 +87,7 @@ export interface PlanListItemDto {
   version: number;
   status: string;
   sessionsPerWeek: number | null;
+  scheduleUnit: string;
   expectedTotalSessions: number | null;
   sessionDurationMin: number | null;
   startDate: string | null;

@@ -1,6 +1,7 @@
 // ============ /api/plans — list & create treatment plans ============
 import { syncUpcomingSession } from "@/server/services/session-course";
 import { z } from "zod";
+import { SCHEDULE_UNITS } from "@/lib/schedule";
 import {
   db, route, json, parseBody, getQuery, getQueryInt,
   ApiError, audit, notify, getSetting,
@@ -47,7 +48,7 @@ const precautionsSchema = z.object({
 const createSchema = z.object({
   diagnosisId: z.string().min(1, "diagnosisId is required"),
   status: z.enum(["DRAFT", "ACTIVE"]).default("DRAFT"),
-  sessionsPerWeek: optInt, expectedTotalSessions: optInt, sessionDurationMin: optInt,
+  sessionsPerWeek: optInt, scheduleUnit: z.enum(SCHEDULE_UNITS).optional(), expectedTotalSessions: optInt, sessionDurationMin: optInt,
   startDate: optDate, endDate: optDate,
   reviewThresholdSessions: optInt,
   objectives: z.array(objectiveSchema).max(30).default([]),
@@ -136,6 +137,7 @@ export const POST = route(async (req) => {
       createdById: auth.userId,
       schedule: {
         sessionsPerWeek: body.sessionsPerWeek,
+        scheduleUnit: body.scheduleUnit,
         expectedTotalSessions: body.expectedTotalSessions,
         sessionDurationMin: body.sessionDurationMin,
         startDate: body.startDate,

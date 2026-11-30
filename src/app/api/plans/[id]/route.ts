@@ -1,5 +1,6 @@
 // ============ /api/plans/[id] — detail & draft update ============
 import { z } from "zod";
+import { SCHEDULE_UNITS } from "@/lib/schedule";
 import {
   db, route, json, parseBody, ApiError, audit,
   requireAuth, requirePermission,
@@ -30,7 +31,7 @@ const interventionSchema = z.object({
 });
 
 const patchSchema = z.object({
-  sessionsPerWeek: optInt, expectedTotalSessions: optInt, sessionDurationMin: optInt,
+  sessionsPerWeek: optInt, scheduleUnit: z.enum(SCHEDULE_UNITS).optional(), expectedTotalSessions: optInt, sessionDurationMin: optInt,
   startDate: optDate, endDate: optDate, reviewThresholdSessions: optInt,
   contraindications: optStr, restrictions: optStr, activitiesToAvoid: optStr,
   specialPrecautions: optStr, patientRecommendations: optStr, referralInstructions: optStr,
@@ -64,6 +65,7 @@ export const PATCH = route(async (req, ctx) => {
       where: { id },
       data: {
         sessionsPerWeek: body.sessionsPerWeek,
+        scheduleUnit: body.scheduleUnit,
         expectedTotalSessions: body.expectedTotalSessions,
         sessionDurationMin: body.sessionDurationMin,
         startDate: body.startDate,

@@ -190,6 +190,7 @@ export async function buildClinicalBaseline(diagnosisId: string, clinicId: strin
           version: diagnosis.plans[0].version,
           status: diagnosis.plans[0].status,
           sessionsPerWeek: diagnosis.plans[0].sessionsPerWeek,
+          scheduleUnit: diagnosis.plans[0].scheduleUnit,
           expectedTotalSessions: diagnosis.plans[0].expectedTotalSessions,
           sessionDurationMin: diagnosis.plans[0].sessionDurationMin,
           startDate: diagnosis.plans[0].startDate,

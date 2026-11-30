@@ -1,4 +1,5 @@
 // Treatment plan form: schema, value types and small parsing helpers.
+import { SCHEDULE_UNITS, periodDays } from "@/lib/schedule";
 import { z } from "zod";
 import { ymd } from "@/lib/format";
 
@@ -28,6 +29,7 @@ export const buildSchema = (mode: "create" | "edit" | "revise") =>
     objectives: z.array(objectiveRowSchema).max(30),
     interventions: z.array(interventionRowSchema).max(30),
     sessionsPerWeek: z.string(),
+    scheduleUnit: z.enum(SCHEDULE_UNITS),
     expectedTotalSessions: z.string(),
     sessionDurationMin: z.string(),
     startDate: z.string(),
@@ -52,13 +54,14 @@ export function intOrNull(v: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** Last day of the treatment period (24 sessions at 3 a week = 8 weeks from the start). "" until all three are known. */
-export function expectedEndDate(startDate: string, perWeek: string, total: string): string {
-  const rate = intOrNull(perWeek);
+/** Last day of the treatment period (24 sessions at 3 a week = 8 weeks from the start; a month counts as 30 days).
+ *  "" until the start date, frequency and total are known. */
+export function expectedEndDate(startDate: string, perPeriod: string, total: string, unit?: string): string {
+  const rate = intOrNull(perPeriod);
   const sessions = intOrNull(total);
   if (!startDate || !rate || !sessions) return "";
   const [y, m, d] = startDate.split("-").map(Number);
-  const days = Math.ceil((sessions * 7) / rate);
+  const days = Math.ceil((sessions * periodDays(unit)) / rate);
   return ymd(new Date(y, m - 1, d + days - 1));
 }
 

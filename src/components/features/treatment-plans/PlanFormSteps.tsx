@@ -1,5 +1,8 @@
 "use client";
 // Wizard steps of the treatment plan form (each receives the form and what it edits).
+import { formatDate } from "@/lib/format";
+import { SCHEDULE_UNITS, periodName, frequencyLabel, durationLabel, type ScheduleUnit } from "@/lib/schedule";
+import { cn } from "@/lib/utils";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -171,17 +174,75 @@ export function InterventionsStep({ form, fields, onAdd, onRemove }: { form: For
   );
 }
 
+/** The plan's time frame in words, built from the schedule fields. */
+function TimeFrameSummary({ form }: { form: Form }) {
+  const [start, end, rate, total, unit, threshold] = useWatch({
+    control: form.control,
+    name: ["startDate", "endDate", "sessionsPerWeek", "expectedTotalSessions", "scheduleUnit", "reviewThresholdSessions"],
+  });
+  const day = (v: string) => { const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d); };
+  // both ends count; rounding absorbs daylight-saving hours
+  const days = start && end ? Math.round((day(end).getTime() - day(start).getTime()) / 86_400_000) + 1 : 0;
+  const perPeriod = intOrNull(rate);
+  const sessions = intOrNull(total);
+  const reviewEvery = intOrNull(threshold) ?? 15;
+  const details = [
+    sessions ? `${sessions} ${sessions === 1 ? "session" : "sessions"}` : "",
+    perPeriod ? frequencyLabel(perPeriod, unit) : "",
+  ].filter(Boolean).join(" · ");
+  // laid out like a field (label, then one input-height line) so it sits level with the dates beside it
+  return (
+    <Field label="Time frame" className="sm:col-span-2 lg:col-span-3">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 text-sm" aria-live="polite">
+        {days > 0 ? (
+          <>
+            <span className="rounded-full bg-navy-50 px-2.5 py-0.5 text-xs font-semibold text-navy-800">{durationLabel(days, unit)}</span>
+            <span className="flex items-center gap-1.5 font-medium">
+              {formatDate(day(start))}
+              <span className="text-xs font-normal text-muted-foreground">to</span>
+              {formatDate(day(end))}
+            </span>
+            {details ? <span className="text-xs text-muted-foreground">{details}</span> : null}
+          </>
+        ) : (
+          <span className="text-xs text-muted-foreground">Add a start date, frequency and total sessions.</span>
+        )}
+      </div>
+      {days > 0 && sessions && sessions >= reviewEvery ? (
+        <p className="text-xs text-muted-foreground">Progress review every {reviewEvery} sessions.</p>
+      ) : null}
+    </Field>
+  );
+}
+
 export function ScheduleStep({ form }: { form: Form }) {
   // recalculated only when one of its inputs is changed, so opening a saved plan never alters it
   const recalcEnd = () => {
-    const [start, perWeek, total] = form.getValues(["startDate", "sessionsPerWeek", "expectedTotalSessions"]);
-    form.setValue("endDate", expectedEndDate(start, perWeek, total), { shouldDirty: true });
+    const [start, rate, total, per] = form.getValues(["startDate", "sessionsPerWeek", "expectedTotalSessions", "scheduleUnit"]);
+    form.setValue("endDate", expectedEndDate(start, rate, total, per), { shouldDirty: true });
+  };
+  const unit = useWatch({ control: form.control, name: "scheduleUnit" });
+  const pickUnit = (v: ScheduleUnit) => {
+    form.setValue("scheduleUnit", v, { shouldDirty: true });
+    recalcEnd();
   };
   return (
       <SectionCard title="Session schedule" icon="CalendarClock" description="Planned frequency, volume and review cadence">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 *:min-w-0">
-          <Field label="Sessions per week">
-            <Input type="number" min="1" placeholder="e.g. 3" {...form.register("sessionsPerWeek", { onChange: recalcEnd })} />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 *:min-w-0">
+          <Field label="Schedule">
+            <div className="flex gap-1 rounded-md border bg-muted/40 p-1" role="radiogroup" aria-label="Schedule">
+              {SCHEDULE_UNITS.map((u) => (
+                <button
+                  key={u} type="button" role="radio" aria-checked={unit === u} onClick={() => pickUnit(u)}
+                  className={cn("h-7 flex-1 rounded text-sm font-medium transition-colors", unit === u ? "bg-white text-navy-800 shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                >
+                  {u === "WEEK" ? "Weekly" : "Monthly"}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label={`Sessions per ${periodName(unit)}`}>
+            <Input type="number" min="1" placeholder={unit === "MONTH" ? "e.g. 4" : "e.g. 3"} {...form.register("sessionsPerWeek", { onChange: recalcEnd })} />
           </Field>
           <Field label="Expected total sessions">
             <Input type="number" min="1" placeholder="e.g. 24" {...form.register("expectedTotalSessions", { onChange: recalcEnd })} />
@@ -189,17 +250,18 @@ export function ScheduleStep({ form }: { form: Form }) {
           <Field label="Session duration (minutes)">
             <Input type="number" min="1" placeholder="e.g. 45" {...form.register("sessionDurationMin")} />
           </Field>
-          <Field label="Start date">
+          <Field label="Review threshold (sessions)">
+            <Input type="number" min="1" placeholder="Clinic default (15)" {...form.register("reviewThresholdSessions")} />
+            <p className="text-xs text-muted-foreground">Leave empty to use the clinic setting (15).</p>
+          </Field>
+          <Field label="Start date" className="lg:col-start-1">
             <Input type="date" {...form.register("startDate", { onChange: recalcEnd })} />
           </Field>
           <Field label="End date (expected)">
             <Input type="date" readOnly tabIndex={-1} className="bg-muted text-muted-foreground" {...form.register("endDate")} />
             <p className="text-xs text-muted-foreground">Auto calculated end date.</p>
           </Field>
-          <Field label="Review threshold (sessions)">
-            <Input type="number" min="1" placeholder="Clinic default (15)" {...form.register("reviewThresholdSessions")} />
-            <p className="text-xs text-muted-foreground">Leave empty to use the clinic setting (15).</p>
-          </Field>
+          <TimeFrameSummary form={form} />
         </div>
       </SectionCard>
   );
@@ -227,10 +289,10 @@ export function PrecautionsStep({ form }: { form: Form }) {
   );
 }
 
-export function ReviewStep({ form, mode, objectives, interventions, perWeek, total, duration, start, end, diagnosisLabel }: {
+export function ReviewStep({ form, mode, objectives, interventions, perWeek, unit, total, duration, start, end, diagnosisLabel }: {
   form: Form; mode: "create" | "edit" | "revise";
   objectives: FormValues["objectives"] | undefined; interventions: FormValues["interventions"] | undefined;
-  perWeek: string; total: string; duration: string; start: string; end: string; diagnosisLabel: string;
+  perWeek: string; unit: string; total: string; duration: string; start: string; end: string; diagnosisLabel: string;
 }) {
   return (
       <SectionCard title="Review & save" icon="CheckCircle2" description="Confirm the plan before saving">
@@ -238,7 +300,7 @@ export function ReviewStep({ form, mode, objectives, interventions, perWeek, tot
           <div className="flex flex-wrap gap-2 text-xs">
             <Badge variant="outline" className="bg-navy-50 text-navy-800">{objectives?.length ?? 0} objectives</Badge>
             <Badge variant="outline" className="bg-navy-50 text-navy-800">{interventions?.length ?? 0} interventions</Badge>
-            {intOrNull(perWeek) ? <Badge variant="outline">{intOrNull(perWeek)} sessions/week</Badge> : null}
+            {intOrNull(perWeek) ? <Badge variant="outline">{frequencyLabel(intOrNull(perWeek)!, unit)}</Badge> : null}
             {intOrNull(total) ? <Badge variant="outline">{intOrNull(total)} total sessions</Badge> : null}
             {intOrNull(duration) ? <Badge variant="outline">{intOrNull(duration)} min each</Badge> : null}
             {start ? <Badge variant="outline">from {start}</Badge> : null}

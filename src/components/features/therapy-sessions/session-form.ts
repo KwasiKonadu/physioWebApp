@@ -72,7 +72,7 @@ export interface PackageTx {
 
 export interface SessionPlan {
   id: string; version: number; status: string;
-  sessionsPerWeek: number | null; expectedTotalSessions: number | null; sessionDurationMin: number | null;
+  sessionsPerWeek: number | null; scheduleUnit: string; expectedTotalSessions: number | null; sessionDurationMin: number | null;
   contraindications: string | null; restrictions: string | null; activitiesToAvoid: string | null; specialPrecautions: string | null;
   objectives: { id: string; description: string; target: string | null; timeline: string | null; status: string }[];
   interventions: { id: string; name: string; description: string | null; frequency: string | null; duration: string | null; instructions: string | null; targetArea: string | null; intensity: string | null }[];

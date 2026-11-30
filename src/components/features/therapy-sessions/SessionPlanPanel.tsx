@@ -1,6 +1,7 @@
 "use client";
 // Read-only view of the patient's treatment plan while documenting a session,
 // so a session never starts from scratch.
+import { frequencyLabel } from "@/lib/schedule";
 import { useState } from "react";
 import { AtomIcon } from "@/components/atoms/icon";
 import { SectionCard } from "@/components/molecules/section-card";
@@ -38,7 +39,7 @@ export function SessionPlanPanel({ plan, diagnosisId, completedSessions }: {
       title={`Treatment plan — v${plan.version}`}
       icon="Map"
       description={[
-        plan.sessionsPerWeek ? `${plan.sessionsPerWeek} sessions a week` : null,
+        plan.sessionsPerWeek ? frequencyLabel(plan.sessionsPerWeek, plan.scheduleUnit) : null,
         plan.expectedTotalSessions ? `${completedSessions} of ${plan.expectedTotalSessions} sessions completed` : `${completedSessions} sessions completed`,
         plan.sessionDurationMin ? `${plan.sessionDurationMin} min each` : null,
         `${plan.objectives.length} goal${plan.objectives.length === 1 ? "" : "s"}`,

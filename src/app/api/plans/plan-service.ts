@@ -37,6 +37,7 @@ export interface InterventionInput {
 
 export interface ScheduleInput {
   sessionsPerWeek?: number | null;
+  scheduleUnit?: string;
   expectedTotalSessions?: number | null;
   sessionDurationMin?: number | null;
   startDate?: Date | null;
@@ -151,6 +152,7 @@ export async function createPlanTx(tx: Tx, opts: {
       revisedFromId: opts.revisedFromId ?? null,
       createdById: opts.createdById ?? null,
       sessionsPerWeek: s.sessionsPerWeek ?? null,
+      scheduleUnit: s.scheduleUnit ?? "WEEK",
       expectedTotalSessions: s.expectedTotalSessions ?? null,
       sessionDurationMin: s.sessionDurationMin ?? null,
       startDate: s.startDate ?? null,
@@ -239,7 +241,7 @@ export async function fetchPlanDetail(id: string, clinicId: string) {
 
 /** Summary shape used by the list endpoint. */
 export function toPlanSummary(plan: {
-  id: string; version: number; status: string; sessionsPerWeek: number | null;
+  id: string; version: number; status: string; sessionsPerWeek: number | null; scheduleUnit: string;
   expectedTotalSessions: number | null; sessionDurationMin: number | null;
   startDate: Date | null; endDate: Date | null; reviewThresholdSessions: number;
   activatedAt: Date | null; revisedFromId: string | null; updatedAt: Date; createdAt: Date;
@@ -257,6 +259,7 @@ export function toPlanSummary(plan: {
     version: plan.version,
     status: plan.status,
     sessionsPerWeek: plan.sessionsPerWeek,
+    scheduleUnit: plan.scheduleUnit,
     expectedTotalSessions: plan.expectedTotalSessions,
     sessionDurationMin: plan.sessionDurationMin,
     startDate: plan.startDate,

@@ -101,6 +101,7 @@ export interface ClinicalBaseline {
     version: number;
     status: string;
     sessionsPerWeek: number | null;
+    scheduleUnit: string;
     expectedTotalSessions: number | null;
     sessionDurationMin: number | null;
     startDate: string | null;

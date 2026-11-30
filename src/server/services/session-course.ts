@@ -1,5 +1,6 @@
 // A treatment's course of sessions: once a plan is active, the next session is always ready
 // until the plan's expected total has been completed.
+import { periodDays } from "@/lib/schedule";
 import { db } from "@/lib/db";
 import { ymd } from "@/lib/format";
 
@@ -48,7 +49,7 @@ export async function syncUpcomingSession(diagnosisId: string) {
 
   // a suggested date: one interval after the latest session (or the plan's start), never in the past
   const latest = await db.therapySession.findFirst({ where: { diagnosisId }, orderBy: { date: "desc" }, select: { date: true } });
-  const gapDays = plan.sessionsPerWeek ? Math.ceil(7 / plan.sessionsPerWeek) : 7;
+  const gapDays = plan.sessionsPerWeek ? Math.ceil(periodDays(plan.scheduleUnit) / plan.sessionsPerWeek) : 7;
   const suggested = latest ? new Date(latest.date.getTime() + gapDays * 86_400_000) : plan.startDate ?? new Date();
   const today = new Date(ymd(new Date()));
   const day = new Date(suggested.toISOString().slice(0, 10));

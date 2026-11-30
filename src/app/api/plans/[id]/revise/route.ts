@@ -1,5 +1,6 @@
 // ============ /api/plans/[id]/revise — branch a new draft version from a governing plan ============
 import { z } from "zod";
+import { SCHEDULE_UNITS, scheduleUnit } from "@/lib/schedule";
 import { db, route, json, parseBody, ApiError, audit, requirePermission } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import { createPlanTx, findPlan, maxPlanVersion, type InterventionInput, type ObjectiveInput } from "../../plan-service";
@@ -26,7 +27,7 @@ const interventionSchema = z.object({
 });
 
 const scheduleObjectSchema = z.object({
-  sessionsPerWeek: optInt, expectedTotalSessions: optInt, sessionDurationMin: optInt,
+  sessionsPerWeek: optInt, scheduleUnit: z.enum(SCHEDULE_UNITS).optional(), expectedTotalSessions: optInt, sessionDurationMin: optInt,
   startDate: optDate, endDate: optDate, reviewThresholdSessions: optInt,
 });
 const scheduleSchema = scheduleObjectSchema.optional();
@@ -70,6 +71,7 @@ export const POST = route(async (req, ctx) => {
   const prec = body.precautions || ({} as z.infer<typeof precautionsObjectSchema>);
   const schedule = {
     sessionsPerWeek: sch.sessionsPerWeek !== undefined ? sch.sessionsPerWeek : src.sessionsPerWeek,
+    scheduleUnit: sch.scheduleUnit ?? scheduleUnit(src.scheduleUnit),
     expectedTotalSessions: sch.expectedTotalSessions !== undefined ? sch.expectedTotalSessions : src.expectedTotalSessions,
     sessionDurationMin: sch.sessionDurationMin !== undefined ? sch.sessionDurationMin : src.sessionDurationMin,
     startDate: sch.startDate !== undefined ? sch.startDate : src.startDate,

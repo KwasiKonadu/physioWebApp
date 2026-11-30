@@ -537,7 +537,9 @@ model TreatmentPlan {
   version                 Int       @default(1)
   status                  String    @default("DRAFT")
   // Session schedule
+  // sessions per scheduleUnit (per week, or per month when the unit is MONTH)
   sessionsPerWeek         Int?
+  scheduleUnit            String    @default("WEEK")
   expectedTotalSessions   Int?
   startDate               DateTime?
   endDate                 DateTime?

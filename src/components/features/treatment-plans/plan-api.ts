@@ -27,6 +27,7 @@ export interface CreatePlanPayload {
   diagnosisId: string;
   status: "DRAFT" | "ACTIVE";
   sessionsPerWeek?: number | null;
+  scheduleUnit?: string;
   expectedTotalSessions?: number | null;
   sessionDurationMin?: number | null;
   startDate?: string | null;

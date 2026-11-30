@@ -1,5 +1,6 @@
 "use client";
 // FEATURE: Treatment plan detail — header actions + schedule/objectives/interventions/precautions/versions
+import { frequencyLabel } from "@/lib/schedule";
 import type { Crumb } from "@/components/molecules/page-breadcrumb";
 import { NextStep } from "@/components/molecules/next-step";
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
@@ -178,7 +179,7 @@ export function PlanDetail({
         <div className="space-y-4">
           <SectionCard title="Session schedule" icon="CalendarClock">
             <DetailGrid>
-              <DetailRow label="Sessions / week" value={plan.sessionsPerWeek ?? "—"} />
+              <DetailRow label="Frequency" value={plan.sessionsPerWeek ? frequencyLabel(plan.sessionsPerWeek, plan.scheduleUnit) : "—"} />
               <DetailRow label="Expected total sessions" value={plan.expectedTotalSessions ?? "—"} />
               <DetailRow label="Session duration" value={plan.sessionDurationMin ? `${plan.sessionDurationMin} min` : "—"} />
               <DetailRow label="Plan period" value={`${formatDate(plan.startDate)} → ${formatDate(plan.endDate)}`} />

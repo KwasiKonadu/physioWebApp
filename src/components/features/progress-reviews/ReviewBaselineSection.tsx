@@ -1,6 +1,7 @@
 "use client";
 // Read-only baseline (previous clinical information) panel of the review form.
 
+import { periodName } from "@/lib/schedule";
 import { formatDate } from "@/lib/format";
 import { labelize } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
@@ -141,7 +142,7 @@ export function BaselineSection({ baseline }: { baseline: ClinicalBaseline }) {
       <SectionCard
         title={`Current treatment plan${plan ? ` — v${plan.version}` : ""}`}
         icon="Map"
-        description={plan ? `${labelize(plan.status)} · ${plan.sessionsPerWeek ?? "—"}x/week · ${plan.expectedTotalSessions ?? "—"} expected sessions` : "No plan on this diagnosis"}
+        description={plan ? `${labelize(plan.status)} · ${plan.sessionsPerWeek ?? "—"}x/${periodName(plan.scheduleUnit)} · ${plan.expectedTotalSessions ?? "—"} expected sessions` : "No plan on this diagnosis"}
       >
         {plan ? (
           <div className="space-y-4">

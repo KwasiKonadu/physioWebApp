@@ -57,7 +57,7 @@ function VersionPeek({ planId, onOpen }: { planId: string; onOpen: (id: string) 
 function ScheduleSummary({ item }: { item: PlanListItemDto }) {
   return (
     <span className="text-sm text-muted-foreground">
-      {item.sessionsPerWeek ? <><span className="font-medium text-foreground">{item.sessionsPerWeek}×</span>/wk</> : "—"}
+      {item.sessionsPerWeek ? <><span className="font-medium text-foreground">{item.sessionsPerWeek}×</span>/{item.scheduleUnit === "MONTH" ? "mo" : "wk"}</> : "—"}
       {item.expectedTotalSessions ? <> · {item.expectedTotalSessions} total</> : null}
       {item.sessionDurationMin ? <> · {item.sessionDurationMin}min</> : null}
     </span>

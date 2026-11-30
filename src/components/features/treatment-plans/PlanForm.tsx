@@ -1,5 +1,6 @@
 "use client";
 // FEATURE: Treatment plan form wizard — create / edit draft / revise (objectives → interventions → schedule → precautions → review)
+import { scheduleUnit, periodName } from "@/lib/schedule";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -92,7 +93,7 @@ export function PlanForm({
       diagnosisId: "",
       objectives: [{ ...emptyObjective }],
       interventions: [{ ...emptyIntervention }],
-      sessionsPerWeek: "", expectedTotalSessions: "", sessionDurationMin: "",
+      sessionsPerWeek: "", scheduleUnit: "WEEK", expectedTotalSessions: "", sessionDurationMin: "",
       startDate: "", endDate: "", reviewThresholdSessions: "",
       contraindications: "", restrictions: "", activitiesToAvoid: "",
       specialPrecautions: "", patientRecommendations: "", referralInstructions: "",
@@ -106,9 +107,9 @@ export function PlanForm({
   const interventionsWatch = useWatch({ control: form.control, name: "interventions" });
   const scheduleWatch = useWatch({
     control: form.control,
-    name: ["sessionsPerWeek", "expectedTotalSessions", "sessionDurationMin", "startDate", "endDate"] as never,
+    name: ["sessionsPerWeek", "expectedTotalSessions", "sessionDurationMin", "startDate", "endDate", "scheduleUnit"] as never,
   });
-  const [perWeekW, totalW, durationW, startW, endW] = scheduleWatch as [string, string, string, string, string];
+  const [perWeekW, totalW, durationW, startW, endW, unitW] = scheduleWatch as [string, string, string, string, string, string];
   const diagnosisIdWatch = useWatch({ control: form.control, name: "diagnosisId" });
 
   const hydratedRef = useRef(false);
@@ -130,6 +131,7 @@ export function PlanForm({
       objectives: objectives.length ? objectives : [{ ...emptyObjective }],
       interventions: interventions.length ? interventions : [{ ...emptyIntervention }],
       sessionsPerWeek: p.sessionsPerWeek != null ? String(p.sessionsPerWeek) : "",
+      scheduleUnit: scheduleUnit(p.scheduleUnit),
       expectedTotalSessions: p.expectedTotalSessions != null ? String(p.expectedTotalSessions) : "",
       sessionDurationMin: p.sessionDurationMin != null ? String(p.sessionDurationMin) : "",
       startDate: p.startDate ? ymd(new Date(p.startDate)) : "",
@@ -190,6 +192,7 @@ export function PlanForm({
   const buildBody = (v: FormValues, activate: boolean) => {
     const schedule = {
       sessionsPerWeek: intOrNull(v.sessionsPerWeek),
+      scheduleUnit: v.scheduleUnit,
       expectedTotalSessions: intOrNull(v.expectedTotalSessions),
       sessionDurationMin: intOrNull(v.sessionDurationMin),
       startDate: dateOrNull(v.startDate),
@@ -394,7 +397,7 @@ export function PlanForm({
               <div className="rounded-lg border px-2 py-1.5"><p className="font-semibold">{(interventionsWatch || []).filter((iv) => iv?.name?.trim()).length}</p><p className="text-[10px] text-muted-foreground">Interventions</p></div>
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs *:min-w-0">
-              <div><p className="text-muted-foreground">Sessions / week</p><p className="font-medium">{intOrNull(perWeekW) ?? "—"}</p></div>
+              <div><p className="text-muted-foreground">Sessions / {periodName(unitW)}</p><p className="font-medium">{intOrNull(perWeekW) ?? "—"}</p></div>
               <div><p className="text-muted-foreground">Total sessions</p><p className="font-medium">{intOrNull(totalW) ?? "—"}</p></div>
               <div><p className="text-muted-foreground">Start</p><p className="font-medium">{startW || "—"}</p></div>
               <div><p className="text-muted-foreground">End</p><p className="font-medium">{endW || "—"}</p></div>
@@ -438,7 +441,7 @@ export function PlanForm({
       {step.key === "precautions" ? <PrecautionsStep form={form} /> : null}
 
       {/* ---------- STEP: review ---------- */}
-      {step.key === "review" ? <ReviewStep form={form} mode={mode} objectives={objectivesWatch} interventions={interventionsWatch} perWeek={perWeekW} total={totalW} duration={durationW} start={startW} end={endW} diagnosisLabel={selectedDiagnosis?.title || diagnosisIdWatch || "—"} /> : null}
+      {step.key === "review" ? <ReviewStep form={form} mode={mode} objectives={objectivesWatch} interventions={interventionsWatch} perWeek={perWeekW} unit={unitW} total={totalW} duration={durationW} start={startW} end={endW} diagnosisLabel={selectedDiagnosis?.title || diagnosisIdWatch || "—"} /> : null}
 
       {/* ---------- sticky action bar ---------- */}
       <div className="sticky bottom-0 z-10 rounded-lg border bg-background/95 p-3 backdrop-blur">
