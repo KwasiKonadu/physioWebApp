@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { ZodError, ZodSchema } from "zod";
 import { db } from "@/lib/db";
-import { AuditLog } from "@prisma/client";
+import { loadSession } from "./auth";
 
 export class ApiError extends Error {
   status: number;
@@ -35,6 +35,7 @@ export function errorResponse(err: unknown) {
 export function route(handler: (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>) {
   return async (req: Request, ctx: { params: Promise<Record<string, string>> }) => {
     try {
+      await loadSession(req);
       return await handler(req, ctx);
     } catch (err) {
       return errorResponse(err);

@@ -1,12 +1,13 @@
 // ============ /api/discharges/diagnoses — diagnosis picker for initiating discharges ============
-import { db, route, json, getQuery, requireAuth, tokenizedSearchAnd } from "@/server/api-exports";
+import { db, route, json, getQuery, tokenizedSearchAnd, requirePermission } from "@/server/api-exports";
+import { PERMS } from "@/lib/constants";
 import { Prisma } from "@prisma/client";
 
 // Open statuses only — closed (DISCHARGED / DISCONTINUED) diagnoses cannot be discharged
 const OPEN_STATUSES = ["AWAITING_PLAN", "ACTIVE_TREATMENT", "ON_HOLD", "UNDER_REVIEW"];
 
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const q = getQuery(req, "q");
   const patientId = getQuery(req, "patientId");
   const diagnosisId = getQuery(req, "diagnosisId");

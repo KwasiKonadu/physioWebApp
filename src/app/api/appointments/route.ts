@@ -1,7 +1,7 @@
 // ============ Appointments API: calendar/list queries + booking creation ============
 import {
   db, route, json, getQuery, getQueryInt, parseBody, ApiError,
-  audit, notify, requireAuth, requirePermission, findTherapistConflict,
+  audit, notify, requirePermission, findTherapistConflict,
 } from "@/server/api-exports";
 import { PERMS, APPOINTMENT_STATUSES } from "@/lib/constants";
 import { minutesToTime } from "@/lib/format";
@@ -62,7 +62,7 @@ const appointmentInclude = {
 // Calendar mode: ?view=day|week|month&date=YYYY-MM-DD[&therapistId&branchId&status&patientId]
 // List mode: add &page=&pageSize= for a paged table (filters still apply)
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.appointmentsView);
 
   const view = (getQuery(req, "view") || "day").toLowerCase();
   if (!["day", "week", "month"].includes(view)) throw new ApiError(400, "view must be day, week or month");

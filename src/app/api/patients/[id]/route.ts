@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, ApiError, audit,
-  requireAuth, requirePermission, parseJson,
+  requirePermission, parseJson,
 } from "@/server/api-exports";
 import {
   PERMS, PAYMENT_ARRANGEMENTS, GENDERS, MARITAL_STATUSES, MEDICAL_HISTORY_TYPES,
@@ -20,7 +20,11 @@ const optEnum = (values: readonly [string, ...string[]]) =>
 const HOLD_ENTRY_FALLBACK: { date: string; reason: string; notes?: string }[] = [];
 
 /** Load the complete patient profile bundle. */
-async function loadBundle(id: string, clinicId: string) {
+async function loadBundle(id: string, { clinicId, permissions }: { clinicId: string; permissions: string[] }) {
+  const clinical = permissions.includes(PERMS.clinicalView);
+  const billing = permissions.includes(PERMS.billingView);
+  // front desk edits (and replaces) medical history, so patients.manage must be able to read it
+  const history = clinical || permissions.includes(PERMS.patientsManage);
   const patient = await db.patient.findFirst({
     where: { id, clinicId },
     include: {
@@ -127,19 +131,21 @@ async function loadBundle(id: string, clinicId: string) {
       assignedTherapist: patient.assignedTherapist,
     },
     emergencyContacts: patient.emergencyContacts,
-    medicalHistory: patient.medicalHistory,
+    medicalHistory: history ? patient.medicalHistory : [],
     consents: patient.consents,
     referrals: patient.referrals,
     insurances: patient.insurances,
     diagnoses: diagnoses.map((e) => ({
       ...e,
-      holdHistory: parseJson(e.holdHistory, HOLD_ENTRY_FALLBACK),
+      holdHistory: clinical ? parseJson(e.holdHistory, HOLD_ENTRY_FALLBACK) : [],
+      // titles and status stay for booking and invoicing; clinical free text does not
+      ...(clinical ? {} : { explanation: null, notes: null, changeHistory: "[]" }),
     })),
-    assessments,
+    assessments: clinical ? assessments : [],
     appointments,
     patientPackages,
-    invoices,
-    billing: {
+    invoices: billing ? invoices : [],
+    billing: !billing ? { outstandingCents: 0, unpaidInvoices: 0, lastPayment: null } : {
       outstandingCents: Math.max(0, (openInvoices._sum.totalCents ?? 0) - (openInvoices._sum.paidCents ?? 0)),
       unpaidInvoices: openInvoices._count._all,
       lastPayment,
@@ -190,10 +196,10 @@ async function loadSummary(id: string, clinicId: string) {
 
 // ---- GET (?view=summary for the lightweight form lookup, otherwise the full profile bundle) ----
 export const GET = route(async (req, ctx) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.patientsView);
   const { id } = await ctx.params;
   if (getQuery(req, "view") === "summary") return json(await loadSummary(id, auth.clinicId));
-  const bundle = await loadBundle(id, auth.clinicId);
+  const bundle = await loadBundle(id, auth);
   return json(bundle);
 });
 
@@ -358,6 +364,6 @@ export const PATCH = route(async (req, ctx) => {
     newValues: { patientCode: existing.patientCode, ...body },
   });
 
-  const bundle = await loadBundle(id, auth.clinicId);
+  const bundle = await loadBundle(id, auth);
   return json(bundle);
 });

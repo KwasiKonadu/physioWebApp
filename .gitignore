@@ -53,3 +53,6 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# local database files (may hold patient data)
+/db/*.db

@@ -1,7 +1,7 @@
 "use client";
-// Dashboard Right column: today's appointments, quick actions and recent activity.
+// Dashboard Right column: today's and upcoming appointments, quick actions and recent activity.
 
-import { formatMoney, minutesToTime } from "@/lib/format";
+import { formatDate, formatMoney, minutesToTime } from "@/lib/format";
 import { SectionCard } from "@/components/molecules/section-card";
 import { EmptyState } from "@/components/molecules/empty-state";
 import { StatusBadge } from "@/components/atoms/status-badge";
@@ -11,7 +11,7 @@ import { AtomIcon } from "@/components/atoms/icon";
 import { useUIStore } from "@/stores/app-store";
 import { cn } from "@/lib/utils";
 import type { DashboardData } from "./dashboard-types";
-import { ActivityRow } from "./DashboardParts";
+import { ActivityRow, EmptyStateCompact } from "./DashboardParts";
 
 export function DashboardRightColumn({ data, isLoading, quickActions }: { data: DashboardData | undefined; isLoading: boolean; quickActions: { label: string; hint: string; icon: string; tone: string; go: () => void }[] }) {
   const navigate = useUIStore((s) => s.navigate);
@@ -37,39 +37,48 @@ export function DashboardRightColumn({ data, isLoading, quickActions }: { data: 
               </div>
             </ScrollArea>
           )}
+            <div className="mt-3 space-y-2 border-t pt-2.5">
+              <p className="label-caps">Coming up</p>
+              {(data?.upcomingAppointments || []).length === 0 ? (
+                <EmptyStateCompact title="No upcoming appointments" />
+              ) : (
+                (data?.upcomingAppointments || []).slice(0, 4).map((u) => (
+                  <button key={u.id} type="button" onClick={() => navigate("appointments", { appointmentId: u.id })} className="w-full text-left transition-colors hover:bg-slate-50 flex flex-wrap items-center justify-between gap-x-2 rounded-lg border px-2.5 py-2 text-xs">
+                    <span className="max-w-full truncate font-medium">{u.patientName}</span>
+                    <span className="shrink-0 text-muted-foreground">{formatDate(u.date, { month: "short", day: "numeric" })} · {minutesToTime(u.time)}</span>
+                  </button>
+                ))
+              )}
+            </div>
         </SectionCard>
 
       <SectionCard title="Quick actions" icon="Zap" description="Jump straight into common tasks">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2">
           {quickActions.map((q) => (
-            <button key={q.label} type="button" onClick={q.go}
-              className="group relative flex min-h-23 flex-col items-start gap-2 rounded-lg border bg-white p-3 text-left transition-all hover:-translate-y-0.5 hover:border-navy-300">
-              <span className={cn("flex h-9 w-9 items-center justify-center rounded-lg transition-colors", q.tone)}>
-                <AtomIcon name={q.icon} className="h-4.5 w-4.5" />
+            <button key={q.label} type="button" onClick={q.go} title={q.hint}
+              className="flex min-w-0 items-center gap-2 rounded-lg border bg-white p-1.5 pr-2 text-left outline-none transition-colors hover:border-navy-300 hover:bg-navy-50/50 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", q.tone)}>
+                <AtomIcon name={q.icon} className="h-3.5 w-3.5" />
               </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-slate-800">{q.label}</span>
-                <span className="block truncate text-[11px] text-muted-foreground">{q.hint}</span>
-              </span>
-              <AtomIcon name="ArrowUpRight" className="absolute right-2.5 top-2.5 h-4 w-4 text-slate-300 transition-colors group-hover:text-slate-600" />
+              <span className="truncate text-[13px] font-medium text-slate-700">{q.label}</span>
             </button>
           ))}
         </div>
       </SectionCard>
 
-      <SectionCard title="Recent activity" icon="History" loading={isLoading} className="flex-1">
-          <div className="max-h-96 overflow-y-auto pr-2 custom-scrollbar">
+      <SectionCard title="Recent activity" icon="History" loading={isLoading} className="flex-1" contentClassName="relative min-h-96 flex-1">
+          <div className="absolute inset-x-4 inset-y-0 overflow-y-auto pr-2 custom-scrollbar">
             <div className="space-y-2.5">
-              {(data?.activity.registrations || []).slice(0, 3).map((r) => (
+              {(data?.activity.registrations || []).map((r) => (
                 <ActivityRow key={`reg-${r.id}`} icon="UserPlus" title={`${r.name} registered`} subtitle={r.code} date={r.date} />
               ))}
-              {(data?.activity.payments || []).slice(0, 3).map((p) => (
+              {(data?.activity.payments || []).map((p) => (
                 <ActivityRow key={`pay-${p.id}`} icon="Banknote" title={`${formatMoney(p.amountCents)} — ${p.patient}`} subtitle={p.method.replace("_", " ")} date={p.date} />
               ))}
-              {(data?.activity.sessions || []).slice(0, 3).map((s) => (
+              {(data?.activity.sessions || []).map((s) => (
                 <ActivityRow key={`ses-${s.id}`} icon="Activity" title={`Session completed — ${s.patient}`} subtitle={s.therapist} date={s.date} />
               ))}
-              {(data?.activity.audit || []).slice(0, 4).map((a) => (
+              {(data?.activity.audit || []).map((a) => (
                 <ActivityRow key={`aud-${a.id}`} icon="ShieldCheck" title={a.action.replaceAll("_", " ")} subtitle={a.userName || "System"} date={a.date} />
               ))}
             </div>

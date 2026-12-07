@@ -1,11 +1,12 @@
 // ============ /api/reviews/diagnoses — diagnosis picker for starting (early) reviews ============
-import { db, route, json, getQuery, requireAuth, tokenizedSearchAnd } from "@/server/api-exports";
+import { db, route, json, getQuery, tokenizedSearchAnd, requirePermission } from "@/server/api-exports";
+import { PERMS } from "@/lib/constants";
 import { Prisma } from "@prisma/client";
 
 const OPEN_STATUSES = ["ACTIVE_TREATMENT", "UNDER_REVIEW", "ON_HOLD", "AWAITING_PLAN"];
 
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const q = getQuery(req, "q");
   const patientId = getQuery(req, "patientId");
   const diagnosisId = getQuery(req, "diagnosisId");

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import {
   db, route, json, parseBody, ApiError, audit, parseJson,
-  requireAuth, requirePermission,
+  requirePermission,
 } from "@/server/api-exports";
 import { PERMS, REVIEW_DECISIONS, REVIEW_RESULT_STATUSES } from "@/lib/constants";
 import { buildClinicalBaseline, ComparisonRow } from "../_lib/baseline";
@@ -11,7 +11,7 @@ const ctx = { params: Promise<Record<string, string>> };
 
 // GET: full detail — review + baseline + plan objectives + diagnosis + previous reviews
 export const GET = route(async (req, ctx) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const { id } = await ctx.params;
 
   const review = await db.progressReview.findFirst({

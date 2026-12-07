@@ -1,7 +1,7 @@
 // ============ Appointment detail API: fetch + action-based PATCH (confirm/reschedule/cancel/…) ============
 import {
   db, route, json, parseBody, ApiError,
-  audit, notify, requireAuth, requirePermission, findTherapistConflict,
+  audit, notify, requirePermission, findTherapistConflict,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import { minutesToTime } from "@/lib/format";
@@ -33,7 +33,7 @@ async function loadAppointment(id: string, clinicId: string) {
 
 // ============ GET /api/appointments/[id] ============
 export const GET = route(async (req, ctx) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.appointmentsView);
   const { id } = await ctx.params;
   const appointment = await loadAppointment(id, auth.clinicId);
   return json({ appointment });

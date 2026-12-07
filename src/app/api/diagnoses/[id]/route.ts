@@ -2,7 +2,7 @@
 import { z } from "zod";
 import {
   db, route, json, parseBody, ApiError, audit,
-  requireAuth, requirePermission, parseJson,
+  requirePermission, parseJson,
 } from "@/server/api-exports";
 import { PERMS, DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { str, resolveTherapistId, staffNames, patientSelect } from "../../assessments/_shared";
@@ -39,7 +39,7 @@ function validateEnumFields(b: { category?: string; severity?: string | null; af
 
 // GET /api/diagnoses/:id
 export const GET = route(async (req, ctx) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const { id } = await ctx.params;
   const dx = await db.diagnosis.findFirst({
     where: { id, clinicId: auth.clinicId },

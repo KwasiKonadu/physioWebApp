@@ -2,14 +2,14 @@
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError, audit,
-  requireAuth, requirePermission,
+  requirePermission,
 } from "@/server/api-exports";
 import { PERMS, DISCHARGE_REASONS, DISCHARGE_STATUSES } from "@/lib/constants";
 import { buildClinicalBaseline } from "@/app/api/reviews/_lib/baseline";
 
 // GET: params: patientId?, diagnosisId?, status?, page, pageSize
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const page = getQueryInt(req, "page", 1);
   const pageSize = Math.min(100, Math.max(1, getQueryInt(req, "pageSize", 10)));
   const patientId = getQuery(req, "patientId");

@@ -1,11 +1,13 @@
-import { login } from "@/server/auth";
-import { route, json } from "@/server/api";
+import { z } from "zod";
+import { login, clientIp } from "@/server/auth";
+import { route, json, parseBody } from "@/server/api";
+
+const schema = z.object({
+  email: z.string().min(1, "Email is required").max(200),
+  password: z.string().min(1, "Password is required").max(200),
+});
 
 export const POST = route(async (req) => {
-  const { email, password } = await req.json();
-  if (!email || !password) {
-    return json({ error: { message: "Email and password are required" } }, 400);
-  }
-  const result = await login(email, password);
-  return json(result);
+  const { email, password } = await parseBody(req, schema);
+  return json(await login(email, password, clientIp(req)));
 });

@@ -84,7 +84,7 @@ export function TopBar() {
   });
 
   const logout = () => {
-    apiFetch("/api/auth/logout", { method: "POST", json: {} }).catch(() => undefined);
+    apiFetch("/api/auth/logout", { method: "POST", json: { refreshToken: useAuthStore.getState().refreshToken } }).catch(() => undefined);
     clear();
     router.refresh();
     toast.success("Signed out");

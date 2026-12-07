@@ -87,6 +87,17 @@ model Role {
   @@unique([clinicId, name])
 }
 
+// Recent sign-in attempts, for rate limiting
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+}
+
 model RefreshToken {
   id        String   @id @default(cuid())
   userId    String

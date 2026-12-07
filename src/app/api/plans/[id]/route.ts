@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SCHEDULE_UNITS } from "@/lib/schedule";
 import {
   db, route, json, parseBody, ApiError, audit,
-  requireAuth, requirePermission,
+  requirePermission,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import { fetchPlanDetail, findPlan, createPlanChildrenTx, type ObjectiveInput, type InterventionInput } from "../plan-service";
@@ -42,7 +42,7 @@ const patchSchema = z.object({
 
 // ---- GET /api/plans/[id] — full detail incl. version history ----
 export const GET = route(async (req, ctx) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const { id } = await ctx.params;
   const detail = await fetchPlanDetail(id, auth.clinicId);
   return json(detail);

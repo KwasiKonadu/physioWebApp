@@ -123,7 +123,10 @@ export function useSales(p: { search?: string; method?: string; page: number; pa
 // ---- mutations (every one refreshes all inventory data: stock, movements, sales and stats move together) ----
 function useInventoryMutation<V, R = unknown>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["inventory"] }) });
+  return useMutation({ mutationFn: fn, onSuccess: () => {
+    void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    return qc.invalidateQueries({ queryKey: ["inventory"] });
+  } });
 }
 
 export const useCreateItem = () => useInventoryMutation((v: ItemInput) => apiFetch("/api/inventory", { method: "POST", json: v }));

@@ -14,6 +14,8 @@ import { DashboardRangeBar } from "./DashboardRangeBar";
 import { DashboardLeftColumn } from "./DashboardLeftColumn";
 import { DashboardMiddleColumn } from "./DashboardMiddleColumn";
 import { DashboardRightColumn } from "./DashboardRightColumn";
+import NewSalePanel from "../inventory/NewSalePanel";
+import PatientRegistrationDialog from "../patients/PatientRegistrationDialog";
 
 export default function DashboardPage() {
   const [range, setRange] = useState<Range>("today");
@@ -21,13 +23,17 @@ export default function DashboardPage() {
   const [customTo, setCustomTo] = useState<Date | undefined>();
   const navigate = useUIStore((s) => s.navigate);
   const user = useAuthStore((s) => s.user);
+  const [saleOpen, setSaleOpen] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
   const quickActions = [
-    { label: "Patients", hint: "Register & find records", icon: "UserPlus", tone: "bg-navy-50 text-navy-800 group-hover:bg-navy-800 group-hover:text-white", perm: PERMS.patientsView, go: () => navigate("patients") },
-    { label: "Appointments", hint: "Book & manage the calendar", icon: "CalendarPlus", tone: "bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white", perm: PERMS.appointmentsView, go: () => navigate("appointments") },
-    { label: "Assessments", hint: "Clinical assessments", icon: "ClipboardList", tone: "bg-navy-50 text-navy-800 group-hover:bg-navy-800 group-hover:text-white", perm: PERMS.clinicalView, go: () => navigate("assessments") },
-    { label: "Therapy sessions", hint: "Document treatments", icon: "Activity", tone: "bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white", perm: PERMS.clinicalView, go: () => navigate("therapy-sessions") },
-    { label: "Invoices", hint: "Bill & record payments", icon: "Receipt", tone: "bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white", perm: PERMS.billingView, go: () => navigate("billing", { focusTab: "invoices" }) },
-    { label: "Reports", hint: "Operational insights", icon: "BarChart3", tone: "bg-amber-50 text-amber-600 group-hover:bg-amber-500 group-hover:text-white", perm: PERMS.reportsView, go: () => navigate("reports") },
+    { label: "New sale", hint: "Sell items from stock", icon: "ShoppingCart", tone: "bg-emerald-50 text-emerald-600", perm: PERMS.inventoryManage, go: () => setSaleOpen(true) },
+    { label: "Register patient", hint: "Create a new patient record", icon: "UserPlus", tone: "bg-navy-50 text-navy-800", perm: PERMS.patientsManage, go: () => setRegisterOpen(true) },
+    { label: "Patients", hint: "Find patient records", icon: "Users", tone: "bg-navy-50 text-navy-800", perm: PERMS.patientsView, go: () => navigate("patients") },
+    { label: "Appointments", hint: "Book & manage the calendar", icon: "CalendarPlus", tone: "bg-sky-50 text-sky-600", perm: PERMS.appointmentsView, go: () => navigate("appointments") },
+    { label: "Assessments", hint: "Clinical assessments", icon: "ClipboardList", tone: "bg-navy-50 text-navy-800", perm: PERMS.clinicalView, go: () => navigate("assessments") },
+    { label: "Therapy sessions", hint: "Document treatments", icon: "Activity", tone: "bg-emerald-50 text-emerald-600", perm: PERMS.clinicalView, go: () => navigate("therapy-sessions") },
+    { label: "Invoices", hint: "Bill & record payments", icon: "Receipt", tone: "bg-rose-50 text-rose-600", perm: PERMS.billingView, go: () => navigate("billing", { focusTab: "invoices" }) },
+    { label: "Reports", hint: "Operational insights", icon: "BarChart3", tone: "bg-amber-50 text-amber-600", perm: PERMS.reportsView, go: () => navigate("reports") },
   ].filter((q) => hasPermission(user, q.perm));
 
   const queryString = range === "custom" && customFrom && customTo
@@ -52,6 +58,7 @@ export default function DashboardPage() {
     { name: "Pay-as-you-go", value: data?.revenue.paygCents ?? 0, color: DONUT_COLORS[0] },
     { name: "Packages", value: data?.revenue.packageCents ?? 0, color: DONUT_COLORS[1] },
     { name: "Insurance", value: data?.revenue.insuranceCents ?? 0, color: DONUT_COLORS[2] },
+    { name: "Product sales", value: data?.revenue.salesCents ?? 0, color: DONUT_COLORS[3] },
   ];
   const mixTotal = mix.reduce((s, x) => s + x.value, 0) || 1;
 
@@ -86,6 +93,13 @@ export default function DashboardPage() {
         <DashboardMiddleColumn windowLabel={windowLabel} mix={mix} mixTotal={mixTotal} m={m} data={data} isLoading={isLoading} />
         <DashboardRightColumn data={data} isLoading={isLoading} quickActions={quickActions} />
       </div>
+
+      <NewSalePanel open={saleOpen} onClose={() => setSaleOpen(false)} />
+      <PatientRegistrationDialog
+        open={registerOpen}
+        onOpenChange={setRegisterOpen}
+        onRegistered={(patientId) => navigate("patients", { patientId })}
+      />
     </div>
   );
 }

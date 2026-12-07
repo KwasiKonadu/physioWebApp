@@ -4,7 +4,7 @@ import { ensureSessionInvoice, withSessionPayment } from "@/server/services/pric
 import { PERMS, labelize } from "@/lib/constants";
 import {
   db, route, json, parseBody, ApiError, audit,
-  requireAuth, requirePermission, assertTherapist,
+  requirePermission, assertTherapist,
 } from "@/server/api-exports";
 
 const detailInclude = {
@@ -44,7 +44,7 @@ async function loadLedger(sessionId: string) {
 }
 
 export const GET = route(async (req, ctx) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const { id } = await ctx.params;
 
   const session = await db.therapySession.findUnique({

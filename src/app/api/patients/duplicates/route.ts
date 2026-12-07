@@ -1,6 +1,7 @@
 // ============ Patients: duplicate detection during registration ============
 import { Prisma } from "@prisma/client";
-import { db, route, json, getQuery, requireAuth } from "@/server/api-exports";
+import { db, route, json, getQuery, requirePermission } from "@/server/api-exports";
+import { PERMS } from "@/lib/constants";
 
 const lower = (s: string) => s.trim().toLowerCase();
 const digits = (s: string) => s.replace(/\D/g, "");
@@ -9,7 +10,7 @@ const sameDay = (a?: Date | null, b?: Date | null) =>
 
 // GET ?phone=&firstName=&lastName=&dob=
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.patientsView);
 
   const phone = (getQuery(req, "phone") || "").trim();
   const firstName = (getQuery(req, "firstName") || "").trim();

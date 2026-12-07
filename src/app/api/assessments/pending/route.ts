@@ -4,12 +4,13 @@
 //   DRAFT    — assessment saved but not completed (no diagnosis until it is)
 // ?stage=AWAITING|DRAFT&search&page&pageSize
 import { Prisma } from "@prisma/client";
-import { db, route, json, getQuery, getQueryInt, requireAuth, tokenizedSearchAnd } from "@/server/api-exports";
+import { db, route, json, getQuery, getQueryInt, tokenizedSearchAnd, requirePermission } from "@/server/api-exports";
+import { PERMS } from "@/lib/constants";
 import { staffNames, patientSelect } from "../_shared";
 import { paymentFor, registrationPayments } from "@/server/services/pricing";
 
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const stage = getQuery(req, "stage");
   const search = getQuery(req, "search");
   const page = Math.max(1, getQueryInt(req, "page", 1));

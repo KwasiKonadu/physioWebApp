@@ -5,7 +5,7 @@ import { getPricing, createChargeInvoice, registrationPayments, billAssessmentAt
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, getQueryInt,
-  audit, notify, requireAuth, requirePermission, nextPatientCode,
+  audit, notify, requirePermission, nextPatientCode,
 } from "@/server/api-exports";
 import {
   PERMS, PATIENT_STATUSES, PAYMENT_ARRANGEMENTS, REFERRAL_SOURCES,
@@ -108,7 +108,7 @@ const registerSchema = z
 
 // ---- GET: paginated, filterable directory ----
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.patientsView);
 
   const search = getQuery(req, "search");
   const status = getQuery(req, "status");

@@ -5,7 +5,7 @@ import { SCHEDULE_UNITS } from "@/lib/schedule";
 import {
   db, route, json, parseBody, getQuery, getQueryInt,
   ApiError, audit, notify, getSetting,
-  requireAuth, requirePermission, syncPatientStatus, patientSearchAnd,
+  requirePermission, syncPatientStatus, patientSearchAnd,
 } from "@/server/api-exports";
 import { PERMS, DEFAULT_REVIEW_THRESHOLD } from "@/lib/constants";
 import {
@@ -58,7 +58,7 @@ const createSchema = z.object({
 
 // ---- GET /api/plans — paginated list with diagnosis/patient/status/search filters ----
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const page = Math.max(1, getQueryInt(req, "page", 1));
   const pageSize = Math.min(100, Math.max(1, getQueryInt(req, "pageSize", 20)));
   const diagnosisId = getQuery(req, "diagnosisId");

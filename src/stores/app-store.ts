@@ -125,6 +125,11 @@ export const useUIStore = create<UIState>()(
           href = `/assessments?tab=${opts.focusTab}`;
           rest = null;
         }
+        // inventory tabs are URL-driven
+        if (view === "inventory" && opts?.focusTab) {
+          href = `/inventory?tab=${opts.focusTab}`;
+          rest = null;
+        }
         set({ navOpts: rest });
         routerPush?.(href);
       },

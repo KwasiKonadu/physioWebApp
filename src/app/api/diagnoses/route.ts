@@ -3,7 +3,7 @@ import { hasRunningPlan } from "@/server/services/session-course";
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError, audit,
-  requireAuth, requirePermission, tokenizedSearchAnd, syncPatientStatus, getSetting,
+  requirePermission, tokenizedSearchAnd, syncPatientStatus, getSetting,
 } from "@/server/api-exports";
 import { PERMS, DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { str, resolveTherapistId, staffNames, patientSelect } from "../assessments/_shared";
@@ -22,7 +22,7 @@ const dxCreateSchema = z.object({
 
 // GET /api/diagnoses?assessmentId&patientId&status&category&search&page&pageSize
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const assessmentId = getQuery(req, "assessmentId");
   const patientId = getQuery(req, "patientId");
   const status = getQuery(req, "status");

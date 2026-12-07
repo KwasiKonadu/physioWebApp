@@ -6,7 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { PERMS, SESSION_STATUSES, labelize } from "@/lib/constants";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError,
-  requireAuth, requirePermission,
+  requirePermission,
 } from "@/server/api-exports";
 
 // Diagnoses in these states can no longer receive sessions (Business Rule: diagnosis workflow)
@@ -98,7 +98,7 @@ async function listByDiagnosis(where: Prisma.TherapySessionWhereInput, status: s
 }
 
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const page = Math.max(1, getQueryInt(req, "page", 1));
   const pageSize = Math.min(Math.max(1, getQueryInt(req, "pageSize", 20)), 100);
 

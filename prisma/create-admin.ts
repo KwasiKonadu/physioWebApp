@@ -61,6 +61,8 @@ async function main() {
     create: { clinicId: clinic.id, email: normalized, passwordHash: hashPassword(password), name, roleId: role.id },
   });
 
+  await db.refreshToken.updateMany({ where: { userId: user.id }, data: { revoked: true } }); // password changed
+
   console.log(`Admin ready: ${user.email} (clinic ${clinic.code}, role ${role.name})`);
 }
 

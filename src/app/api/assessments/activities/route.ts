@@ -1,11 +1,11 @@
 // ============ /api/assessments/activities: custom activities previously saved on assessments ============
-import { db, route, json, requireAuth } from "@/server/api-exports";
+import { db, route, json, requirePermission } from "@/server/api-exports";
 import { canonicalActivity } from "@/lib/body-part";
-import { FUNCTIONAL_ACTIVITIES } from "@/lib/constants";
+import { PERMS, FUNCTIONAL_ACTIVITIES } from "@/lib/constants";
 
 // GET — distinct non-standard functional activities used on this clinic's assessments
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const rows = await db.functionalAssessmentItem.findMany({
     where: { assessment: { clinicId: auth.clinicId } },
     distinct: ["activity"],

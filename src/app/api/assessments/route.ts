@@ -3,7 +3,7 @@ import { ensureAssessmentInvoice, paymentFor, billFirstSessionAfterAssessment } 
 import { Prisma } from "@prisma/client";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError, audit, notify,
-  requireAuth, requirePermission, syncPatientStatus, transferPatientTherapist, tokenizedSearchAnd,
+  requirePermission, syncPatientStatus, transferPatientTherapist, tokenizedSearchAnd,
 } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import {
@@ -14,7 +14,7 @@ import {
 
 // GET /api/assessments?patientId&status&search&page&pageSize
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const patientId = getQuery(req, "patientId");
   const status = getQuery(req, "status");
   const search = getQuery(req, "search");

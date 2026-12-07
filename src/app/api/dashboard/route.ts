@@ -2,6 +2,7 @@ import { requirePermission } from "@/server/api-exports";
 import { route, json, getQuery } from "@/server/api-exports";
 import { PERMS } from "@/lib/constants";
 import { db } from "@/server/api-exports";
+import { stockStatus } from "../inventory/_lib";
 
 function rangeToDates(range: string, from?: string | null, to?: string | null): { start: Date; end: Date } {
   const now = new Date();
@@ -53,7 +54,7 @@ export const GET = route(async (req) => {
     completedSessions, reviewsDueCount, reviewsDueDiagnoses, outstandingAgg, periodPayments,
     todaysAppointments, upcoming, activeDiagnosisList, recentlyDischarged,
     recentPayments, recentRegistrations, recentSessions, recentAudit,
-    chartAppointments, chartSessions, chartPatients,
+    chartAppointments, chartSessions, chartPatients, periodSales,
   ] = await Promise.all([
     db.patient.count({ where: { clinicId: auth.clinicId } }),
     db.patient.count({ where: { clinicId: auth.clinicId, createdAt: { gte: start, lte: end } } }),
@@ -117,7 +118,7 @@ export const GET = route(async (req) => {
       relationLoadStrategy: "join",
       where: { clinicId: auth.clinicId, status: "DISCHARGED" },
       orderBy: { closedDate: "desc" },
-      take: 4,
+      take: 5,
       include: { patient: { select: { id: true, firstName: true, lastName: true, patientCode: true } } },
     }),
     db.payment.findMany({
@@ -165,6 +166,11 @@ export const GET = route(async (req) => {
       where: { clinicId: auth.clinicId, createdAt: { gte: chartStart, lte: chartEnd } },
       select: { createdAt: true },
     }),
+    // product sales are revenue too (voided sales excluded); same window as payments
+    db.sale.findMany({
+      where: { clinicId: auth.clinicId, voided: false, createdAt: { gte: payFrom, lte: payTo } },
+      select: { createdAt: true, totalCents: true },
+    }),
   ]);
 
   // period total + split by arrangement + chart series, all from the single payments query
@@ -178,6 +184,16 @@ export const GET = route(async (req) => {
       else payg += p.amountCents;
     }
     if (p.paidAt >= chartStart && p.paidAt <= chartEnd) chartRevenue.push(p);
+  }
+
+  let salesCents = 0, salesCount = 0;
+  for (const s of periodSales) {
+    if (s.createdAt >= start && s.createdAt <= end) {
+      periodTotal += s.totalCents;
+      salesCents += s.totalCents;
+      salesCount++;
+    }
+    if (s.createdAt >= chartStart && s.createdAt <= chartEnd) chartRevenue.push({ paidAt: s.createdAt, amountCents: s.totalCents });
   }
 
   const outstanding = (outstandingAgg._sum.totalCents ?? 0) - (outstandingAgg._sum.paidCents ?? 0);
@@ -209,7 +225,36 @@ export const GET = route(async (req) => {
   for (const a of chartAppointments) statusCounts[a.status] = (statusCounts[a.status] || 0) + a._count._all;
   const appointmentStatus = Object.entries(statusCounts).map(([status, count]) => ({ status, count })).sort((x, y) => y.count - x.count);
 
+  // inventory block only for users who may see inventory; same stock rules as the Inventory page
+  let inventory: object | null = null;
+  if (auth.permissions.includes(PERMS.inventoryView)) {
+    const [items, recentSales] = await Promise.all([
+      db.inventoryItem.findMany({
+        where: { clinicId: auth.clinicId },
+        select: { id: true, name: true, unit: true, quantity: true, reorderLevel: true, unitCostCents: true },
+        orderBy: [{ quantity: "asc" }, { name: "asc" }],
+      }),
+      db.sale.findMany({
+        where: { clinicId: auth.clinicId, voided: false },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { id: true, saleNumber: true, customerName: true, totalCents: true, createdAt: true },
+      }),
+    ]);
+    const restock = items.filter((i) => stockStatus(i) !== "OK");
+    inventory = {
+      salesCents,
+      salesCount,
+      recentSales: recentSales.map((s) => ({ id: s.id, number: s.saleNumber, customer: s.customerName, totalCents: s.totalCents, date: s.createdAt })),
+      stockValueCents: items.reduce((sum, i) => sum + i.quantity * i.unitCostCents, 0),
+      lowStock: restock.filter((i) => stockStatus(i) === "LOW").length,
+      outOfStock: restock.filter((i) => stockStatus(i) === "OUT").length,
+      restock: restock.slice(0, 5).map((i) => ({ id: i.id, name: i.name, unit: i.unit, quantity: i.quantity })),
+    };
+  }
+
   return json({
+    inventory,
     metrics: {
       totalPatients,
       newPatients,
@@ -221,7 +266,7 @@ export const GET = route(async (req) => {
       outstandingAmountCents: outstanding,
       revenueCollectedCents: periodTotal,
     },
-    revenue: { paygCents: payg, packageCents: pkg, insuranceCents: ins },
+    revenue: { paygCents: payg, packageCents: pkg, insuranceCents: ins, salesCents },
     reviewsDue: reviewsDueDiagnoses.map((e) => ({
       id: e.id, patientId: e.patient.id, patientName: `${e.patient.firstName} ${e.patient.lastName}`,
       patientCode: e.patient.patientCode, diagnosisTitle: e.title, sessionsSinceReview: e.sessionsSinceReview,
@@ -249,7 +294,7 @@ export const GET = route(async (req) => {
     })),
     recentlyDischarged: recentlyDischarged.map((e) => ({
       id: e.id, patientId: e.patient.id, patientName: `${e.patient.firstName} ${e.patient.lastName}`,
-      closedDate: e.closedDate,
+      title: e.title, closedDate: e.closedDate,
     })),
     activity: {
       registrations: recentRegistrations.map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`, code: p.patientCode, date: p.createdAt })),

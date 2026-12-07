@@ -1,11 +1,11 @@
 // ============ /api/assessments/body-parts: custom body parts previously saved on assessments and diagnoses ============
-import { db, route, json, requireAuth } from "@/server/api-exports";
+import { db, route, json, requirePermission } from "@/server/api-exports";
 import { canonicalBodyPart } from "@/lib/body-part";
-import { BODY_PARTS } from "@/lib/constants";
+import { PERMS, BODY_PARTS } from "@/lib/constants";
 
 // GET — distinct non-standard body parts used on this clinic's records
 export const GET = route(async (req) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const query = {
     where: { clinicId: auth.clinicId, bodyPart: { not: null } },
     distinct: ["bodyPart" as const],

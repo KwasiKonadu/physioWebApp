@@ -2,7 +2,7 @@
 // Dashboard Middle column: revenue mix, appointment status and items needing attention.
 
 import { useState } from "react";
-import { formatMoney, minutesToTime, formatDate } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SectionCard } from "@/components/molecules/section-card";
 import { EmptyState } from "@/components/molecules/empty-state";
@@ -11,7 +11,7 @@ import { StatusBars } from "./dashboard-charts-lazy";
 import { ReportDonut } from "../reports/report-charts-lazy";
 import { useUIStore } from "@/stores/app-store";
 import type { DashboardData } from "./dashboard-types";
-import { EmptyStateCompact } from "./DashboardParts";
+import { DashboardSalesRestockCard } from "./DashboardSalesRestockCard";
 
 export function DashboardMiddleColumn({ windowLabel, mix, mixTotal, m, data, isLoading }: { windowLabel: string; mix: { name: string; value: number; color: string }[]; mixTotal: number; m: DashboardData["metrics"] | undefined; data: DashboardData | undefined; isLoading: boolean }) {
   const navigate = useUIStore((s) => s.navigate);
@@ -61,36 +61,7 @@ export function DashboardMiddleColumn({ windowLabel, mix, mixTotal, m, data, isL
           )}
         </SectionCard>
 
-      <SectionCard title="Needs attention" icon="BellRing" loading={isLoading} className="flex-1">
-          <div className="space-y-3">
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-amber-600">Progress reviews due</p>
-              {(data?.reviewsDue || []).length === 0 ? (
-                <EmptyStateCompact title="All caught up — no reviews due" />
-              ) : (
-                (data?.reviewsDue || []).map((r) => (
-                  <button key={r.id} type="button" className="w-full rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 text-left hover:bg-amber-50" onClick={() => navigate("progress-reviews", { diagnosisId: r.id })}>
-                    <p className="truncate text-sm font-medium">{r.patientName}</p>
-                    <p className="text-xs text-muted-foreground">{r.sessionsSinceReview}/{r.threshold} sessions · {r.therapist}</p>
-                  </button>
-                ))
-              )}
-            </div>
-            <div className="space-y-2">
-              <p className="label-caps">Coming up</p>
-              {(data?.upcomingAppointments || []).length === 0 ? (
-                <EmptyStateCompact title="No upcoming appointments" />
-              ) : (
-                (data?.upcomingAppointments || []).slice(0, 4).map((u) => (
-                  <div key={u.id} className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs">
-                    <span className="truncate font-medium">{u.patientName}</span>
-                    <span className="shrink-0 text-muted-foreground">{formatDate(u.date, { month: "short", day: "numeric" })} · {minutesToTime(u.time)}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </SectionCard>
+      {data?.inventory ? <div className="flex-1 [&>*]:h-full"><DashboardSalesRestockCard inventory={data.inventory} /></div> : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // ============ Server: Auth (JWT-style HMAC tokens, scrypt password hashing) ============
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
-import { ApiError } from "./api";
+import { ApiError, audit } from "./api";
 import { PERMS } from "@/lib/constants";
 
 // Read lazily so `next build` doesn't need the secret; in production a missing secret is a hard error
@@ -23,6 +23,7 @@ export interface TokenPayload {
   role: string;
   permissions: string[];
   type: "access" | "refresh";
+  sid: string; // session id = RefreshToken row; revoking it ends both tokens
   exp: number;
 }
 
@@ -34,7 +35,7 @@ function fromB64url(input: string): Buffer {
 }
 
 export function signToken(payload: Omit<TokenPayload, "exp">, ttlSec: number): string {
-  const body: TokenPayload = { ...payload, exp: Math.floor(Date.now() / 1000) + ttlSec };
+  const body = { ...payload, jti: randomUUID(), exp: Math.floor(Date.now() / 1000) + ttlSec };
   const head = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const bodyStr = b64url(JSON.stringify(body));
   const sig = b64url(createHmac("sha256", getSecret()).update(`${head}.${bodyStr}`).digest());
@@ -79,20 +80,49 @@ export interface AuthUser {
   permissions: string[];
 }
 
-export function getAuth(req: Request): AuthUser {
+function bearerToken(req: Request): string | null {
   const header = req.headers.get("authorization") || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+  return header.startsWith("Bearer ") ? header.slice(7) : null;
+}
+
+// Filled by loadSession() before each handler runs, so the auth helpers below can stay synchronous.
+const sessions = new WeakMap<Request, AuthUser>();
+
+/** Check the caller's session, account and role in the database, so revocations and role changes apply at once. */
+export async function loadSession(req: Request): Promise<void> {
+  const token = bearerToken(req);
+  if (!token) return;
+  let payload: TokenPayload;
+  try {
+    payload = verifyToken(token);
+  } catch {
+    return; // getAuth() reports the reason on routes that need a user
+  }
+  if (payload.type !== "access" || !payload.sid) return;
+  const session = await db.refreshToken.findFirst({
+    relationLoadStrategy: "join",
+    where: { id: payload.sid, userId: payload.sub, revoked: false, expiresAt: { gt: new Date() } },
+    include: { user: { include: { role: true } } },
+  });
+  const user = session?.user;
+  if (!user?.active) return;
+  sessions.set(req, {
+    userId: user.id,
+    clinicId: user.clinicId,
+    email: user.email,
+    name: user.name,
+    role: user.role.name,
+    permissions: JSON.parse(user.role.permissions || "[]") as string[],
+  });
+}
+
+export function getAuth(req: Request): AuthUser {
+  const token = bearerToken(req);
   if (!token) throw new ApiError(401, "Not authenticated");
-  const payload = verifyToken(token);
-  if (payload.type !== "access") throw new ApiError(401, "Invalid token type");
-  return {
-    userId: payload.sub,
-    clinicId: payload.clinicId,
-    email: payload.email,
-    name: payload.name,
-    role: payload.role,
-    permissions: payload.permissions || [],
-  };
+  if (verifyToken(token).type !== "access") throw new ApiError(401, "Invalid token type");
+  const user = sessions.get(req);
+  if (!user) throw new ApiError(401, "Session ended, please sign in again");
+  return user;
 }
 
 export function requireAuth(req: Request): AuthUser {
@@ -111,46 +141,93 @@ export function can(user: AuthUser | null | undefined, permission: string): bool
   return !!user && user.permissions.includes(permission);
 }
 
+// ---- Login throttling ----
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_PER_EMAIL_AND_IP = 5;
+const MAX_PER_EMAIL = 20; // backstop for guesses spread over many addresses
+const MAX_PER_IP = 30; // backstop for one address trying many accounts
+
+/** Client address as reported by the proxy in front of the app; "" when there is none. */
+export function clientIp(req: Request): string {
+  return req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() || "";
+}
+
+// The attempt is recorded before counting, so parallel guesses cannot all slip under the limit.
+async function reserveLoginAttempt(email: string, ip: string) {
+  const attempt = await db.loginAttempt.create({ data: { email, ip } });
+  const createdAt = { gt: new Date(Date.now() - LOGIN_WINDOW_MS) };
+  const [pair, byEmail, byIp] = await Promise.all([
+    db.loginAttempt.count({ where: { email, ip, createdAt } }),
+    db.loginAttempt.count({ where: { email, createdAt } }),
+    ip ? db.loginAttempt.count({ where: { ip, createdAt } }) : 0,
+  ]);
+  if (pair > MAX_PER_EMAIL_AND_IP || byEmail > MAX_PER_EMAIL || byIp > MAX_PER_IP) {
+    await db.loginAttempt.delete({ where: { id: attempt.id } }); // blocked tries don't extend the lockout
+    throw new ApiError(429, "Too many sign-in attempts. Try again in 15 minutes.");
+  }
+}
+
 // ---- Login / refresh ----
-export async function login(email: string, password: string) {
-  const user = await db.user.findUnique({
-    where: { email: email.toLowerCase().trim() },
-    include: { role: true },
-  });
-  if (!user || !user.active) throw new ApiError(401, "Invalid email or password");
-  if (!verifyPassword(password, user.passwordHash)) throw new ApiError(401, "Invalid email or password");
+function issueTokens(
+  user: { id: string; clinicId: string; email: string; name: string; role: { name: string; permissions: string } },
+  sid: string,
+) {
   const permissions = JSON.parse(user.role.permissions || "[]") as string[];
   const base = {
-    sub: user.id, clinicId: user.clinicId, email: user.email, name: user.name,
+    sub: user.id, sid, clinicId: user.clinicId, email: user.email, name: user.name,
     role: user.role.name, permissions,
   };
-  const accessToken = signToken({ ...base, type: "access" }, ACCESS_TTL);
-  const refreshToken = signToken({ ...base, type: "refresh" }, REFRESH_TTL);
+  return {
+    permissions,
+    accessToken: signToken({ ...base, type: "access" }, ACCESS_TTL),
+    refreshToken: signToken({ ...base, type: "refresh" }, REFRESH_TTL),
+  };
+}
+
+export async function login(email: string, password: string, ip: string) {
+  const normalized = email.toLowerCase().trim();
+  await reserveLoginAttempt(normalized, ip);
+  const user = await db.user.findUnique({ where: { email: normalized }, include: { role: true } });
+  if (!user || !user.active) throw new ApiError(401, "Invalid email or password");
+  if (!verifyPassword(password, user.passwordHash)) {
+    await audit({
+      clinicId: user.clinicId, userId: user.id, userName: user.name,
+      action: "LOGIN_FAILED", entityType: "User", entityId: user.id, newValues: { ip },
+    });
+    throw new ApiError(401, "Invalid email or password");
+  }
+  // a good sign-in clears this caller's failures; also drop anything too old to count
+  await db.loginAttempt.deleteMany({
+    where: { OR: [{ email: normalized, ip }, { createdAt: { lt: new Date(Date.now() - LOGIN_WINDOW_MS) } }] },
+  });
+  const sid = randomUUID();
+  const { accessToken, refreshToken, permissions } = issueTokens(user, sid);
   await db.refreshToken.create({
-    data: { userId: user.id, token: refreshToken, expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) },
+    data: { id: sid, userId: user.id, token: refreshToken, expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) },
   });
   return { accessToken, refreshToken, user: { id: user.id, email: user.email, name: user.name, role: user.role.name, permissions, clinicId: user.clinicId } };
 }
 
 export async function rotateRefreshToken(token: string) {
   const payload = verifyToken(token);
-  if (payload.type !== "refresh") throw new ApiError(401, "Invalid refresh token");
-  const stored = await db.refreshToken.findUnique({ where: { token } });
-  if (!stored || stored.revoked) throw new ApiError(401, "Refresh token revoked");
-  await db.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
+  if (payload.type !== "refresh" || !payload.sid) throw new ApiError(401, "Invalid refresh token");
   const user = await db.user.findUnique({ where: { id: payload.sub }, include: { role: true } });
   if (!user || !user.active) throw new ApiError(401, "User inactive");
-  const permissions = JSON.parse(user.role.permissions || "[]") as string[];
-  const base = {
-    sub: user.id, clinicId: user.clinicId, email: user.email, name: user.name,
-    role: user.role.name, permissions,
-  };
-  const newRefresh = signToken({ ...base, type: "refresh" }, REFRESH_TTL);
-  const accessToken = signToken({ ...base, type: "access" }, ACCESS_TTL);
-  await db.refreshToken.create({
-    data: { userId: user.id, token: newRefresh, expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) },
+  const { accessToken, refreshToken } = issueTokens(user, payload.sid);
+  // swaps the token only if this one is still current, so each refresh token works once
+  const { count } = await db.refreshToken.updateMany({
+    where: { id: payload.sid, userId: user.id, token, revoked: false },
+    data: { token: refreshToken, expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) },
   });
-  return { accessToken, refreshToken: newRefresh };
+  if (count === 0) throw new ApiError(401, "Refresh token revoked");
+  return { accessToken, refreshToken };
+}
+
+/** End the session a refresh token belongs to (sign out). */
+export async function revokeSession(token: string) {
+  const payload = verifyToken(token);
+  if (payload.type !== "refresh" || !payload.sid) return;
+  await db.refreshToken.updateMany({ where: { id: payload.sid, userId: payload.sub }, data: { revoked: true } });
 }
 
 export async function revokeAllTokens(userId: string) {

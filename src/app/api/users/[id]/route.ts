@@ -1,5 +1,5 @@
 // ============ API: User account update (profile / role / activation / password reset) ============
-// Business Rule 3: users are deactivated, never deleted. Deactivation revokes refresh tokens.
+// Business Rule 3: users are deactivated, never deleted. Deactivation and password reset end all sessions.
 import { z } from "zod";
 import { db, route, json, parseBody, ApiError, audit, requirePermission, hashPassword } from "@/server/api-exports";
 import { revokeAllTokens } from "@/server/auth";
@@ -51,8 +51,8 @@ export const PATCH = route(async (req, ctx) => {
     include: { role: { select: { name: true, permissions: true } } },
   });
 
-  // deactivation: kill any live refresh sessions
-  if (body.active === false && user.active) {
+  // deactivation or password reset: sign the user out everywhere
+  if (passwordReset || (body.active === false && user.active)) {
     await revokeAllTokens(user.id);
   }
 

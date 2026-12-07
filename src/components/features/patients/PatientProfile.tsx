@@ -45,6 +45,9 @@ export default function PatientProfile({ patientId, onBack }: Props) {
   const canClinicalManage = hasPermission(user, PERMS.clinicalManage);
   const canBook = hasPermission(user, PERMS.appointmentsManage);
   const canBill = hasPermission(user, PERMS.billingManage);
+  const canViewClinical = hasPermission(user, PERMS.clinicalView);
+  const showBilling = hasPermission(user, PERMS.billingView) || canManagePatients;
+  const showHistory = canViewClinical || canManagePatients;
 
   const [bookingOpen, setBookingOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -224,10 +227,10 @@ export default function PatientProfile({ patientId, onBack }: Props) {
         </div>
         <UnderlineTabsList className="border-0 px-4 md:px-6">
           <UnderlineTabsTrigger value="overview"><AtomIcon name="User" className="h-4 w-4" />Overview</UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="care"><AtomIcon name="Stethoscope" className="h-4 w-4" />Care ({bundle.diagnoses.length})</UnderlineTabsTrigger>
+          {canViewClinical ? <UnderlineTabsTrigger value="care"><AtomIcon name="Stethoscope" className="h-4 w-4" />Care ({bundle.diagnoses.length})</UnderlineTabsTrigger> : null}
           <UnderlineTabsTrigger value="appointments"><AtomIcon name="CalendarDays" className="h-4 w-4" />Appointments</UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="billing"><AtomIcon name="Receipt" className="h-4 w-4" />Billing</UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="history"><AtomIcon name="HeartPulse" className="h-4 w-4" />Medical history</UnderlineTabsTrigger>
+          {showBilling ? <UnderlineTabsTrigger value="billing"><AtomIcon name="Receipt" className="h-4 w-4" />Billing</UnderlineTabsTrigger> : null}
+          {showHistory ? <UnderlineTabsTrigger value="history"><AtomIcon name="HeartPulse" className="h-4 w-4" />Medical history</UnderlineTabsTrigger> : null}
         </UnderlineTabsList>
       </div>
 
@@ -235,16 +238,16 @@ export default function PatientProfile({ patientId, onBack }: Props) {
         <OverviewTab bundle={bundle} canManagePatients={canManagePatients} consent={consent} contacts={contacts} name={name} patient={patient} savingContacts={patchMutation.isPending} onSaveContacts={(emergencyContacts, done) => patchMutation.mutate({ emergencyContacts }, { onSuccess: done })} />
 
         {/* ============ CARE: assessments + diagnoses ============ */}
-        <CareTab bundle={bundle} canClinicalManage={canClinicalManage} invalidate={invalidate} patientId={patientId} />
+        {canViewClinical ? <CareTab bundle={bundle} canClinicalManage={canClinicalManage} invalidate={invalidate} patientId={patientId} /> : null}
 
         {/* ============ APPOINTMENTS ============ */}
         <AppointmentsTab bundle={bundle} navigate={navigate} patientId={patientId} canBook={canBook} onBook={() => setBookingOpen(true)} />
 
         {/* ============ BILLING ============ */}
-        <BillingTab bundle={bundle} name={name} navigate={navigate} patient={patient} patientId={patientId} canBill={canBill} canManagePatients={canManagePatients} removeInsurance={removeInsurance} setInsuranceDialog={setInsuranceDialog} onChangeArrangement={() => setEditOpen(true)} />
+        {showBilling ? <BillingTab bundle={bundle} name={name} navigate={navigate} patient={patient} patientId={patientId} canBill={canBill} canManagePatients={canManagePatients} removeInsurance={removeInsurance} setInsuranceDialog={setInsuranceDialog} onChangeArrangement={() => setEditOpen(true)} /> : null}
 
         {/* ============ MEDICAL HISTORY ============ */}
-        <HistoryTab bundle={bundle} canManagePatients={canManagePatients} historyByType={historyByType} historyDraft={historyDraft} name={name} patchMutation={patchMutation} patient={patient} saveHistory={saveHistory} setHistoryDraft={setHistoryDraft} startHistoryEdit={startHistoryEdit} />
+        {showHistory ? <HistoryTab bundle={bundle} canManagePatients={canManagePatients} historyByType={historyByType} historyDraft={historyDraft} name={name} patchMutation={patchMutation} patient={patient} saveHistory={saveHistory} setHistoryDraft={setHistoryDraft} startHistoryEdit={startHistoryEdit} /> : null}
       </Tabs>
 
       <BookingDialog

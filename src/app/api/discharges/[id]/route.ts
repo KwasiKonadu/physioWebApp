@@ -2,14 +2,14 @@
 import { z } from "zod";
 import {
   db, route, json, parseBody, ApiError, audit, parseJson,
-  requireAuth, requirePermission,
+  requirePermission,
 } from "@/server/api-exports";
 import { PERMS, DISCHARGE_REASONS, FOLLOW_UP_TYPES } from "@/lib/constants";
 import { buildClinicalBaseline, ComparisonRow } from "@/app/api/reviews/_lib/baseline";
 
 // GET: detail + recommendations + baseline snapshot (recomputed live)
 export const GET = route(async (req, ctx) => {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, PERMS.clinicalView);
   const { id } = await ctx.params;
 
   const discharge = await db.discharge.findFirst({
