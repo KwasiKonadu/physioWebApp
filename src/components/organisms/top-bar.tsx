@@ -50,10 +50,12 @@ export function TopBar() {
   const slots = useTopBarSlots();
   const pathname = usePathname();
   const activeView = viewFromPath(pathname);
-  const diagnosesOpen = useSearchParams().get("tab") === "diagnoses" && pathname === VIEW_PATHS.assessments;
+  const urlTab = useSearchParams().get("tab");
+  // the sub-tab of the assessments page (diagnoses / triage) lives in the URL
+  const assessmentsTab = pathname === VIEW_PATHS.assessments && (urlTab === "diagnoses" || urlTab === "triage") ? urlTab : undefined;
   const found = NAV_SECTIONS.find((s) => s.tabs.some((tab) => tab.view === activeView));
   const section = found && hasPermission(user, PERMS.clinicalView) ? found : undefined;
-  const activeTab = section?.tabs.find((tab) => tab.view === activeView && (tab.focusTab === "diagnoses") === diagnosesOpen);
+  const activeTab = section?.tabs.find((tab) => tab.view === activeView && (tab.view !== "assessments" || tab.focusTab === assessmentsTab));
   // someone without staff access only reaches their own profile there, so it isn't "Staff management"
   const title = activeView === "staff" && !hasPermission(user, PERMS.staffView) ? undefined : section?.title ?? PAGE_TITLES[activeView];
 
@@ -96,7 +98,7 @@ export function TopBar() {
   const unread = notifications.data?.unreadCount ?? 0;
 
   return (
-    <header className="sticky top-0 z-20 flex h-24 flex-col border-b border-slate-200 bg-white">
+    <header className="sticky top-0 z-20 flex h-24 flex-col gradient-border-b bg-white">
       {/* Row 1: page title + actions + notifications + profile */}
       <div className="flex h-14 shrink-0 items-center gap-3 px-4 md:px-6">
         <div className="min-w-0 flex-1">

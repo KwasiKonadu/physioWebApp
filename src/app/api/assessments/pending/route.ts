@@ -6,6 +6,7 @@
 import { Prisma } from "@prisma/client";
 import { db, route, json, getQuery, getQueryInt, requireAuth, tokenizedSearchAnd } from "@/server/api-exports";
 import { staffNames, patientSelect } from "../_shared";
+import { paymentFor, registrationPayments } from "@/server/services/pricing";
 
 export const GET = route(async (req) => {
   const auth = requireAuth(req);
@@ -44,16 +45,24 @@ export const GET = route(async (req) => {
   ]);
   const names = await staffNames(auth.clinicId, drafts.map((d) => d.therapistId));
 
+  const [assessmentPay, registrationPay] = await Promise.all([
+    paymentFor(auth.clinicId, { assessments: drafts.map((d) => d.id) }),
+    registrationPayments(auth.clinicId, patients.map((p) => p.id)),
+  ]);
+
   const items = [
     ...patients.map((p) => ({
       stage: "AWAITING" as const, since: p.createdAt, assessmentId: null as string | null,
       patient: { id: p.id, patientCode: p.patientCode, firstName: p.firstName, middleName: p.middleName, lastName: p.lastName },
       therapistName: null as string | null, complaint: null as string | null, correction: false, awaitingMedical: false,
+      // nothing to assess yet, so what may be owing is the registration fee
+      payment: registrationPay.get(p.id) ?? null,
     })),
     ...drafts.map((d) => ({
       stage: "DRAFT" as const, since: d.createdAt, assessmentId: d.id as string | null,
       patient: d.patient,
       therapistName: names.get(d.therapistId) || null, complaint: d.primaryComplaint, correction: !!d.correctedFromId, awaitingMedical: d.awaitingMedical,
+      payment: assessmentPay.get(d.id) ?? null,
     })),
   ]
     .sort((a, b) => a.since.getTime() - b.since.getTime())

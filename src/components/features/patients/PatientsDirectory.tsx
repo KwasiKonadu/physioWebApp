@@ -1,8 +1,8 @@
 "use client";
 // ============ Patients directory: searchable/filterable table + pagination ============
+import { PaymentBadge } from "@/components/molecules/payment-badge";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { PageHeader } from "@/components/molecules/page-header";
 import { DataToolbar } from "@/components/molecules/data-toolbar";
 import { CardGrid } from "@/components/molecules/card-grid";
@@ -30,6 +30,7 @@ import { PatientCard } from "./PatientCard";
 import { PatientRowActions } from "./PatientRowActions";
 import PatientRegistrationDialog from "./PatientRegistrationDialog";
 import { useUrlState } from "@/hooks/use-url-state";
+import { celebrate } from "@/components/ui/success-popup";
 
 const PAYMENT_TONES: Record<string, string> = {
   PAYG: "bg-navy-50 text-navy-800 border-navy-200",
@@ -87,7 +88,7 @@ export default function PatientsDirectory({ onOpen }: Props) {
   };
 
   const handleRegistered = (patientId: string) => {
-    toast.success("Patient registered", { description: "The profile is ready." });
+    celebrate("Patient registered", { description: "The profile is ready." });
     void queryClient.invalidateQueries({ queryKey: ["patients"] });
     setRegisterOpen(false);
     onOpen(patientId);
@@ -269,7 +270,12 @@ export default function PatientsDirectory({ onOpen }: Props) {
             { id: "gender", header: "Gender", cell: (p) => <span className="text-sm">{p.gender ? labelize(p.gender) : "—"}</span> },
             { id: "age", header: "Age", align: "right", cell: (p) => <span className="text-sm">{calcAge(p.dateOfBirth)}</span> },
             { id: "registered", header: "Registered", sortField: "createdAt", cell: (p) => <span className="text-sm">{formatDate(p.createdAt)}</span> },
-            { id: "payment", header: "Payment", cell: (p) => <Badge variant="outline" className={PAYMENT_TONES[p.paymentArrangement] || ""}>{labelize(p.paymentArrangement)}</Badge> },
+            { id: "payment", header: "Payment", cell: (p) => (
+              <div className="flex flex-col items-start gap-1">
+                <Badge variant="outline" className={PAYMENT_TONES[p.paymentArrangement] || ""}>{labelize(p.paymentArrangement)}</Badge>
+                {p.registrationPayment?.state === "OWING" ? <PaymentBadge payment={p.registrationPayment} className="" /> : null}
+              </div>
+            ) },
             { id: "status", header: "Status", cell: (p) => <StatusBadge status={p.currentStatus} /> },
             { id: "therapist", header: "Therapist", cell: (p) => <span className="text-sm">{p.assignedTherapist?.name || "—"}</span> },
             {

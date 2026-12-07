@@ -1,5 +1,6 @@
 // ============ API: Therapy sessions — list (+ header stats) & manual creation ============
 import { untouchedSession, hasRunningPlan } from "@/server/services/session-course";
+import { withSessionPayment } from "@/server/services/pricing";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { PERMS, SESSION_STATUSES, labelize } from "@/lib/constants";
@@ -21,11 +22,12 @@ const listInclude = {
       sessionsSinceReview: true,
       reviewThreshold: true,
       reviewDue: true,
-      patient: { select: { patientCode: true, firstName: true, lastName: true } },
+      patient: { select: { patientCode: true, firstName: true, lastName: true, paymentArrangement: true } },
     },
   },
   therapist: { select: { firstName: true, lastName: true } },
   interventions: true,
+  vitals: { orderBy: { createdAt: "asc" as const } },
   appointment: { select: { id: true, date: true, startMin: true } },
 };
 
@@ -124,7 +126,21 @@ export const GET = route(async (req) => {
     ...(therapistId ? { therapistId } : {}),
   };
   const dateFilter = fromDate || toDate ? { date: { ...(fromDate ? { gte: fromDate } : {}), ...(toDate ? { lte: toDate } : {}) } } : {};
-  const where = { ...base, ...dateFilter, ...(status ? { status } : {}) };
+  // triage: sessions still to be held (planned / in progress) on a treatment with a running plan
+  const triage = getQuery(req, "open") === "1";
+  const q = getQuery(req, "q")?.trim();
+  const triageFilter: Prisma.TherapySessionWhereInput = triage
+    ? {
+        status: { in: ["PLANNED", "IN_PROGRESS"] },
+        diagnosis: hasRunningPlan,
+        ...(q ? { patient: { OR: [
+          { firstName: { contains: q, mode: "insensitive" } },
+          { lastName: { contains: q, mode: "insensitive" } },
+          { patientCode: { contains: q, mode: "insensitive" } },
+        ] } } : {}),
+      }
+    : {};
+  const where: Prisma.TherapySessionWhereInput = { ...base, ...dateFilter, ...(status ? { status } : {}), ...triageFilter };
 
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const dayEnd = new Date(); dayEnd.setHours(23, 59, 59, 999);
@@ -142,7 +158,8 @@ export const GET = route(async (req) => {
   const completed = inStatus("COMPLETED");
   const planned = inStatus("PLANNED", "IN_PROGRESS");
 
-  return json({ ...list, page, pageSize, stats: { completed, planned, today } });
+  const items = await withSessionPayment(auth.clinicId, list.items, (s) => s.diagnosis.patient.paymentArrangement);
+  return json({ ...list, items, page, pageSize, stats: { completed, planned, today } });
 });
 
 const createSchema = z.object({

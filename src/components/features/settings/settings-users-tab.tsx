@@ -336,7 +336,7 @@ function EditUserDialog({ target, onClose, roles }: {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => void submit()} disabled={saving} className="bg-navy-800 hover:bg-navy-900">
+          <Button onClick={() => void submit()} disabled={saving}>
             {saving ? "Saving…" : "Save changes"}
           </Button>
         </DialogFooter>

@@ -1,6 +1,7 @@
 "use client";
 // Sessions list: filters, stat cards and the sessions table.
 
+import { PaymentBadge } from "@/components/molecules/payment-badge";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
@@ -27,7 +28,7 @@ import { useUrlState } from "@/hooks/use-url-state";
 
 // ---- Sessions list ----
 export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, preset, onPresetDone }: {
-  onOpen: (sessionId: string) => void;
+  onOpen: (sessionId: string, opts?: { start?: boolean }) => void;
   diagnosisFilter: string | null;
   onClearDiagnosisFilter: () => void;
   preset?: { patientId: string; diagnosisId: string } | null;
@@ -136,7 +137,7 @@ export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, 
           }
         >
           {canManage ? (
-            <Button onClick={() => setCreateOpen(true)} className="bg-navy-800 hover:bg-navy-900">
+            <Button onClick={() => setCreateOpen(true)}>
               <AtomIcon name="Plus" className="h-4 w-4" /> New session
             </Button>
           ) : null}
@@ -194,20 +195,19 @@ export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, 
                 </>
               ),
             },
-            { id: "therapist", header: "Therapist", hideBelow: "lg", cell: (s) => <span className="text-sm">{s.therapist ? `${s.therapist.firstName} ${s.therapist.lastName}` : "—"}</span> },
             { id: "review", header: "Review progress", hideBelow: "xl", cell: (s) => <ReviewProgress since={s.diagnosis.sessionsSinceReview} threshold={s.diagnosis.reviewThreshold} due={s.diagnosis.reviewDue} /> },
             { id: "status", header: "Treatment", cell: (s) => <StatusBadge status={s.treatmentStatus} /> },
+            { id: "payment", header: "Payment", className: "whitespace-nowrap", cell: (s) => <PaymentBadge payment={s.payment} /> },
             {
               id: "actions", header: "Actions", align: "right",
               cell: (s) => {
                 const active = s.treatmentStatus === "IN_PROGRESS" && (s.status === "PLANNED" || s.status === "IN_PROGRESS");
-                return active ? (
-                  <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); onOpen(s.id); }}>
-                    <AtomIcon name="PenLine" className="h-3.5 w-3.5" /> Document
-                  </Button>
-                ) : (
-                  <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); onOpen(s.id); }}>
-                    <AtomIcon name="Eye" className="h-3.5 w-3.5" /> View
+                // a planned session opens with the start pop-up already showing
+                const planned = active && s.status === "PLANNED";
+                return (
+                  <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); onOpen(s.id, planned ? { start: true } : undefined); }}>
+                    <AtomIcon name={planned ? "Play" : active ? "PenLine" : "Eye"} className="h-3.5 w-3.5" />
+                    {planned ? "Start" : active ? "Continue" : "View"}
                   </Button>
                 );
               },

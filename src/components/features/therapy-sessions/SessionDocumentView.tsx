@@ -1,6 +1,7 @@
 "use client";
 // FEATURE: Session documentation — vitals, interventions delivered, completion, cancellation, read-only history
 
+import { PaymentBanner } from "@/components/molecules/payment-badge";
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -206,7 +207,7 @@ export default function SessionDocumentView({ sessionId, pastId, onBack }: { ses
                 action={canManage && open ? (courseDone ? (
                   <div className="flex flex-wrap justify-center gap-2">
                     <Button variant="outline" onClick={() => navigate("progress-reviews", { diagnosisId: session.diagnosisId })}>Progress review</Button>
-                    <Button className="bg-navy-800 hover:bg-navy-900" onClick={() => navigate("discharges", { diagnosisId: session.diagnosisId })}>Discharge</Button>
+                    <Button onClick={() => navigate("discharges", { diagnosisId: session.diagnosisId })}>Discharge</Button>
                   </div>
                 ) : (
                   <Button variant="outline" onClick={() => navigate("appointments", { patientId: session.patientId, diagnosisId: session.diagnosisId })}>
@@ -217,6 +218,7 @@ export default function SessionDocumentView({ sessionId, pastId, onBack }: { ses
             </div>
           ) : (
             <>
+              {session.payment ? <PaymentBanner payment={session.payment} label="this session" canRecord={canManage} /> : null}
               <SessionPlanPanel
                 plan={detailQuery.data?.plan ?? null}
                 diagnosisId={session.diagnosisId}

@@ -24,6 +24,7 @@ import { DischargeSummary } from "./DischargeSummary";
 import { FinalAssessmentSection, BaselineComparisonSection, ObjectiveOutcomesSection, LimitationsSection, FollowUpSection } from "./DischargeSections";
 import { RecommendationsSection } from "./RecommendationsSection";
 import { SignOffSection } from "./SignOffSection";
+import { celebrate } from "@/components/ui/success-popup";
 
 export default function DischargeForm({ dischargeId, onBack }: { dischargeId: string; onBack: () => void }) {
   const qc = useQueryClient();
@@ -130,7 +131,7 @@ export default function DischargeForm({ dischargeId, onBack }: { dischargeId: st
         },
       }),
     onSuccess: () => {
-      toast.success("Discharge completed — diagnosis closed");
+      celebrate("Discharge completed — diagnosis closed");
       qc.invalidateQueries({ queryKey: ["discharge", dischargeId] });
       qc.invalidateQueries({ queryKey: ["discharges"] });
       qc.invalidateQueries({ queryKey: ["picker-diagnoses"] });

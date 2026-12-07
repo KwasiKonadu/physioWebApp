@@ -1,5 +1,6 @@
 // ============ API: Therapy session — full detail (+ package deduction ledger) & documentation save ============
 import { z } from "zod";
+import { ensureSessionInvoice, withSessionPayment } from "@/server/services/pricing";
 import { PERMS, labelize } from "@/lib/constants";
 import {
   db, route, json, parseBody, ApiError, audit,
@@ -63,7 +64,8 @@ export const GET = route(async (req, ctx) => {
       include: { objectives: { orderBy: { id: "asc" } }, interventions: { orderBy: { id: "asc" } } },
     }),
   ]);
-  return json({ session, packageTransactions, plan });
+  const [withPay] = await withSessionPayment(auth.clinicId, [session], (s) => s.patient.paymentArrangement);
+  return json({ session: withPay, packageTransactions, plan });
 });
 
 const patchSchema = z.object({
@@ -157,6 +159,12 @@ export const PATCH = route(async (req, ctx) => {
     });
   });
 
+  // PAY-as-you-go: billed once triage is taken (pain or starting vitals), or when the session starts
+  const hasTriage = updated.painLevel !== null || updated.vitals.some((v) => v.phase === "START");
+  if (hasTriage || updated.status === "IN_PROGRESS") {
+    await ensureSessionInvoice({ clinicId: auth.clinicId, sessionId: id, userId: auth.userId });
+  }
+
   // Keep audit light: log only status transitions, not routine documentation saves
   if (statusChanged) {
     await audit({
@@ -171,5 +179,6 @@ export const PATCH = route(async (req, ctx) => {
     });
   }
 
-  return json(updated);
+  const [withPay] = await withSessionPayment(auth.clinicId, [updated], (s) => s.patient.paymentArrangement);
+  return json(withPay);
 });

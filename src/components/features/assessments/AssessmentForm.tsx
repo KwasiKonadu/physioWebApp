@@ -1,6 +1,7 @@
 "use client";
 // ============ AssessmentForm: 4-section clinical assessment editor + read-only completed view ============
 
+import { PaymentBanner } from "@/components/molecules/payment-badge";
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
 import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -26,6 +27,7 @@ import { Field } from "./AssessmentFormParts";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { CompletedView } from "./CompletedView";
 import { ComplaintStep, VitalsStep, DiagnosisStep, ReviewStep } from "./AssessmentFormSteps";
+import { celebrate } from "@/components/ui/success-popup";
 
 // ===================== props =====================
 export interface AssessmentFormTarget { assessmentId?: string | null; patientId?: string }
@@ -157,7 +159,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
       qc.invalidateQueries({ queryKey: ["assessments"] });
       qc.invalidateQueries({ queryKey: ["patients"] });
       if (p.status === "COMPLETED") {
-        toast.success("Assessment completed", { description: "Next: create the treatment plan." });
+        celebrate("Assessment completed", { description: "Next: create the treatment plan." });
         // stay on this assessment: it turns into the completed page, which links on to the treatment plan
         form.reset(form.getValues());
         qc.setQueryData(["assessments", "detail", data.id], data);
@@ -272,8 +274,10 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
         icon="ClipboardList"
       />
 
+      {detail?.payment ? <div className="mb-4"><PaymentBanner payment={detail.payment} label="this assessment" canRecord={canManage} /></div> : null}
+
       {ready ? (
-        <div className="mb-4 flex flex-col gap-3 rounded-lg border-[1.5px] border-navy-200 bg-card p-3 md:flex-row md:items-center md:justify-between md:px-4">
+        <div className="mb-4 flex flex-col gap-3 gradient-border rounded-lg bg-card p-3 md:flex-row md:items-center md:justify-between md:px-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-50 text-sm font-semibold text-navy-800">
               {initials(patient ? fullName(patient) : "")}

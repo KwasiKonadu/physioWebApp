@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -32,6 +33,7 @@ import { Field } from "@/components/molecules/field";
 import { SessionVitalsEditor } from "./SessionVitalsEditor";
 import { VitalsSummary } from "./VitalsSummary";
 import { useTherapists } from "./session-list-shared";
+import { celebrate } from "@/components/ui/success-popup";
 
 // ---- Editable documentation form (remounted per session via key) ----
 export function SessionEditForm({ session, plannedInterventions, onBack, onReviewDue, aside, hasAside, leaveRef, actionsEl }: {
@@ -47,7 +49,9 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
 }) {
   const qc = useQueryClient();
   const [completeOpen, setCompleteOpen] = useState(false);
-  const [startOpen, setStartOpen] = useState(false);
+  // arriving from the list's "Start" button opens the start pop-up straight away
+  const fromStartButton = useSearchParams().get("start") === "1";
+  const [startOpen, setStartOpen] = useState(() => session.status === "PLANNED" && fromStartButton);
   const [vitalsOpen, setVitalsOpen] = useState(false);
   const flushVital = useRef<(() => void) | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -64,6 +68,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "interventions" });
   const watchedVitals = useWatch({ control: form.control, name: "vitals" });
   const watchedPain = useWatch({ control: form.control, name: "painLevel" });
+  const hasStartVitals = watchedPain !== null || watchedVitals.some((v) => v.phase === "START");
   // keep the session's own therapist selectable even while the list loads or if they left it
   const listed = useTherapists().data ?? [];
   const therapistOptions = !session.therapist || listed.some((t) => t.id === session.therapistId)
@@ -96,7 +101,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
       }),
     onSuccess: (data) => {
       setCompleteOpen(false);
-      toast.success(`Session completed. ${data.sessionsSinceReview}/${data.threshold} toward next review`);
+      celebrate(`Session completed. ${data.sessionsSinceReview}/${data.threshold} toward next review`);
       if (data.packageInfo?.deducted) {
         toast.info(`Package session deducted — ${data.packageInfo.remaining ?? 0} remaining`);
       }
@@ -116,12 +121,13 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
 
   const cancelMutation = useMutation({
     mutationFn: () =>
-      apiFetch<SessionDetail>(`/api/sessions/${session.id}/cancel`, {
+      apiFetch<SessionDetail & { billingKept?: boolean }>(`/api/sessions/${session.id}/cancel`, {
         method: "POST",
         json: { reason: cancelReason.trim() || undefined, markAs },
       }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       toast.success(markAs === "NO_SHOW" ? "Session marked as no-show" : "Session cancelled");
+      if (data.billingKept) toast.info("A payment was already taken for this session — refund it from Billing.");
       setCancelOpen(false);
       setCancelReason("");
       invalidate();
@@ -136,8 +142,13 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
 
   // Start and Complete each check the form, then ask for that moment's vitals in a pop-up
   const openVitals = async (open: (v: boolean) => void) => {
-    if (await form.trigger()) open(true);
-    else toast.error("Please check the highlighted fields first");
+    if (!(await form.trigger())) { toast.error("Please check the highlighted fields first"); return; }
+    // triage already recorded the starting vitals: start straight away instead of asking again
+    if (open === setStartOpen && hasStartVitals) {
+      confirmStart();
+      return;
+    }
+    open(true);
   };
 
   const confirmStart = () => {
@@ -298,8 +309,8 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
             </Field>
           </div>
           <Separator />
-          {session.status === "PLANNED" ? (
-            <p className="text-sm text-muted-foreground">You&apos;ll be asked for the starting vitals when you select <strong>Start session</strong>, and for the closing vitals when you complete it.</p>
+          {session.status === "PLANNED" && !hasStartVitals ? (
+            <p className="text-sm text-muted-foreground">You&apos;ll be asked for the starting vitals when you select <strong>Start session</strong> (unless they were already recorded in Triage), and for the closing vitals when you complete it.</p>
           ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -384,11 +395,11 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
         </AlertDialog>
 
         {session.status === "PLANNED" ? (
-          <Button size="sm" className="bg-navy-800 hover:bg-navy-900" onClick={() => openVitals(setStartOpen)} disabled={busy}>
+          <Button size="sm" onClick={() => openVitals(setStartOpen)} disabled={busy}>
             <AtomIcon name="Play" className="h-4 w-4" /> Start session
           </Button>
         ) : (
-          <Button size="sm" className="bg-navy-800 hover:bg-navy-900" onClick={() => openVitals(setCompleteOpen)} disabled={busy}>
+          <Button size="sm" onClick={() => openVitals(setCompleteOpen)} disabled={busy}>
             <AtomIcon name={completeMutation.isPending ? "Loader2" : "CheckCircle2"} className={cn("h-4 w-4", completeMutation.isPending && "animate-spin")} />
             Complete session
           </Button>
@@ -405,7 +416,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
           </DialogHeader>
           <SessionVitalsEditor form={form} phase="START" flushRef={flushVital} />
           <DialogFooter>
-            <Button className="bg-navy-800 hover:bg-navy-900" onClick={() => { flushVital.current?.(); setVitalsOpen(false); }}>Done</Button>
+            <Button onClick={() => { flushVital.current?.(); setVitalsOpen(false); }}>Done</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -419,7 +430,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
           <SessionVitalsEditor form={form} phase="START" flushRef={flushVital} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setStartOpen(false)}>Cancel</Button>
-            <Button className="bg-navy-800 hover:bg-navy-900" onClick={confirmStart} disabled={busy}>
+            <Button onClick={confirmStart} disabled={busy}>
               <AtomIcon name={saveMutation.isPending ? "Loader2" : "Play"} className={cn("h-4 w-4", saveMutation.isPending && "animate-spin")} />
               Start session
             </Button>
@@ -439,7 +450,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
           <SessionVitalsEditor form={form} phase="END" flushRef={flushVital} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setCompleteOpen(false)}>Keep editing</Button>
-            <Button className="bg-navy-800 hover:bg-navy-900" onClick={confirmComplete} disabled={completeMutation.isPending}>
+            <Button onClick={confirmComplete} disabled={completeMutation.isPending}>
               {completeMutation.isPending ? <AtomIcon name="Loader2" className="h-4 w-4 animate-spin" /> : <AtomIcon name="CheckCircle2" className="h-4 w-4" />}
               Complete session
             </Button>

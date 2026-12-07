@@ -29,6 +29,7 @@ export function BillingSetupCard() {
   const [pkgPrice, setPkgPrice] = useState("");
   const [validity, setValidity] = useState("");
   const [regFee, setRegFee] = useState("");
+  const [assessFee, setAssessFee] = useState("");
 
   if (!cfg) return null;
 
@@ -50,6 +51,7 @@ export function BillingSetupCard() {
           setPkgPrice(String(fromCents(cfg.packagePriceCents)));
           setValidity(String(cfg.packageValidityDays));
           setRegFee(String(fromCents(cfg.registrationFeeCents)));
+          setAssessFee(String(fromCents(cfg.assessmentFeeCents ?? 0)));
         }}
         onSave={async () => {
           await apiFetch("/api/settings", {
@@ -57,7 +59,7 @@ export function BillingSetupCard() {
             json: { settings: {
               sessionPriceCents: toCents(session), packageSessions: parseInt(pkgSessions, 10),
               packagePriceCents: toCents(pkgPrice), packageValidityDays: parseInt(validity, 10),
-              registrationFeeCents: toCents(regFee),
+              registrationFeeCents: toCents(regFee), assessmentFeeCents: toCents(assessFee),
             } },
           });
           toast.success("Prices saved");
@@ -73,6 +75,7 @@ export function BillingSetupCard() {
             />
             <DetailRow label="Package validity" value={`${cfg.packageValidityDays} days`} />
             <DetailRow label="Registration fee" value={cfg.registrationFeeCents > 0 ? formatMoney(cfg.registrationFeeCents) : "None"} />
+            <DetailRow label="Assessment fee" value={cfg.assessmentFeeCents > 0 ? `${formatMoney(cfg.assessmentFeeCents)} per assessment` : "None"} />
           </DetailGrid>
         }
         form={
@@ -83,6 +86,10 @@ export function BillingSetupCard() {
             <Field label="Registration fee (₵)">
               <Input type="number" min={0} step="0.01" value={regFee} onChange={(e) => setRegFee(e.target.value)} />
               <p className="text-xs text-muted-foreground">0 turns it off.</p>
+            </Field>
+            <Field label="Assessment fee (₵)">
+              <Input type="number" min={0} step="0.01" value={assessFee} onChange={(e) => setAssessFee(e.target.value)} />
+              <p className="text-xs text-muted-foreground">Billed when an assessment starts. 0 turns it off.</p>
             </Field>
             <Field label="Sessions in a package">
               <Input type="number" min={1} step="1" value={pkgSessions} onChange={(e) => setPkgSessions(e.target.value)} />

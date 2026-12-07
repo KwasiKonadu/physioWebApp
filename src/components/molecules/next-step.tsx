@@ -9,7 +9,7 @@ export function NextStep({ title, description, primary, secondary }: {
   title: string; description?: string; primary: NextStepAction; secondary?: NextStepAction;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-navy-200 bg-navy-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 gradient-border [--gb-fill:#f4fbf9] rounded-lg bg-navy-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         <AtomIcon name="ArrowRightCircle" className="mt-0.5 h-5 w-5 shrink-0 text-navy-800" />
         <div className="min-w-0">
@@ -23,7 +23,7 @@ export function NextStep({ title, description, primary, secondary }: {
             {secondary.icon ? <AtomIcon name={secondary.icon} className="h-4 w-4" /> : null}{secondary.label}
           </Button>
         ) : null}
-        <Button size="sm" className="bg-navy-800 text-white hover:bg-navy-900" onClick={primary.onClick}>
+        <Button size="sm" onClick={primary.onClick}>
           {primary.label}<AtomIcon name="ArrowRight" className="h-4 w-4" />
         </Button>
       </div>

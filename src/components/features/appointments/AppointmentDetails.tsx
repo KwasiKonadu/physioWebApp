@@ -154,7 +154,6 @@ function AppointmentDetailsBody({ appt, onOpenChange, action, startSession }: {
             </div>
             <Button
               size="sm"
-              className="bg-navy-800 hover:bg-navy-900"
               onClick={() => { onOpenChange(false); navigate("therapy-sessions", { sessionId: linkedSession.id }); }}
             >
               Open session

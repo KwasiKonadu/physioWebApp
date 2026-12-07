@@ -14,6 +14,7 @@ import { useDuplicates, useDebounced, useInsuranceProviders } from "./hooks";
 import { ageFromDob, formSchema, FormValues, STEPS, STEP_FIELDS, EMPTY_CONTACT } from "./registration-schema";
 import { RegistrationStepper } from "./RegistrationStepper";
 import { PersonalStep, ContactsStep, HistoryStep, ReferralStep, ConsentStep } from "./RegistrationSteps";
+import { celebrate } from "@/components/ui/success-popup";
 
 interface Props {
   open: boolean;
@@ -82,7 +83,7 @@ export default function PatientRegistrationDialog({ open, onOpenChange, onRegist
       return { ...created, packagesFailed: failed.length };
     },
     onSuccess: (created) => {
-      toast.success(`Patient ${created.patientCode} registered`);
+      celebrate(`Patient ${created.patientCode} registered`);
       if (created.packagesFailed) toast.warning("The package could not be assigned — add it from the patient's Billing tab");
       void queryClient.invalidateQueries({ queryKey: ["patients"] });
       void queryClient.invalidateQueries({ queryKey: ["patient-packages"] });

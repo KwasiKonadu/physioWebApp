@@ -211,7 +211,7 @@
   }
   /* bordered white block */
   .panel {
-    @apply rounded-lg border-[1.5px] border-navy-200 bg-card p-4 md:p-5;
+    @apply gradient-border rounded-lg bg-card p-4 md:p-5;
   }
   .empty-note {
     @apply py-4 text-center text-sm text-muted-foreground;
@@ -220,19 +220,57 @@
 
 /* DataTable: header bar, body card and footer bar are three separate bordered blocks */
 .dt-split { border-collapse: separate; border-spacing: 0; }
-.dt-split thead th { height: 2.875rem; background: #fff; border-top: 1.5px solid var(--navy-200); border-bottom: 1.5px solid var(--navy-200); }
-.dt-split thead th:first-child { border-left: 1.5px solid var(--navy-200); border-top-left-radius: var(--radius-lg); border-bottom-left-radius: var(--radius-lg); }
-.dt-split thead th:last-child { border-right: 1.5px solid var(--navy-200); border-top-right-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
+.dt-split thead th { height: 2.875rem; background: #fff; border-top: 1px solid var(--navy-200); border-bottom: 1px solid var(--navy-200); }
+.dt-split thead th:first-child { border-left: 1px solid var(--navy-200); border-top-left-radius: var(--radius-lg); border-bottom-left-radius: var(--radius-lg); }
+.dt-split thead th:last-child { border-right: 1px solid var(--navy-200); border-top-right-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
 .dt-split .dt-gap td { height: .375rem; padding: 0; border: 0; }
 .dt-split tbody.dt-body td { background: #fff; border-bottom: 1px solid #f1f5f9; }
-.dt-split tbody.dt-body td:first-child { border-left: 1.5px solid var(--navy-200); }
-.dt-split tbody.dt-body td:last-child { border-right: 1.5px solid var(--navy-200); }
-.dt-split tbody.dt-body tr:first-child td { border-top: 1.5px solid var(--navy-200); }
+.dt-split tbody.dt-body td:first-child { border-left: 1px solid var(--navy-200); }
+.dt-split tbody.dt-body td:last-child { border-right: 1px solid var(--navy-200); }
+.dt-split tbody.dt-body tr:first-child td { border-top: 1px solid var(--navy-200); }
 .dt-split tbody.dt-body tr:first-child td:first-child { border-top-left-radius: var(--radius-lg); }
 .dt-split tbody.dt-body tr:first-child td:last-child { border-top-right-radius: var(--radius-lg); }
-.dt-split tbody.dt-body tr:last-child td { border-bottom: 1.5px solid var(--navy-200); }
+.dt-split tbody.dt-body tr:last-child td { border-bottom: 1px solid var(--navy-200); }
 .dt-split tbody.dt-body tr:last-child td:first-child { border-bottom-left-radius: var(--radius-lg); }
 .dt-split tbody.dt-body tr:last-child td:last-child { border-bottom-right-radius: var(--radius-lg); }
 .dt-split tbody.dt-body tr:hover td { background: color-mix(in srgb, var(--navy-50) 60%, #fff); }
 .dt-split tbody.dt-body tr[data-state="selected"] td { background: var(--navy-50); }
 .dt-split tbody.dt-body tr td.bg-slate-50 { background: #f8fafc; }
+
+/* Success pop-up: backdrop fades in, card pops, circle draws, then the tick draws. */
+@keyframes success-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes success-pop { 0% { transform: scale(.85); opacity: 0; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes success-draw { to { stroke-dashoffset: 0; } }
+.success-backdrop { animation: success-fade .2s ease-out; }
+.success-card { animation: success-pop .35s cubic-bezier(.2,.8,.3,1.2); }
+.success-tick { stroke-dasharray: 1; stroke-dashoffset: 1; }
+/* slightly over-long dash so the ring closes with no seam */
+.success-circle { stroke-dasharray: 1.02; stroke-dashoffset: 1.02; animation: success-draw .5s .1s ease-out forwards; }
+.success-tick { animation: success-draw .35s .55s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .success-backdrop, .success-card { animation: none; }
+  .success-circle, .success-tick { animation: none; stroke-dashoffset: 0; }
+}
+
+/* 1px gradient outline for component containers (cards, stat cards, tables, toolbars).
+   Fill colour for the inside can be overridden with --gb-fill. */
+@utility gradient-border {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--gb-fill, #fff), var(--gb-fill, #fff)) padding-box,
+    linear-gradient(90deg, #a9d0c7, #a6c8dc) border-box;
+}
+
+/* gradient line on a single edge (top nav bottom, footer top) */
+@utility gradient-border-b {
+  border-bottom: 1px solid transparent;
+  background:
+    linear-gradient(var(--gb-fill, #fff), var(--gb-fill, #fff)) padding-box,
+    linear-gradient(90deg, #a9d0c7, #a6c8dc) border-box;
+}
+@utility gradient-border-t {
+  border-top: 1px solid transparent;
+  background:
+    linear-gradient(var(--gb-fill, #fff), var(--gb-fill, #fff)) padding-box,
+    linear-gradient(90deg, #a9d0c7, #a6c8dc) border-box;
+}

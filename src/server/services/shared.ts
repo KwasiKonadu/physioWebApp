@@ -230,28 +230,10 @@ export async function completeTherapySessionTx(opts: {
     };
   });
 
-  // Pay-as-you-go: the session is billed when it is completed (insurance discount applied). Package patients
-  // already paid upfront — their session is deducted from the package instead.
-  const payer = await db.patient.findUnique({ where: { id: session.patientId }, select: { paymentArrangement: true } });
-  if (payer?.paymentArrangement === "PAYG") {
-    const { quotePrices, createChargeInvoice, addToRegistrationInvoice } = await import("@/server/services/pricing");
-    const q = await quotePrices(opts.clinicId, session.patientId);
-    if (q.session.listCents > 0) {
-      const description = `Therapy session — ${new Date(session.date).toISOString().slice(0, 10)}`;
-      // a new patient's first session goes on the same bill as the still-unpaid registration fee
-      const combined = await db.$transaction((tx) => addToRegistrationInvoice(tx, {
-        patientId: session.patientId, arrangement: "PAYG", diagnosisId: session.diagnosisId, description,
-        unitPriceCents: q.session.listCents, discountCents: q.session.discountCents,
-      }));
-      if (!combined) {
-        await createChargeInvoice({
-          clinicId: opts.clinicId, patientId: session.patientId, diagnosisId: session.diagnosisId, userId: opts.userId,
-          arrangement: "PAYG", description, unitPriceCents: q.session.listCents, discountPercent: q.insurance.percent,
-          notes: q.insurance.providerName ? `Insurance discount: ${q.insurance.providerName} (${q.insurance.percent}%)` : undefined,
-        });
-      }
-    }
-  }
+  // Pay-as-you-go sessions are normally billed once triage is taken; this covers one that never had triage.
+  // Package patients already paid upfront — their session is deducted from the package instead.
+  const { ensureSessionInvoice } = await import("@/server/services/pricing");
+  await ensureSessionInvoice({ clinicId: opts.clinicId, sessionId: session.id, userId: opts.userId });
 
   // line up the next session of the course (none once the planned total is done)
   await syncUpcomingSession(session.diagnosisId);

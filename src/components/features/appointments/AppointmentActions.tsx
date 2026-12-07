@@ -27,7 +27,7 @@ export function AppointmentActions({ appt, action, startSession, canStartSession
   return (
       <SidePanelFooter>
           {status === "SCHEDULED" ? (
-            <Button size="sm" className="bg-navy-800 hover:bg-navy-900" disabled={action.isPending}
+            <Button size="sm" disabled={action.isPending}
               onClick={() => doAction({ action: "confirm" }, "Appointment confirmed")}>
               <AtomIcon name="Check" className="h-4 w-4" /> Confirm
             </Button>
@@ -61,7 +61,7 @@ export function AppointmentActions({ appt, action, startSession, canStartSession
           {!linkedSession && canStartSession ? (
             <Button
               size="sm"
-              className="ml-auto bg-navy-800 hover:bg-navy-900"
+              className="ml-auto"
               disabled={startSession.isPending || !appt.diagnosisId}
               title={appt.diagnosisId ? "Create the therapy session" : "Link a diagnosis first"}
               onClick={() => startSession.mutate(appt.id, {

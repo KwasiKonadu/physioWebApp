@@ -1,4 +1,5 @@
 // Session documentation: types, form schema and payload helpers.
+import type { PaymentInfo } from "@/components/molecules/payment-badge";
 import { z } from "zod";
 import { PLAN_INTERVENTIONS } from "@/lib/constants";
 export const CUSTOM = "__custom__";
@@ -41,6 +42,7 @@ export interface SessionDetail {
   therapistSignature: string | null;
   completedAt: string | null;
   updatedAt: string;
+  payment?: PaymentInfo | null;
   diagnosis: {
     id: string;
     title: string;

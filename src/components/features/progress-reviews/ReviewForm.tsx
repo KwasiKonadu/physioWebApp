@@ -29,6 +29,7 @@ import type { ReviewFormValues } from "./review-form-model";
 import { buildDefaults } from "./review-form-model";
 import { BaselineSection } from "./ReviewBaselineSection";
 import { DecisionSection, ComparisonSection, ObjectivesSection, SummarySection, UpdatedAssessmentSection, SignSection } from "./ReviewSections";
+import { celebrate } from "@/components/ui/success-popup";
 
 export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onBack: () => void }) {
   const qc = useQueryClient();
@@ -149,7 +150,7 @@ export default function ReviewForm({ reviewId, onBack }: { reviewId: string; onB
         },
       }),
     onSuccess: (_data, values) => {
-      toast.success("Review completed — review counter reset");
+      celebrate("Review completed — review counter reset");
       qc.invalidateQueries({ queryKey: ["reviews"] });
       qc.invalidateQueries({ queryKey: ["review", reviewId] });
       qc.invalidateQueries({ queryKey: ["picker-diagnoses"] });

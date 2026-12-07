@@ -1,4 +1,5 @@
 // ============ /api/assessments/[id]: detail + draft updates + completion + correction flow ============
+import { billFirstSessionAfterAssessment } from "@/server/services/pricing";
 import { Prisma } from "@prisma/client";
 import {
   db, route, json, parseBody, getQuery, ApiError, audit, notify,
@@ -132,6 +133,7 @@ export const PATCH = route(async (req, ctx) => {
   });
 
   if (completing && completion) {
+    await billFirstSessionAfterAssessment({ clinicId: auth.clinicId, patientId: existing.patientId, userId: auth.userId });
     await notify({
       clinicId: auth.clinicId,
       audienceRole: "PHYSIOTHERAPIST",

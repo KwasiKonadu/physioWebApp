@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
 import { timeToMinutes } from "@/lib/format";
 import { APPOINTMENT_PURPOSES } from "@/lib/constants";
@@ -21,6 +20,7 @@ import { AppointmentDto, TherapistOption } from "./appointments-shared";
 import { PackageBalanceNotice } from "../patients/PackageBalanceNotice";
 import { DURATIONS, OPEN_DIAGNOSIS_BLOCKED, PatientOption, DiagnosisOption, formSchema, FormValues, extractBundle } from "./booking-shared";
 import { BookingPatientPicker } from "./BookingPatientPicker";
+import { celebrate } from "@/components/ui/success-popup";
 
 export function BookingForm({ onDone, presetPatientId, presetDiagnosisId, presetWalkIn, defaultDate, therapists }: {
   onDone: () => void;
@@ -123,7 +123,7 @@ export function BookingForm({ onDone, presetPatientId, presetDiagnosisId, preset
     mutationFn: (body: Record<string, unknown>) =>
       apiFetch<{ appointment: AppointmentDto }>("/api/appointments", { method: "POST", json: body }),
     onSuccess: (data) => {
-      toast.success(data.appointment.walkIn ? "Walk-in appointment booked" : "Appointment booked");
+      celebrate(data.appointment.walkIn ? "Walk-in appointment booked" : "Appointment booked");
       qc.invalidateQueries({ queryKey: ["appointments"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["patients"] });

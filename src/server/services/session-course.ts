@@ -1,5 +1,6 @@
 // A treatment's course of sessions: once a plan is active, the next session is always ready
 // until the plan's expected total has been completed.
+import { adoptWaitingSessionInvoice } from "@/server/services/pricing";
 import { periodDays } from "@/lib/schedule";
 import { db } from "@/lib/db";
 import { ymd } from "@/lib/format";
@@ -54,7 +55,7 @@ export async function syncUpcomingSession(diagnosisId: string) {
   const today = new Date(ymd(new Date()));
   const day = new Date(suggested.toISOString().slice(0, 10));
 
-  await db.therapySession.create({
+  const next = await db.therapySession.create({
     data: {
       clinicId: diagnosis.clinicId,
       diagnosisId,
@@ -66,4 +67,6 @@ export async function syncUpcomingSession(diagnosisId: string) {
       autoScheduled: true,
     },
   });
+  // a new patient was billed for this session when their assessment was completed
+  await adoptWaitingSessionInvoice(next.id);
 }

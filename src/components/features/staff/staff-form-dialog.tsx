@@ -17,6 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import type { StaffFormTarget } from "./staff-form-model";
 import { schema, FormValues } from "./staff-form-model";
 import { StaffBasicsSection, StaffClinicalSection, StaffRemunerationSection, StaffAccountSection } from "./StaffFormSections";
+import { celebrate } from "@/components/ui/success-popup";
 
 export type { StaffFormTarget };
 
@@ -152,7 +153,7 @@ export default function StaffFormDialog({ open, target, onClose }: Props) {
           base.createPassword = values.createPassword;
         }
         await apiFetch("/api/staff", { method: "POST", json: base });
-        toast.success("Staff member added");
+        celebrate("Staff member added");
       }
       await qc.invalidateQueries({ queryKey: ["staff"] });
       onClose();

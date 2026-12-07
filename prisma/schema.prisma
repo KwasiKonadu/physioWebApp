@@ -827,6 +827,10 @@ model Invoice {
   invoiceNumber         String    @unique
   patientId             String
   diagnosisId           String?
+  // what the charge is for: REGISTRATION | ASSESSMENT | SESSION (null on older / manual invoices)
+  kind                  String?
+  assessmentId          String?
+  sessionId             String?
   arrangement           String    @default("PAYG")
   status                String    @default("UNPAID")
   subtotalCents         Int       @default(0)
@@ -850,6 +854,8 @@ model Invoice {
 
   @@index([patientId, status])
   @@index([clinicId, createdAt])
+  @@index([sessionId])
+  @@index([assessmentId])
 }
 
 model InvoiceItem {

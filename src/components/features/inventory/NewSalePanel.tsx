@@ -1,7 +1,6 @@
 "use client";
 // Side panel form: record a sale of inventory items (deducts stock).
 import { useState } from "react";
-import { toast } from "sonner";
 import { AtomIcon } from "@/components/atoms/icon";
 import { Field } from "@/components/molecules/field";
 import { SidePanel, SidePanelBody, SidePanelFooter } from "@/components/molecules/side-panel";
@@ -13,6 +12,7 @@ import type { PatientLite } from "@/components/features/billing/billing-types";
 import CustomerPicker from "./CustomerPicker";
 import ItemPicker from "./ItemPicker";
 import { PAYMENT_METHODS, useRecordSale, useSellableItems, type PaymentMethod } from "./inventory-api";
+import { celebrate } from "@/components/ui/success-popup";
 
 interface Line { key: number; itemId: string; quantity: string; price: string }
 
@@ -55,7 +55,7 @@ function SaleForm({ onClose }: { onClose: () => void }) {
     }
     saleM.mutate(
       { patientId: patient?.id, paymentMethod: method, note: note.trim(), lines: built },
-      { onSuccess: () => { toast.success("Sale recorded"); onClose(); }, onError: (e: Error) => setError(e.message) },
+      { onSuccess: () => { celebrate("Sale recorded"); onClose(); }, onError: (e: Error) => setError(e.message) },
     );
   }
 

@@ -1,7 +1,7 @@
 // ============ Patients: directory list + full registration ============
 import { hasRunningPlan } from "@/server/services/session-course";
 import { Prisma } from "@prisma/client";
-import { getPricing, createChargeInvoice, REGISTRATION_FEE_ITEM } from "@/server/services/pricing";
+import { getPricing, createChargeInvoice, registrationPayments, billAssessmentAtRegistration, REGISTRATION_FEE_ITEM } from "@/server/services/pricing";
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, getQueryInt,
@@ -189,6 +189,7 @@ export const GET = route(async (req) => {
     summary.set(ep.patientId, entry);
   }
 
+  const registration = await registrationPayments(auth.clinicId, ids);
   const items = rows.map((r) => {
     const s = summary.get(r.id);
     return {
@@ -203,6 +204,7 @@ export const GET = route(async (req) => {
       email: r.email,
       photoUrl: r.photoUrl,
       paymentArrangement: r.paymentArrangement,
+      registrationPayment: registration.get(r.id) ?? null,
       currentStatus: r.currentStatus,
       createdAt: r.createdAt,
       assignedTherapist: r.assignedTherapist
@@ -319,9 +321,12 @@ export const POST = route(async (req) => {
   if (registrationFeeCents > 0) {
     await createChargeInvoice({
       clinicId: auth.clinicId, patientId: created.id, userId: auth.userId, arrangement: "PAYG",
-      description: REGISTRATION_FEE_ITEM, unitPriceCents: registrationFeeCents, notes: REGISTRATION_FEE_ITEM,
+      description: REGISTRATION_FEE_ITEM, unitPriceCents: registrationFeeCents, notes: REGISTRATION_FEE_ITEM, kind: "REGISTRATION",
     });
   }
+
+  // ...and the assessment they are about to have (flat fee, discounted by any insurance entered at registration)
+  await billAssessmentAtRegistration({ clinicId: auth.clinicId, patientId: created.id, userId: auth.userId });
 
   await audit({
     clinicId: auth.clinicId,

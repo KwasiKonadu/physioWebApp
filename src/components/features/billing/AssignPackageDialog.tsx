@@ -2,7 +2,6 @@
 // Sell / assign a package to a patient.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,6 +12,7 @@ import { formatMoney, fromCents } from "@/lib/format";
 import { PAYMENT_METHODS, labelize } from "@/lib/constants";
 import { PatientPicker, inputToCents, dateInputValue, type PatientLite } from "./billing-shared";
 import { Field } from "@/components/molecules/field";
+import { celebrate } from "@/components/ui/success-popup";
 
 interface Quote {
   pricing: { packageValidityDays: number };
@@ -75,7 +75,7 @@ export function AssignPackageDialog({
       });
     },
     onSuccess: () => {
-      toast.success("Package assigned to patient");
+      celebrate("Package assigned to patient");
       qc.invalidateQueries({ queryKey: ["billing"] });
       qc.invalidateQueries({ queryKey: ["package-balance"] });
       onClose();

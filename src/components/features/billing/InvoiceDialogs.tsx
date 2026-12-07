@@ -14,6 +14,7 @@ import { PAYMENT_METHODS, labelize } from "@/lib/constants";
 import { inputToCents, centsToInput, type InvoiceDetail, type ProviderLite } from "./billing-shared";
 import { patientShare } from "@/lib/invoice-share";
 import { Field } from "@/components/molecules/field";
+import { celebrate } from "@/components/ui/success-popup";
 
 export function RecordPaymentDialog({
   invoice,
@@ -40,7 +41,7 @@ export function RecordPaymentDialog({
         json: { amountCents: inputToCents(amountText), method, reference: reference.trim() || undefined, notes: notes.trim() || undefined },
       }),
     onSuccess: () => {
-      toast.success("Payment recorded");
+      celebrate("Payment recorded");
       qc.invalidateQueries({ queryKey: ["billing"] });
       onClose();
     },
@@ -108,7 +109,7 @@ export function RefundDialog({
         json: { amountCents: inputToCents(amountText), reason: reason.trim(), paymentId: undefined },
       }),
     onSuccess: () => {
-      toast.success("Refund recorded");
+      celebrate("Refund recorded");
       qc.invalidateQueries({ queryKey: ["billing"] });
       onClose();
     },
@@ -238,7 +239,7 @@ export function ClaimInsurancePaymentDialog({
         json: { action: "record_payment", amountCents: inputToCents(amountText), reference: reference.trim() || undefined },
       }),
     onSuccess: () => {
-      toast.success("Insurance payment recorded");
+      celebrate("Insurance payment recorded");
       qc.invalidateQueries({ queryKey: ["billing"] });
       onClose();
     },

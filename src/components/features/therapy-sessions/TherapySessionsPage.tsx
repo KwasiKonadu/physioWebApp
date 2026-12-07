@@ -34,7 +34,7 @@ export default function TherapySessionsPage() {
 
   return (
     <SessionsList
-      onOpen={(id) => router.push(`/therapy-sessions/${id}`)}
+      onOpen={(id, opts) => router.push(`/therapy-sessions/${id}${opts?.start ? "?start=1" : ""}`)}
       diagnosisFilter={diagnosisFilter}
       preset={preset}
       onPresetDone={() => setPreset(null)}

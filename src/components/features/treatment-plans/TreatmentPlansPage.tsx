@@ -232,7 +232,7 @@ export default function TreatmentPlansPage() {
             </Badge>
           ) : null}
           {canManage ? (
-            <Button className="bg-navy-800 text-white hover:bg-navy-900" onClick={() => openNew()}>
+            <Button onClick={() => openNew()}>
           <AtomIcon name="Plus" className="mr-1.5 h-4 w-4" /> New plan
         </Button>
           ) : null}
@@ -318,7 +318,7 @@ export default function TreatmentPlansPage() {
               title="No treatment plans found"
               description="Adjust filters or create a new plan."
               action={canManage ? (
-                <Button className="bg-navy-800 text-white hover:bg-navy-900" onClick={() => openNew()}>
+                <Button onClick={() => openNew()}>
                   <AtomIcon name="Plus" className="mr-1.5 h-4 w-4" /> New plan
                 </Button>
               ) : undefined}

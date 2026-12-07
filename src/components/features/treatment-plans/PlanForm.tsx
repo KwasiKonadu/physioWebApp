@@ -29,6 +29,7 @@ import type { TreatmentPlanDto } from "./types";
 import { buildSchema, FormValues, emptyObjective, emptyIntervention, intOrNull, dateOrNull } from "./plan-form-schema";
 import { ObjectivesStep, InterventionsStep, ScheduleStep, PrecautionsStep, ReviewStep } from "./PlanFormSteps";
 import { Field } from "@/components/molecules/field";
+import { celebrate } from "@/components/ui/success-popup";
 
 // ---------- main ----------
 export function PlanForm({
@@ -253,7 +254,7 @@ export function PlanForm({
     },
     onSuccess: (plan, vars) => {
       qc.invalidateQueries({ queryKey: ["plans"] });
-      toast.success(
+      celebrate(
         mode === "revise"
           ? `Plan v${plan.version} ${vars.activate ? "activated" : "saved as draft"} — previous version preserved`
           : mode === "edit"
@@ -334,7 +335,7 @@ export function PlanForm({
 
       {/* patient strip */}
       {(mode !== "create" || diagnosisIdWatch) ? (
-        <div className="flex flex-col gap-3 rounded-lg border-[1.5px] border-navy-200 bg-card p-3 md:flex-row md:items-center md:justify-between md:px-4">
+        <div className="flex flex-col gap-3 gradient-border rounded-lg bg-card p-3 md:flex-row md:items-center md:justify-between md:px-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-50 text-sm font-semibold text-navy-800">
               {initials(stripName)}
@@ -457,7 +458,7 @@ export function PlanForm({
               <Button type="button" variant="outline" size="sm" onClick={() => setStepIdx((i) => i - 1)} disabled={submitMutation.isPending}>Previous</Button>
             ) : null}
             {stepIdx < steps.length - 1 ? (
-              <Button type="button" size="sm" onClick={goNext} className="bg-navy-800 text-white hover:bg-navy-900">
+              <Button type="button" size="sm" onClick={goNext}>
                 Continue <AtomIcon name="ArrowRight" className="ml-1.5 h-4 w-4" />
               </Button>
             ) : (
@@ -466,7 +467,7 @@ export function PlanForm({
                   {submitMutation.isPending ? <AtomIcon name="Loader2" className="mr-1.5 h-4 w-4 animate-spin" /> : <AtomIcon name="Save" className="mr-1.5 h-4 w-4" />}
                   {mode === "revise" ? "Save new version (draft)" : mode === "edit" ? "Save changes" : "Save draft"}
                 </Button>
-                <Button type="button" size="sm" className="bg-navy-800 text-white hover:bg-navy-900" disabled={submitMutation.isPending} onClick={saveActivate}>
+                <Button type="button" size="sm" disabled={submitMutation.isPending} onClick={saveActivate}>
                   {submitMutation.isPending ? <AtomIcon name="Loader2" className="mr-1.5 h-4 w-4 animate-spin" /> : <AtomIcon name="Zap" className="mr-1.5 h-4 w-4" />}
                   {mode === "revise" ? "Save & activate new version" : "Save & activate"}
                 </Button>

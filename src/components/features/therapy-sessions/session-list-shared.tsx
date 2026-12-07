@@ -1,6 +1,7 @@
 "use client";
 // Shared types, therapist lookup hook and small badges for the sessions list.
 
+import type { PaymentInfo } from "@/components/molecules/payment-badge";
 import { useQuery } from "@tanstack/react-query";
 import { useTherapistOptions } from "@/components/features/staff/use-therapists";
 import { AtomIcon } from "@/components/atoms/icon";
@@ -25,6 +26,7 @@ export interface SessionListItem {
   sessionCount?: number;
   expectedTotal?: number | null;
   treatmentStatus?: string;
+  payment?: PaymentInfo | null;
   diagnosis: {
     id: string;
     title: string;

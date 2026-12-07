@@ -20,7 +20,7 @@ interface SectionCardProps {
 export function SectionCard({ title, icon, description, actions, children, className, contentClassName, loading, noPadding }: SectionCardProps) {
   return (
     <Card className={cn("rounded-lg shadow-none", noPadding ? "gap-0 overflow-hidden py-0" : "gap-3 py-4", className)}>
-      <CardHeader className={cn("flex flex-row items-start justify-between gap-3 space-y-0 px-4", noPadding ? "border-b-[1.5px] border-navy-200 py-3 pb-3!" : "pb-0")}>
+      <CardHeader className={cn("flex flex-row items-start justify-between gap-3 space-y-0 px-4", noPadding ? "border-b border-navy-200 py-3 pb-3!" : "pb-0")}>
         <div>
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             {icon ? (

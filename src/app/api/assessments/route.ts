@@ -1,4 +1,5 @@
 // ============ /api/assessments: list + create clinical assessments ============
+import { ensureAssessmentInvoice, paymentFor, billFirstSessionAfterAssessment } from "@/server/services/pricing";
 import { Prisma } from "@prisma/client";
 import {
   db, route, json, parseBody, getQuery, getQueryInt, ApiError, audit, notify,
@@ -61,7 +62,8 @@ export const GET = route(async (req) => {
   ]);
 
   const names = await staffNames(auth.clinicId, rows.map((r) => r.therapistId));
-  const items = rows.map(({ draftDiagnoses: _d, ...r }) => ({ ...r, diagnoses: shapeDiagnoses({ ...r, draftDiagnoses: _d }), therapistName: names.get(r.therapistId) || null }));
+  const pay = await paymentFor(auth.clinicId, { assessments: rows.map((r) => r.id) });
+  const items = rows.map(({ draftDiagnoses: _d, ...r }) => ({ ...r, diagnoses: shapeDiagnoses({ ...r, draftDiagnoses: _d }), therapistName: names.get(r.therapistId) || null, payment: pay.get(r.id) ?? null }));
   const stats = statusGroups
     ? (() => {
         const by = Object.fromEntries(statusGroups.map((g) => [g.status, g._count._all]));
@@ -105,6 +107,7 @@ export const POST = route(async (req) => {
 
   if (status === "COMPLETED" && result.completion) {
     const c = result.completion;
+    await billFirstSessionAfterAssessment({ clinicId: auth.clinicId, patientId: b.patientId, userId: auth.userId });
     await audit({
       clinicId: auth.clinicId, userId: auth.userId, userName: auth.name,
       action: "ASSESSMENT_COMPLETED", entityType: "Assessment", entityId: result.id,
@@ -127,6 +130,8 @@ export const POST = route(async (req) => {
     });
   }
   await transferPatientTherapist(b.patientId, therapistId, auth);
+  // billed when the assessment starts; never blocks it (the screens show what is owed)
+  await ensureAssessmentInvoice({ clinicId: auth.clinicId, patientId: b.patientId, assessmentId: result.id, userId: auth.userId });
 
   const detail = await assessmentDetail(result.id, auth.clinicId);
   return json(detail, 201);

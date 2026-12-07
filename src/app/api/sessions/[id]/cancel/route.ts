@@ -1,4 +1,5 @@
 // ============ API: Cancel therapy session / mark no-show (never deducts packages — sessions only deduct on completion) ============
+import { undoSessionBilling } from "@/server/services/pricing";
 import { syncUpcomingSession } from "@/server/services/session-course";
 import { z } from "zod";
 import { PERMS, labelize } from "@/lib/constants";
@@ -53,6 +54,8 @@ export const POST = route(async (req, ctx) => {
     include: detailInclude,
   });
 
+  // not delivered: no charge and no triage
+  const { billingKept } = await undoSessionBilling(id);
   await syncUpcomingSession(session.diagnosisId);
 
   await audit({
@@ -67,5 +70,5 @@ export const POST = route(async (req, ctx) => {
     reason,
   });
 
-  return json(updated);
+  return json({ ...updated, billingKept });
 });

@@ -26,6 +26,7 @@ import { PERMS } from "@/lib/constants";
 import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
 import { plansApi } from "./plan-api";
 import { InterventionRow, ObjectiveRow, VersionHistory } from "./PlanDetailParts";
+import { celebrate } from "@/components/ui/success-popup";
 
 export function PlanDetail({
   planId, trail, onBack, onEdit, onRevise, onOpenVersion,
@@ -57,7 +58,7 @@ export function PlanDetail({
   const activateMutation = useMutation({
     mutationFn: () => plansApi.activate(planId),
     onSuccess: (updated) => {
-      toast.success(`Plan v${updated.version} activated — diagnosis is now in active treatment`);
+      celebrate(`Plan v${updated.version} activated — diagnosis is now in active treatment`);
       setActivateOpen(false);
       invalidate();
     },
@@ -131,7 +132,6 @@ export function PlanDetail({
           <div className="flex flex-wrap items-center gap-2">
             {canActivate ? (
               <Button
-                className="bg-navy-800 text-white hover:bg-navy-900"
                 onClick={() => setActivateOpen(true)}
                 disabled={activateMutation.isPending}
               >
@@ -139,7 +139,7 @@ export function PlanDetail({
               </Button>
             ) : null}
             {canRevise ? (
-              <Button className="bg-navy-800 text-white hover:bg-navy-900" onClick={onRevise}>
+              <Button onClick={onRevise}>
                 <AtomIcon name="GitBranch" className="mr-1.5 h-4 w-4" /> Revise
               </Button>
             ) : null}
@@ -274,7 +274,6 @@ export function PlanDetail({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-navy-800 hover:bg-navy-900"
               disabled={activateMutation.isPending}
               onClick={(e) => { e.preventDefault(); activateMutation.mutate(); }}
             >

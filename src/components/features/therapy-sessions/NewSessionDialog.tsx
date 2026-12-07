@@ -214,7 +214,6 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
           <Button
             onClick={handleCreate}
             disabled={createMutation.isPending || !selectedPatient || diagnosisId === "none"}
-            className="bg-navy-800 hover:bg-navy-900"
           >
             {createMutation.isPending ? <AtomIcon name="Loader2" className="h-4 w-4 animate-spin" /> : <AtomIcon name="Plus" className="h-4 w-4" />}
             Create session

@@ -1,5 +1,6 @@
 "use client";
 // ============ Patients module: shared types + query hooks ============
+import type { PaymentInfo } from "@/components/molecules/payment-badge";
 import { useEffect, useState } from "react";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
@@ -18,6 +19,7 @@ export interface PatientListItem {
   email?: string | null;
   photoUrl?: string | null;
   paymentArrangement: string;
+  registrationPayment?: PaymentInfo | null;
   currentStatus: string;
   createdAt: string;
   assignedTherapist: { id: string | null; name: string } | null;

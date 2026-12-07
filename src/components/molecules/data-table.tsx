@@ -77,7 +77,7 @@ export function DataTable<T>({
   const colClass = (c: DataColumn<T>) => cn(c.hideBelow && HIDE[c.hideBelow], ALIGN[c.align ?? "left"], c.className);
 
   return (
-    <div className={cn(bare && bordered && "overflow-hidden rounded-lg border-[1.5px] border-navy-200", className)}>
+    <div className={cn(bare && bordered && "gradient-border overflow-hidden rounded-lg", className)}>
       {/* the outer div is the scroll container so the header can stick (the base Table has its own x-scroller) */}
       <div className={cn("overflow-auto custom-scrollbar **:data-[slot=table-container]:overflow-visible", compact && "[&_td]:text-xs [&_th]:text-xs [&_th]:whitespace-nowrap", maxHeight)}>
         <Table className={cn(minWidth, !bare && "dt-split")}>
@@ -131,7 +131,7 @@ export function DataTable<T>({
                 ))}
           </TableBody>
         </Table>
-        {!loading && rows.length === 0 && empty ? <div className={cn("p-4", !bare && "rounded-lg border-[1.5px] border-navy-200 bg-white")}>{empty}</div> : null}
+        {!loading && rows.length === 0 && empty ? <div className={cn("p-4", !bare && "gradient-border rounded-lg bg-white")}>{empty}</div> : null}
       </div>
       {pagination ? <div className={cn(!bare && "mt-1.5")}><TablePagination {...pagination} standalone={!bare} /></div> : null}
     </div>

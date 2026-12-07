@@ -24,7 +24,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
           {/* The ONE place page padding is defined — pages must not add their own outer padding or max-width. */}
           <main className="flex-1 px-4 py-5 md:px-6">{children}</main>
-          <footer className="mt-auto border-t border-slate-200 bg-white/70 px-4 py-3 md:px-6">
+          <footer className="mt-auto gradient-border-t px-4 py-3 md:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <p>© {new Date().getFullYear()} {APP.fullName} · Accra, Ghana</p>
               <p>{APP.currency} · {APP.timezone}</p>

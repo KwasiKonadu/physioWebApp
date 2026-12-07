@@ -2,7 +2,6 @@
 // New invoice builder (side panel): patient, diagnosis, arrangement, line items, totals.
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -18,6 +17,7 @@ import { InsuranceMembershipNote } from "./InsuranceMembershipNote";
 import { InvoiceTotals } from "./InvoiceTotals";
 import { inputToCents, PatientPicker, type ListResponse, type InvoiceListItem, type ServiceLite, type ProviderLite, type PatientLite } from "./billing-shared";
 import { Field } from "@/components/molecules/field";
+import { celebrate } from "@/components/ui/success-popup";
 
 interface DiagnosisLite { id: string; title: string; status?: string }
 
@@ -177,7 +177,7 @@ export function NewInvoiceDialog({
       });
     },
     onSuccess: (data) => {
-      toast.success(`Invoice ${data.invoice.invoiceNumber} ${data.invoice.status === "DRAFT" ? "saved as draft" : "issued"}`);
+      celebrate(`Invoice ${data.invoice.invoiceNumber} ${data.invoice.status === "DRAFT" ? "saved as draft" : "issued"}`);
       qc.invalidateQueries({ queryKey: ["billing"] });
       onClose(true);
     },

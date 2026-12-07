@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES, BODY_PARTS, labelize } from "@/lib/constants";
 import * as API from "./assessments-api";
 import { Field } from "./DiagnosisShared";
+import { celebrate } from "@/components/ui/success-popup";
 
 // ===================== revise dialog =====================
 export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
@@ -60,7 +61,7 @@ export function ReviseDiagnosisDialog({ item, onClose, onSaved }: {
       justification: justification.trim(),
     }),
     onSuccess: async (data) => {
-      toast.success("Diagnosis revised", { description: `${item?.title} → ${data.title}. The previous version is kept in the change history.` });
+      celebrate("Diagnosis revised", { description: `${item?.title} → ${data.title}. The previous version is kept in the change history.` });
       const diagnosisId = item!.id;
       onSaved();
       onClose();

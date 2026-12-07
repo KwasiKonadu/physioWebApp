@@ -26,6 +26,7 @@ export interface SettingsData {
     packagePriceCents: number;
     packageValidityDays: number;
     registrationFeeCents: number;
+    assessmentFeeCents: number;
   };
   billingCounts?: { providers: number };
 }

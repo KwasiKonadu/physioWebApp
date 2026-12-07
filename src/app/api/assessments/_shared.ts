@@ -1,4 +1,5 @@
 // ============ Assessments module: internal helpers shared by route handlers (not a route) ============
+import { paymentFor } from "@/server/services/pricing";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db, ApiError, getSetting } from "@/server/api-exports";
@@ -318,5 +319,6 @@ export async function assessmentDetail(id: string, clinicId: string) {
     select: { id: true, firstName: true, lastName: true, jobTitle: true },
   });
   const diagnoses = a.diagnoses.map(({ therapist: t, ...d }) => ({ ...d, therapistName: `${t.firstName} ${t.lastName}` }));
-  return { ...a, diagnoses: shapeDiagnoses({ ...a, diagnoses }), therapist };
+  const payment = (await paymentFor(clinicId, { assessments: [a.id] })).get(a.id) ?? null;
+  return { ...a, diagnoses: shapeDiagnoses({ ...a, diagnoses }), therapist, payment };
 }

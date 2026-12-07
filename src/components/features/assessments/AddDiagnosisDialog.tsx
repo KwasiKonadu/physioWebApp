@@ -13,6 +13,7 @@ import { formatDate, fullName } from "@/lib/format";
 import * as API from "./assessments-api";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { Field } from "./DiagnosisShared";
+import { celebrate } from "@/components/ui/success-popup";
 
 // ===================== add diagnosis =====================
 export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
@@ -53,7 +54,7 @@ export function AddDiagnosisDialog({ open, onOpenChange, onSaved }: {
       therapistId: therapistId || undefined,
     }),
     onSuccess: () => {
-      toast.success("Diagnosis added", { description: title.trim() });
+      celebrate("Diagnosis added", { description: title.trim() });
       reset();
       onOpenChange(false);
       onSaved();

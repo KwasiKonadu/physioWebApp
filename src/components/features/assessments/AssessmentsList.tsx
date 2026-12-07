@@ -2,6 +2,7 @@
 // The assessment to-do list: patients awaiting assessment and unfinished drafts, longest waiting first.
 // Completed assessments leave this list — they are opened from the Diagnoses tab or the patient's Care tab.
 
+import { PaymentBadge } from "@/components/molecules/payment-badge";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -121,6 +122,7 @@ export function AssessmentsList({ canManage, onOpen }: {
               </>
             ),
           },
+          { id: "payment", header: "Payment", className: "whitespace-nowrap", cell: (r) => <PaymentBadge payment={r.payment} /> },
           { id: "therapist", header: "Therapist", className: "whitespace-nowrap", cell: (r) => <span className="text-xs text-muted-foreground">{r.therapistName || "—"}</span> },
           { id: "complaint", header: "Complaint", className: "max-w-64", cell: (r) => <p className="truncate text-xs text-muted-foreground">{r.complaint || "—"}</p> },
           {

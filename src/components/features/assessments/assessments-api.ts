@@ -1,5 +1,6 @@
 "use client";
 // ============ Assessments module: typed client API helpers + shared hooks ============
+import type { PaymentInfo } from "@/components/molecules/payment-badge";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
@@ -38,6 +39,7 @@ export interface AssessmentListItem {
   diagnoses?: DiagnosisLite[];
   therapist?: TherapistInfo | null;
   therapistName?: string | null;
+  payment?: PaymentInfo | null;
   _count?: { romMeasurements?: number; strengthMeasurements?: number; functionalItems?: number };
 }
 
@@ -111,6 +113,7 @@ export function updateAssessment(id: string, body: Record<string, unknown>): Pro
 export interface PendingAssessment {
   stage: "AWAITING" | "DRAFT"; since: string; assessmentId: string | null; patient: PatientLite;
   therapistName: string | null; complaint: string | null; correction: boolean; awaitingMedical: boolean;
+  payment?: PaymentInfo | null;
 }
 export function fetchPendingAssessments(params: { stage?: string; search?: string; page?: number; pageSize?: number }) {
   return apiFetch<ListRes<PendingAssessment> & { stats: { awaiting: number; drafts: number } }>(`/api/assessments/pending${qs(params)}`);

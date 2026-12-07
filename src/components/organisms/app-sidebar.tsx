@@ -23,20 +23,29 @@ export function AppSidebar() {
   const [hovered, setHovered] = useState<string | null>(null);
   const isMobile = useIsMobile();
   const collapsed = isMobile ? true : storedCollapsed;
+  // when collapsed, hovering/focusing the rail temporarily expands it as an overlay
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const expanded = !collapsed || (hoverOpen && !isMobile);
 
   const items = NAV_ITEMS.filter((item) => hasPermission(user, item.permission));
 
   return (
     <TooltipProvider delayDuration={100}>
+      <div className={cn("sticky top-0 z-30 h-screen shrink-0 self-start transition-[width] duration-300", collapsed ? "w-14" : "w-51.5")}>
       <aside
         aria-label="Main navigation"
+        onMouseEnter={() => setHoverOpen(true)}
+        onMouseLeave={() => setHoverOpen(false)}
+        onFocus={() => setHoverOpen(true)}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoverOpen(false); }}
         className={cn(
-          "sticky top-0 z-30 flex h-screen shrink-0 gap-0 self-start overflow-hidden bg-navy-900 border-r border-navy-900 transition-[width] duration-300",
-          collapsed ? "w-14" : "w-51.5"
+          "absolute inset-y-0 left-0 flex h-screen gap-0 overflow-hidden bg-[linear-gradient(170deg,#2f7d6b_0%,#2a6c8a_60%,#255f8c_100%)] border-r border-[#255f8c] transition-[width] duration-300",
+          expanded ? "w-51.5" : "w-14",
+          collapsed && expanded && "shadow-[4px_0_24px_rgba(8,28,51,0.35)]"
         )}
       >
         {/* Dark navy icon rail — the ONLY set of icons */}
-        <nav className={cn("flex h-full shrink-0 flex-col items-center bg-navy-900 py-3", collapsed ? "w-14" : "w-11.5 pl-2.5")}>
+        <nav className={cn("flex h-full shrink-0 flex-col items-center py-3", expanded ? "w-11.5 pl-2.5" : "w-14")}>
           <Tooltip key={`toggle-${collapsed}`}>
             <TooltipTrigger asChild>
               <button
@@ -62,7 +71,7 @@ export function AppSidebar() {
             {items.map((item) => {
               const active = activeView === item.key || !!item.includes?.includes(activeView);
               return (
-                <Tooltip key={`${item.key}-${collapsed}`}>
+                <Tooltip key={`${item.key}-${expanded}`}>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
@@ -74,7 +83,7 @@ export function AppSidebar() {
                       onMouseLeave={() => setHovered(null)}
                       className={cn(
                         "flex h-9 items-center justify-center rounded-lg transition-colors",
-                        "w-9", !collapsed && "rounded-r-none",
+                        "w-9", expanded && "rounded-r-none",
                         active
                           ? "bg-white text-navy-800 shadow-[0_2px_10px_rgba(8,28,51,0.35)]"
                           : hovered === item.key ? "bg-white/10 text-white" : "text-slate-300/80"
@@ -83,7 +92,7 @@ export function AppSidebar() {
                       <AtomIcon name={item.icon} className="h-4.5 w-4.5" />
                     </button>
                   </TooltipTrigger>
-                  {collapsed ? <TooltipContent side="right">{item.label}</TooltipContent> : null}
+                  {!expanded ? <TooltipContent side="right">{item.label}</TooltipContent> : null}
                 </Tooltip>
               );
             })}
@@ -91,8 +100,8 @@ export function AppSidebar() {
         </nav>
 
         {/* Adjacent white navigation drawer — menu names only */}
-        {!collapsed && (
-          <div className="flex h-full w-40 flex-col bg-navy-900 py-3">
+        {expanded && (
+          <div className="flex h-full w-40 flex-col py-3">
             <div className="flex h-9 flex-col justify-center px-3">
               <p className="text-sm font-bold leading-tight tracking-tight text-white">GMRS Physio</p>
               <p className="text-[11px] font-medium leading-tight text-slate-300/70">Clinic Management</p>
@@ -123,6 +132,7 @@ export function AppSidebar() {
           </div>
         )}
       </aside>
+      </div>
     </TooltipProvider>
   );
 }

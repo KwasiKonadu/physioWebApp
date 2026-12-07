@@ -46,21 +46,21 @@ function TrendChip({ trend }: { trend: StatTrend }) {
 
 // card background + ink colour (the circle and icon inherit the ink via currentColor)
 const toneMap: Record<string, string> = {
-  navy: "bg-navy-50 text-navy-900",
-  teal: "bg-navy-50 text-navy-900",
-  amber: "bg-amber-50 text-amber-900",
-  rose: "bg-rose-50 text-rose-900",
-  sky: "bg-sky-50 text-sky-900",
-  emerald: "bg-emerald-50 text-emerald-900",
+  navy: "[--gb-fill:#eff9f7] bg-navy-50 text-navy-900",
+  teal: "[--gb-fill:#eff9f7] bg-navy-50 text-navy-900",
+  amber: "[--gb-fill:#fffbeb] bg-amber-50 text-amber-900",
+  rose: "[--gb-fill:#fff1f2] bg-rose-50 text-rose-900",
+  sky: "[--gb-fill:#f0f9ff] bg-sky-50 text-sky-900",
+  emerald: "[--gb-fill:#ecfdf5] bg-emerald-50 text-emerald-900",
 };
 
 export function StatCard({ label, value, icon = "Activity", hint, tone = "navy", loading, onClick, trend }: StatCardProps) {
   return (
     <div
       className={cn(
-        "group relative overflow-hidden rounded-lg border-[1.5px] border-navy-200 px-4 py-3",
+        "gradient-border group relative overflow-hidden rounded-lg px-4 py-3",
         toneMap[tone],
-        onClick && "cursor-pointer transition-shadow hover:border-navy-300"
+        onClick && "cursor-pointer transition-shadow hover:shadow-md"
       )}
       onClick={onClick}
     >
