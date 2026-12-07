@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { PERMS, NAV_SECTIONS, type ViewKey } from "@/lib/constants";
 import { useTopBarSlots } from "@/components/templates/topbar-slots";
+import { useDesktopNotifications } from "@/hooks/use-desktop-notifications";
 
 interface NotificationsResponse { items: NotificationItem[]; unreadCount: number }
 
@@ -59,22 +60,26 @@ export function TopBar() {
   // someone without staff access only reaches their own profile there, so it isn't "Staff management"
   const title = activeView === "staff" && !hasPermission(user, PERMS.staffView) ? undefined : section?.title ?? PAGE_TITLES[activeView];
 
+  const notificationsKey = ["notifications", user?.id];
   const notifications = useQuery({
-    queryKey: ["notifications"],
+    queryKey: notificationsKey,
     queryFn: () => apiFetch<NotificationsResponse>("/api/notifications"),
-    refetchInterval: 60_000, // paused automatically while the tab is hidden
+    refetchInterval: 60_000,
+    // polling pauses while the tab is hidden unless desktop alerts need it
+    refetchIntervalInBackground: typeof Notification !== "undefined" && Notification.permission === "granted",
   });
+  const desktop = useDesktopNotifications(notifications.data?.items);
 
   const markAll = useMutation({
     mutationFn: () => apiFetch("/api/notifications", { method: "PATCH", json: { all: true } }),
     // optimistic: the unread badge clears instantly; rolled back if the request fails
     onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: ["notifications"] });
-      const prev = queryClient.getQueryData<NotificationsResponse>(["notifications"]);
-      if (prev) queryClient.setQueryData(["notifications"], { items: prev.items.map((n) => ({ ...n, read: true })), unreadCount: 0 });
+      await queryClient.cancelQueries({ queryKey: notificationsKey });
+      const prev = queryClient.getQueryData<NotificationsResponse>(notificationsKey);
+      if (prev) queryClient.setQueryData(notificationsKey, { items: prev.items.map((n) => ({ ...n, read: true })), unreadCount: 0 });
       return { prev };
     },
-    onError: (_e, _v, ctx) => { if (ctx?.prev) queryClient.setQueryData(["notifications"], ctx.prev); },
+    onError: (_e, _v, ctx) => { if (ctx?.prev) queryClient.setQueryData(notificationsKey, ctx.prev); },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
 
@@ -128,6 +133,17 @@ export function TopBar() {
                   </Button>
                 )}
               </div>
+              {desktop.permission === "default" && (
+                <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+                  <p className="text-xs text-muted-foreground">Get alerts when you&apos;re in another tab or app</p>
+                  <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => void desktop.enable()}>
+                    Turn on
+                  </Button>
+                </div>
+              )}
+              {desktop.permission === "denied" && (
+                <p className="border-b px-4 py-2 text-xs text-muted-foreground">Desktop alerts are blocked. Allow notifications for this site in your browser settings.</p>
+              )}
               <ScrollArea className="max-h-96 custom-scrollbar">
                 {(notifications.data?.items || []).length === 0 ? (
                   <p className="p-6 text-center text-sm text-muted-foreground">No notifications</p>

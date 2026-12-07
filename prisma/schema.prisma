@@ -65,7 +65,8 @@ model User {
   clinic        Clinic         @relation(fields: [clinicId], references: [id])
   role          Role           @relation(fields: [roleId], references: [id])
   refreshTokens RefreshToken[]
-  notifications Notification[]
+  notifications     Notification[]
+  notificationReads NotificationRead[]
 
   @@index([clinicId])
 }
@@ -1108,12 +1109,27 @@ model Notification {
   message      String
   entityType   String?
   entityId     String?
+  // legacy shared flag; new reads are recorded per user in NotificationRead
   read         Boolean  @default(false)
   createdAt    DateTime @default(now())
 
-  user User? @relation(fields: [userId], references: [id])
+  user  User?              @relation(fields: [userId], references: [id])
+  reads NotificationRead[]
 
   @@index([userId, read])
+}
+
+// One row per user who has read a notification, so a role-wide notification stays unread for everyone else
+model NotificationRead {
+  notificationId String
+  userId         String
+  readAt         DateTime @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, notificationId])
+  @@index([notificationId])
 }
 
 model AuditLog {
