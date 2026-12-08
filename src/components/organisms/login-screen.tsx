@@ -11,8 +11,6 @@ import { Field } from "@/components/molecules/field";
 import { PasswordInput } from "@/components/molecules/password-input";
 
 interface LoginResponse {
-  accessToken: string;
-  refreshToken: string;
   user: AuthUser;
 }
 
@@ -42,7 +40,7 @@ export function LoginScreen({ slideIn = false }: { slideIn?: boolean }) {
       setExiting(true);
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       await new Promise((r) => setTimeout(r, reduce ? 0 : EXIT_MS));
-      setAuth(res.user, res.accessToken, res.refreshToken);
+      setAuth(res.user);
       toast.success(`Welcome back, ${res.user.name.split(" ")[0]}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Sign in failed");

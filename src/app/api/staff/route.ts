@@ -2,7 +2,7 @@
 import { z } from "zod";
 import {
   db, route, json, parseBody, getQuery, getQueryInt,
-  ApiError, audit, parseJson, requireAuth, requirePermission, nextStaffCode, hashPassword,
+  ApiError, audit, parseJson, requireAuth, requirePermission, can, nextStaffCode, hashPassword,
 } from "@/server/api-exports";
 import { PERMS, EMPLOYMENT_STATUSES, REMUNERATION_METHODS } from "@/lib/constants";
 import { resolveStaffRole } from "@/server/staff-role";
@@ -165,6 +165,10 @@ export const POST = route(async (req) => {
   }
 
   const { role, isTherapist, staffRole } = await resolveStaffRole(auth.clinicId, body.roleId);
+  // without settings.manage, a new login can't have access its creator lacks
+  if (body.createUser && !can(auth, PERMS.settingsManage) && !parseJson<string[]>(role.permissions, []).every((p) => can(auth, p))) {
+    throw new ApiError(403, "You can't create a login with a role that has more access than yours");
+  }
   const staffCode = await nextStaffCode(auth.clinicId);
 
   const staff = await db.staffProfile.create({

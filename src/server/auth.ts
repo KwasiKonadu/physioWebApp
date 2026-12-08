@@ -1,5 +1,6 @@
 // ============ Server: Auth (JWT-style HMAC tokens, scrypt password hashing) ============
 import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
+import type { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ApiError, audit } from "./api";
 import { PERMS } from "@/lib/constants";
@@ -80,17 +81,45 @@ export interface AuthUser {
   permissions: string[];
 }
 
-function bearerToken(req: Request): string | null {
-  const header = req.headers.get("authorization") || "";
-  return header.startsWith("Bearer ") ? header.slice(7) : null;
+// ---- Session cookies: HttpOnly, so page scripts never see a token ----
+const ACCESS_COOKIE = "gmrs_access";
+const REFRESH_COOKIE = "gmrs_refresh";
+
+function readCookie(req: Request, name: string): string | null {
+  for (const part of (req.headers.get("cookie") || "").split(";")) {
+    const [key, ...value] = part.trim().split("=");
+    if (key === name) return value.join("=") || null;
+  }
+  return null;
 }
+
+const cookieOptions = (path: string, maxAge: number) => ({
+  httpOnly: true,
+  sameSite: "strict" as const,
+  secure: process.env.NODE_ENV === "production",
+  path,
+  maxAge,
+});
+
+export function setSessionCookies(res: NextResponse, tokens: { accessToken: string; refreshToken: string }) {
+  res.cookies.set(ACCESS_COOKIE, tokens.accessToken, cookieOptions("/api", ACCESS_TTL));
+  // only the auth routes ever need the refresh token
+  res.cookies.set(REFRESH_COOKIE, tokens.refreshToken, cookieOptions("/api/auth", REFRESH_TTL));
+}
+
+export function clearSessionCookies(res: NextResponse) {
+  res.cookies.set(ACCESS_COOKIE, "", cookieOptions("/api", 0));
+  res.cookies.set(REFRESH_COOKIE, "", cookieOptions("/api/auth", 0));
+}
+
+export const refreshCookie = (req: Request) => readCookie(req, REFRESH_COOKIE);
 
 // Filled by loadSession() before each handler runs, so the auth helpers below can stay synchronous.
 const sessions = new WeakMap<Request, AuthUser>();
 
 /** Check the caller's session, account and role in the database, so revocations and role changes apply at once. */
 export async function loadSession(req: Request): Promise<void> {
-  const token = bearerToken(req);
+  const token = readCookie(req, ACCESS_COOKIE);
   if (!token) return;
   let payload: TokenPayload;
   try {
@@ -117,7 +146,7 @@ export async function loadSession(req: Request): Promise<void> {
 }
 
 export function getAuth(req: Request): AuthUser {
-  const token = bearerToken(req);
+  const token = readCookie(req, ACCESS_COOKIE);
   if (!token) throw new ApiError(401, "Not authenticated");
   if (verifyToken(token).type !== "access") throw new ApiError(401, "Invalid token type");
   const user = sessions.get(req);

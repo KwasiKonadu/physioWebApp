@@ -1,11 +1,13 @@
-import { revokeSession } from "@/server/auth";
+import { revokeSession, refreshCookie, clearSessionCookies } from "@/server/auth";
 import { route, json } from "@/server/api";
 
 export const POST = route(async (req) => {
-  const { refreshToken } = await req.json().catch(() => ({}));
+  const token = refreshCookie(req);
   // an expired or invalid token has nothing left to revoke
-  if (typeof refreshToken === "string") await revokeSession(refreshToken).catch((e) => {
+  if (token) await revokeSession(token).catch((e) => {
     if (e?.status !== 401) throw e;
   });
-  return json({ ok: true });
+  const res = json({ ok: true });
+  clearSessionCookies(res);
+  return res;
 });

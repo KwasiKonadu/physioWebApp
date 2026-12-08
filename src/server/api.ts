@@ -31,10 +31,19 @@ export function errorResponse(err: unknown) {
   return NextResponse.json({ error: { message: "Internal server error" } }, { status: 500 });
 }
 
+// Cookies are sent automatically, so refuse writes that another site (or sibling subdomain) triggers.
+// SameSite=Strict already blocks cross-site cookies; browsers set Sec-Fetch-Site and pages cannot fake it.
+function assertSameOrigin(req: Request) {
+  if (req.method === "GET" || req.method === "HEAD") return;
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") throw new ApiError(403, "Cross-site request refused");
+}
+
 /** Wrap a route handler with centralized error handling. */
 export function route(handler: (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>) {
   return async (req: Request, ctx: { params: Promise<Record<string, string>> }) => {
     try {
+      assertSameOrigin(req);
       await loadSession(req);
       return await handler(req, ctx);
     } catch (err) {

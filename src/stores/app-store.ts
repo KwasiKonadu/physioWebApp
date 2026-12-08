@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { registerAuthState } from "@/lib/api-client";
+import { registerSignOut } from "@/lib/api-client";
 import { ViewKey } from "@/lib/constants";
 
 export interface AuthUser {
@@ -13,12 +13,10 @@ export interface AuthUser {
   clinicId: string;
 }
 
+// Only the profile lives here; the session tokens are HttpOnly cookies set by the server.
 interface AuthState {
   user: AuthUser | null;
-  accessToken: string | null;
-  refreshToken: string | null;
-  setAuth: (u: AuthUser, accessToken: string, refreshToken: string) => void;
-  setTokens: (t: { accessToken: string; refreshToken: string }) => void;
+  setAuth: (u: AuthUser) => void;
   clear: () => void;
 }
 
@@ -26,22 +24,15 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       user: null,
-      accessToken: null,
-      refreshToken: null,
-      setAuth: (user, accessToken, refreshToken) => set({ user, accessToken, refreshToken }),
-      setTokens: ({ accessToken, refreshToken }) => set({ accessToken, refreshToken }),
-      clear: () => set({ user: null, accessToken: null, refreshToken: null }),
+      setAuth: (user) => set({ user }),
+      clear: () => set({ user: null }),
     }),
-    { name: "gmrs-auth" }
+    // version 1 drops the tokens that version 0 kept in localStorage
+    { name: "gmrs-auth", version: 1, migrate: () => ({ user: null }) }
   )
 );
 
-// register with api-client for token injection & refresh
-registerAuthState(() => {
-  const s = useAuthStore.getState();
-  if (!s.user) return null;
-  return s;
-});
+registerSignOut(() => useAuthStore.getState().clear());
 
 export function hasPermission(user: AuthUser | null, permission: string): boolean {
   return !!user && user.permissions.includes(permission);

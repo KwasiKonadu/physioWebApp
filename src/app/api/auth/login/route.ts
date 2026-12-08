@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { login, clientIp } from "@/server/auth";
+import { login, clientIp, setSessionCookies } from "@/server/auth";
 import { route, json, parseBody } from "@/server/api";
 
 const schema = z.object({
@@ -9,5 +9,8 @@ const schema = z.object({
 
 export const POST = route(async (req) => {
   const { email, password } = await parseBody(req, schema);
-  return json(await login(email, password, clientIp(req)));
+  const { user, ...tokens } = await login(email, password, clientIp(req));
+  const res = json({ user });
+  setSessionCookies(res, tokens);
+  return res;
 });
