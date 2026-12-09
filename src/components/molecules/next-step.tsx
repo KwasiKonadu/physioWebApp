@@ -9,7 +9,7 @@ export function NextStep({ title, description, primary, secondary }: {
   title: string; description?: string; primary: NextStepAction; secondary?: NextStepAction;
 }) {
   return (
-    <div className="flex flex-col gap-3 gradient-border [--gb-fill:#f4fbf9] rounded-lg bg-navy-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 gradient-border [--gb-fill:#f3f7fe] rounded-lg bg-navy-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         <AtomIcon name="ArrowRightCircle" className="mt-0.5 h-5 w-5 shrink-0 text-navy-800" />
         <div className="min-w-0">

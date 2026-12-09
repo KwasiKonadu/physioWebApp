@@ -39,7 +39,7 @@ export function AppSidebar() {
         onFocus={() => setHoverOpen(true)}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoverOpen(false); }}
         className={cn(
-          "absolute inset-y-0 left-0 flex h-screen gap-0 overflow-hidden bg-[linear-gradient(170deg,#2f7d6b_0%,#2a6c8a_60%,#255f8c_100%)] border-r border-[#255f8c] transition-[width] duration-300",
+          "absolute inset-y-0 left-0 flex h-screen gap-0 overflow-hidden bg-[linear-gradient(170deg,#142850_0%,#234a9c_30%,#306FDB_100%)] border-r border-[#306FDB] transition-[width] duration-300",
           expanded ? "w-51.5" : "w-14",
           collapsed && expanded && "shadow-[4px_0_24px_rgba(8,28,51,0.35)]"
         )}

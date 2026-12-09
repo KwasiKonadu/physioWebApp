@@ -46,8 +46,8 @@ function TrendChip({ trend }: { trend: StatTrend }) {
 
 // card background + ink colour (the circle and icon inherit the ink via currentColor)
 const toneMap: Record<string, string> = {
-  navy: "[--gb-fill:#eff9f7] bg-navy-50 text-navy-900",
-  teal: "[--gb-fill:#eff9f7] bg-navy-50 text-navy-900",
+  navy: "[--gb-fill:#eff5fe] bg-navy-50 text-navy-900",
+  teal: "[--gb-fill:#eff5fe] bg-navy-50 text-navy-900",
   amber: "[--gb-fill:#fffbeb] bg-amber-50 text-amber-900",
   rose: "[--gb-fill:#fff1f2] bg-rose-50 text-rose-900",
   sky: "[--gb-fill:#f0f9ff] bg-sky-50 text-sky-900",

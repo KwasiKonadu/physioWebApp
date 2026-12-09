@@ -26,7 +26,8 @@ const TRACES = {
 } as const;
 const KEYS = Object.keys(TRACES) as (keyof typeof TRACES)[];
 
-export function SplashScreen({ leaving }: { leaving?: boolean }) {
+// solid: opaque login-gradient backdrop (after login). Otherwise a light frosted blur over the page.
+export function SplashScreen({ leaving, solid }: { leaving?: boolean; solid?: boolean }) {
   // random first trace (safe here: the splash only renders client-side, after login)
   const [trace, setTrace] = useState<keyof typeof TRACES>(() => KEYS[Math.floor(Math.random() * KEYS.length)]);
   // the trace is invisible when a loop restarts, so swap to a different one then
@@ -41,7 +42,8 @@ export function SplashScreen({ leaving }: { leaving?: boolean }) {
       role="status"
       aria-label="Loading"
       className={cn(
-        "fixed inset-0 z-100 flex flex-col items-center justify-center overflow-hidden bg-navy-900 transition-opacity duration-300",
+        "fixed inset-0 z-100 flex flex-col items-center justify-center overflow-hidden transition-opacity duration-200",
+        solid ? "bg-[linear-gradient(170deg,#142850_0%,#234a9c_30%,#306FDB_100%)]" : "bg-white/50 backdrop-blur-md",
         leaving && "pointer-events-none opacity-0"
       )}
     >
@@ -49,15 +51,15 @@ export function SplashScreen({ leaving }: { leaving?: boolean }) {
       <div className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-navy-800/10 blur-3xl" />
 
       <div className="relative flex animate-in flex-col items-center gap-5 duration-500 fade-in zoom-in-95">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20">
+        <div className={cn("flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg", solid ? "bg-white/10 ring-1 ring-white/20" : "bg-navy-900 ring-1 ring-navy-900/20")}>
           <img src="/appicon.svg" alt="" className="h-10 w-10" />
         </div>
         <div className="text-center">
-          <p className="text-lg font-bold text-white">GMRS Physiotherapy</p>
-          <p className="mt-0.5 text-xs text-slate-400">Clinic Management System</p>
+          <p className={cn("text-lg font-bold", solid ? "text-white" : "text-navy-900")}>GMRS Physiotherapy</p>
+          <p className={cn("mt-0.5 text-xs", solid ? "text-slate-300" : "text-slate-600")}>Clinic Management System</p>
         </div>
         <svg viewBox="0 0 300 80" className="h-16 w-64" aria-hidden="true">
-          <path d={`M0 ${BASE} H300`} stroke="white" strokeOpacity="0.08" strokeWidth="1" fill="none" />
+          <path d={`M0 ${BASE} H300`} stroke={solid ? "white" : "#0f2a5c"} strokeOpacity={solid ? 0.08 : 0.15} strokeWidth="1" fill="none" />
           <path
             key={trace}
             d={TRACES[trace]}
@@ -65,8 +67,8 @@ export function SplashScreen({ leaving }: { leaving?: boolean }) {
             className="ecg-trace"
             onAnimationIteration={next}
             fill="none"
-            stroke="#8bd0c4"
-            strokeWidth="2"
+            stroke={solid ? "#ffffff" : "#1d4ed8"}
+            strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
           />

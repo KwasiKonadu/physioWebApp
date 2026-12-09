@@ -49,7 +49,7 @@ export function LoginScreen({ slideIn = false }: { slideIn?: boolean }) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col overflow-hidden bg-navy-900 lg:flex-row">
+    <div className="flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(170deg,#142850_0%,#234a9c_30%,#306FDB_100%)] lg:flex-row">
       {/* Brand panel */}
       <div className="relative flex flex-1 flex-col p-8 lg:p-12">
         <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-navy-800/10 blur-3xl" />

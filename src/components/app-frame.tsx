@@ -9,7 +9,7 @@ import { LoginScreen } from "@/components/organisms/login-screen";
 import { SplashScreen } from "@/components/organisms/splash-screen";
 import { registerRouter, useAuthStore } from "@/stores/app-store";
 
-const SPLASH_MAX_MS = 1500;
+const SPLASH_MAX_MS = 15000; // safety net only: normally the splash leaves as soon as loading finishes
 const RETURN_KEY = "returnTo"; // last page visited before the login screen
 
 function Gate({ children }: { children: React.ReactNode }) {
@@ -24,29 +24,41 @@ function Gate({ children }: { children: React.ReactNode }) {
   // loaded (no queries in flight for a short settle period), then fades out. Capped at SPLASH_MAX_MS so one
   // slow endpoint never blocks the app — pages render their own skeletons underneath.
   const fetching = useIsFetching();
-  const [splash, setSplash] = useState<"off" | "on" | "leaving">("off");
+  // Also replays on every page change (and first load while signed in), so each page gets the same intro delay.
+  const pathname = usePathname();
+  const [splash, setSplash] = useState<"off" | "on" | "leaving">(user ? "on" : "off");
   const [minShown, setMinShown] = useState(false);
+  const [fromLogin, setFromLogin] = useState(false); // login splash is solid; page-change splash is blurred
+  const [prevPath, setPrevPath] = useState(pathname);
+  const [navId, setNavId] = useState(0); // bumps on each page change to restart the splash timers
   const [prevUser, setPrevUser] = useState(user);
   const [loggedOut, setLoggedOut] = useState(false); // true after signing out, so the login screen slides back in
   if (user !== prevUser) {
     setPrevUser(user);
-    if (!prevUser && user) { setSplash("on"); setMinShown(false); setLoggedOut(false); }
+    if (!prevUser && user) { setSplash("on"); setMinShown(false); setFromLogin(true); setLoggedOut(false); }
     if (prevUser && !user) setLoggedOut(true);
+  }
+  if (pathname !== prevPath) {
+    setPrevPath(pathname);
+    if (user && pathname !== "/login") {
+      if (splash === "off") setFromLogin(false); // keep the solid login splash if it is already showing
+      setSplash("on"); setMinShown(false); setNavId((n) => n + 1);
+    }
   }
   useEffect(() => {
     if (splash !== "on") return;
-    const min = setTimeout(() => setMinShown(true), 500); // never flash by
+    const min = setTimeout(() => setMinShown(true), 300); // never flash by
     const max = setTimeout(() => setSplash("leaving"), SPLASH_MAX_MS); // never hang if a request stalls
     return () => { clearTimeout(min); clearTimeout(max); };
-  }, [splash]);
+  }, [splash, navId]);
   useEffect(() => {
     if (splash !== "on" || !minShown || fetching > 0) return;
-    const settle = setTimeout(() => setSplash("leaving"), 250); // a page may start its next request right after one ends
+    const settle = setTimeout(() => setSplash("leaving"), 150); // a page may start its next request right after one ends
     return () => clearTimeout(settle);
   }, [splash, minShown, fetching]);
   useEffect(() => {
     if (splash !== "leaving") return;
-    const t = setTimeout(() => setSplash("off"), 300);
+    const t = setTimeout(() => setSplash("off"), 200);
     return () => clearTimeout(t);
   }, [splash]);
 
@@ -55,7 +67,6 @@ function Gate({ children }: { children: React.ReactNode }) {
 
   // The login screen lives at /login. Signed out: remember the page you were on and move to /login.
   // Signed in: leave /login for the remembered page (or the dashboard).
-  const pathname = usePathname();
   useEffect(() => {
     if (!hydrated) return;
     const onLogin = pathname === "/login";
@@ -75,7 +86,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   return (
     <>
       <AppShell>{children}</AppShell>
-      {splash !== "off" ? <SplashScreen leaving={splash === "leaving"} /> : null}
+      {splash !== "off" ? <SplashScreen leaving={splash === "leaving"} solid={fromLogin} /> : null}
     </>
   );
 }

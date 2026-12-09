@@ -1,6 +1,6 @@
 "use client";
 // Dashboard chart building blocks (recharts). Palette validated for colour-blind separation:
-// teal #5bb8a8 · amber #e08a1e — always paired with a legend / direct values.
+// teal #306FDB · amber #e08a1e — always paired with a legend / direct values.
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { labelize } from "@/lib/constants";
 

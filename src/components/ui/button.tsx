@@ -11,7 +11,7 @@ const buttonVariants = cva(
       variant: {
         default:
           // hover colour is a separate layer so its leading edge can be rounded like the button
-          "relative isolate overflow-hidden bg-[linear-gradient(90deg,#4a9684,#4391b3)] text-primary-foreground transition-[box-shadow] duration-700 hover:shadow-md hover:shadow-[#255f8c]/30 before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-[linear-gradient(90deg,#2c7563,#255f8c)] before:translate-x-[101%] before:transition-transform before:duration-700 hover:before:translate-x-0",
+          "relative isolate overflow-hidden bg-[linear-gradient(90deg,#142850,#306FDB)] text-primary-foreground transition-[box-shadow] duration-700 hover:shadow-md hover:shadow-[#306FDB]/30 before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-[linear-gradient(90deg,#0e1d3a,#2558b8)] before:translate-x-[101%] before:transition-transform before:duration-700 hover:before:translate-x-0",
         destructive:
           "bg-destructive text-white hover:bg-[oklch(0.5_0.245_27.325)] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:

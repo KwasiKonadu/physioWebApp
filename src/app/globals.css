@@ -62,14 +62,14 @@
 :root {
   --radius: 0.75rem;
   /* GMRS brand */
-  --navy-900: #287569;
-  --navy-800: #5bb8a8;
-  --navy-700: #479e8f;
-  --navy-600: #70c4b6;
-  --navy-50: #eff9f7;
-  --navy-100: #d9f1ec;
-  --navy-200: #b5e2da;
-  --navy-300: #8bd0c4;
+  --navy-900: #1e478f;
+  --navy-800: #306FDB;
+  --navy-700: #2a5fc0;
+  --navy-600: #5a8fe8;
+  --navy-50: #eff5fe;
+  --navy-100: #dbe8fc;
+  --navy-200: #b8d1f7;
+  --navy-300: #8ab3f0;
   --workspace: #fdfdfc;
   /* shadcn tokens — teal primary, warm off-white workspace */
   --background: #fdfdfc;
@@ -78,31 +78,31 @@
   --card-foreground: oklch(0.24 0.03 250);
   --popover: #ffffff;
   --popover-foreground: oklch(0.24 0.03 250);
-  --primary: #5bb8a8;
+  --primary: #306FDB;
   --primary-foreground: #ffffff;
-  --secondary: #e4f5f1;
-  --secondary-foreground: #5bb8a8;
+  --secondary: #e3edfd;
+  --secondary-foreground: #306FDB;
   --muted: #f1f5f9;
   --muted-foreground: #64748b;
-  --accent: #eff9f7;
-  --accent-foreground: #1f5c53;
+  --accent: #eff5fe;
+  --accent-foreground: #1e3f80;
   --destructive: oklch(0.577 0.245 27.325);
   --border: #e2e8f0;
   --input: #e2e8f0;
-  --ring: #5bb8a8;
-  --chart-1: #5bb8a8;
-  --chart-2: #a5dcd3;
+  --ring: #306FDB;
+  --chart-1: #306FDB;
+  --chart-2: #142850;
   --chart-3: #d97706;
   --chart-4: #0284c7;
   --chart-5: #e11d48;
   --sidebar: #ffffff;
   --sidebar-foreground: oklch(0.24 0.03 250);
-  --sidebar-primary: #5bb8a8;
+  --sidebar-primary: #306FDB;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eff9f7;
-  --sidebar-accent-foreground: #5bb8a8;
+  --sidebar-accent: #eff5fe;
+  --sidebar-accent-foreground: #306FDB;
   --sidebar-border: #e2e8f0;
-  --sidebar-ring: #5bb8a8;
+  --sidebar-ring: #306FDB;
 }
 
 .dark {
@@ -185,7 +185,7 @@
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   animation: ecg-trace 2.6s linear infinite;
-  filter: drop-shadow(0 0 4px rgb(139 208 196 / 0.8));
+  filter: drop-shadow(0 0 4px rgb(138 179 240 / 0.8));
 }
 
 /* Shared class groups used across pages (kept here so the markup stays short). */
@@ -258,7 +258,7 @@
   border: 1px solid transparent;
   background:
     linear-gradient(var(--gb-fill, #fff), var(--gb-fill, #fff)) padding-box,
-    linear-gradient(90deg, #a9d0c7, #a6c8dc) border-box;
+    linear-gradient(90deg, #a9b4c9, #a9c4f0) border-box;
 }
 
 /* gradient line on a single edge (top nav bottom, footer top) */
@@ -266,11 +266,11 @@
   border-bottom: 1px solid transparent;
   background:
     linear-gradient(var(--gb-fill, #fff), var(--gb-fill, #fff)) padding-box,
-    linear-gradient(90deg, #a9d0c7, #a6c8dc) border-box;
+    linear-gradient(90deg, #a9b4c9, #a9c4f0) border-box;
 }
 @utility gradient-border-t {
   border-top: 1px solid transparent;
   background:
     linear-gradient(var(--gb-fill, #fff), var(--gb-fill, #fff)) padding-box,
-    linear-gradient(90deg, #a9d0c7, #a6c8dc) border-box;
+    linear-gradient(90deg, #a9b4c9, #a9c4f0) border-box;
 }
