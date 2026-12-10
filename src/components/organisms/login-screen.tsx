@@ -56,7 +56,7 @@ export function LoginScreen({ slideIn = false }: { slideIn?: boolean }) {
         <div className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-navy-800/10 blur-3xl" />
         <div className={cn("flex items-center gap-3 transition-all duration-800 motion-reduce:transition-none", exiting ? "ease-in" : "ease-out", exiting && "translate-x-[-120vw]")}>
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/20">
-            <img src="/appicon.svg" alt="" className="h-7 w-7" />
+            <img src="/medimage.png" alt="" className="h-full w-full rounded-xl" />
           </div>
           <div>
             <p className="text-lg font-bold text-white">GMRS Physiotherapy</p>

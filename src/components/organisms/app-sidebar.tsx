@@ -55,7 +55,7 @@ export function AppSidebar() {
                 onClick={() => { setHovered(null); toggleSidebar(); }}
                 className="group flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15 transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <img src="/appicon.svg" alt="" className="h-5 w-5 group-hover:hidden" />
+                <img src="/medimage.png" alt="" className="h-full w-full rounded-lg group-hover:hidden" />
                 <AtomIcon
                   name={collapsed ? "ChevronsRight" : "ChevronsLeft"}
                   className="hidden h-4 w-4 text-white group-hover:block group-focus-visible:block"

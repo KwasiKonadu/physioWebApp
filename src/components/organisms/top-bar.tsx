@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/api-client";
 import { useAuthStore, useUIStore, viewFromPath, hasPermission, VIEW_PATHS } from "@/stores/app-store";
 import { initials, relativeTime } from "@/lib/format";
 import { AtomIcon } from "@/components/atoms/icon";
+import { NavSilhouette } from "@/components/atoms/nav-silhouette";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -104,8 +105,9 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-20 flex h-24 flex-col gradient-border-b bg-white">
+      <NavSilhouette />
       {/* Row 1: page title + actions + notifications + profile */}
-      <div className="flex h-14 shrink-0 items-center gap-3 px-4 md:px-6">
+      <div className="relative flex h-14 shrink-0 items-center gap-3 px-4 md:px-6">
         <div className="min-w-0 flex-1">
           {title ? <h1 className="truncate text-lg font-semibold text-navy-800">{title}</h1> : null}
         </div>
@@ -197,7 +199,7 @@ export function TopBar() {
       <div
         ref={slots?.setTabs}
         className={cn(
-          "flex h-10 shrink-0 items-stretch overflow-x-auto px-4 md:px-6",
+          "relative flex h-10 shrink-0 items-stretch overflow-x-auto px-4 md:px-6",
           // Underline tab style (scoped to the top bar only; pill tabs elsewhere are unchanged)
           "[&>div]:flex [&>div]:items-stretch",
           "**:data-[slot=tabs]:h-full **:data-[slot=tabs]:gap-0",

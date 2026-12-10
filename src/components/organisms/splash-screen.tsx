@@ -52,7 +52,7 @@ export function SplashScreen({ leaving, solid }: { leaving?: boolean; solid?: bo
 
       <div className="relative flex animate-in flex-col items-center gap-5 duration-500 fade-in zoom-in-95">
         <div className={cn("flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg", solid ? "bg-white/10 ring-1 ring-white/20" : "bg-navy-900 ring-1 ring-navy-900/20")}>
-          <img src="/appicon.svg" alt="" className="h-10 w-10" />
+          <img src="/medimage.png" alt="" className="h-full w-full rounded-2xl" />
         </div>
         <div className="text-center">
           <p className={cn("text-lg font-bold", solid ? "text-white" : "text-navy-900")}>GMRS Physiotherapy</p>
