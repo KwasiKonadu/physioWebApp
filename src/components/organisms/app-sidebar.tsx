@@ -23,7 +23,7 @@ export function AppSidebar() {
   const [hovered, setHovered] = useState<string | null>(null);
   const isMobile = useIsMobile();
   const collapsed = isMobile ? true : storedCollapsed;
-  // when collapsed, hovering/focusing the rail temporarily expands it as an overlay
+  // when collapsed, hovering/focusing the rail temporarily expands it, pushing the page across
   const [hoverOpen, setHoverOpen] = useState(false);
   const expanded = !collapsed || (hoverOpen && !isMobile);
 
@@ -31,7 +31,7 @@ export function AppSidebar() {
 
   return (
     <TooltipProvider delayDuration={100}>
-      <div className={cn("sticky top-0 z-30 h-screen shrink-0 self-start transition-[width] duration-300", collapsed ? "w-14" : "w-51.5")}>
+      <div className={cn("sticky top-0 z-30 h-screen shrink-0 self-start transition-[width] duration-300", expanded ? "w-51.5" : "w-14")}>
       <aside
         aria-label="Main navigation"
         onMouseEnter={() => setHoverOpen(true)}
@@ -40,8 +40,7 @@ export function AppSidebar() {
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoverOpen(false); }}
         className={cn(
           "absolute inset-y-0 left-0 flex h-screen gap-0 overflow-hidden bg-[linear-gradient(170deg,#142850_0%,#234a9c_30%,#306FDB_100%)] border-r border-[#306FDB] transition-[width] duration-300",
-          expanded ? "w-51.5" : "w-14",
-          collapsed && expanded && "shadow-[4px_0_24px_rgba(8,28,51,0.35)]"
+          expanded ? "w-51.5" : "w-14"
         )}
       >
         {/* Dark navy icon rail — the ONLY set of icons */}
@@ -52,7 +51,7 @@ export function AppSidebar() {
                 type="button"
                 aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                 aria-expanded={!collapsed}
-                onClick={() => { setHovered(null); toggleSidebar(); }}
+                onClick={() => { setHovered(null); setHoverOpen(false); toggleSidebar(); }}
                 className="group flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15 transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <img src="/medimage.png" alt="" className="h-full w-full rounded-lg group-hover:hidden" />
