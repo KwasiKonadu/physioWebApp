@@ -1,5 +1,6 @@
 // ============ API: Therapy session — full detail (+ package deduction ledger) & documentation save ============
 import { z } from "zod";
+import { bodyFindingSchema } from "@/lib/body-findings";
 import { ensureSessionInvoice, withSessionPayment } from "@/server/services/pricing";
 import { PERMS, labelize } from "@/lib/constants";
 import {
@@ -13,6 +14,8 @@ const detailInclude = {
       id: true,
       title: true,
       status: true,
+      awaitingMedical: true,
+      holdHistory: true,
       diagnosisDate: true,
       sessionsSinceReview: true,
       reviewThreshold: true,
@@ -80,6 +83,7 @@ const patchSchema = z.object({
     unit: z.string().trim().max(20).nullish(),
   })).max(40).optional(),
   patientResponse: z.string().max(2000).nullish(),
+  bodyFindings: z.array(bodyFindingSchema).max(40).optional(),
   observations: z.string().max(4000).nullish(),
   notes: z.string().max(4000).nullish(),
   durationMin: z.number().int().min(1).max(600).nullish(),
@@ -107,6 +111,10 @@ export const PATCH = route(async (req, ctx) => {
     throw new ApiError(409, `A ${labelize(session.status)} session can no longer be edited`);
   }
 
+  if (body.status === "IN_PROGRESS" && await db.diagnosis.findFirst({ where: { id: session.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
+    throw new ApiError(409, "Treatment is paused until the medical assessment is received");
+  }
+
   let statusChanged = false;
   if (body.status && body.status !== session.status) {
     if (!(session.status === "PLANNED" && body.status === "IN_PROGRESS")) {
@@ -125,6 +133,7 @@ export const PATCH = route(async (req, ctx) => {
   if ("therapistSignature" in body) data.therapistSignature = body.therapistSignature?.trim() || null;
   if ("painLevel" in body) data.painLevel = body.painLevel;
   if ("painLevelEnd" in body) data.painLevelEnd = body.painLevelEnd;
+  if (body.bodyFindings) data.bodyFindings = JSON.stringify(body.bodyFindings);
   if ("patientResponse" in body) data.patientResponse = body.patientResponse?.trim() || null;
   if ("observations" in body) data.observations = body.observations?.trim() || null;
   if ("notes" in body) data.notes = body.notes?.trim() || null;

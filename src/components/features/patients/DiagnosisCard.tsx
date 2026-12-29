@@ -70,7 +70,7 @@ export default function DiagnosisCard({ diagnosis, patientId, onChanged }: Props
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-sm font-semibold">{diagnosis.title}</h3>
-            <StatusBadge status={diagnosis.status} />
+            <StatusBadge status={diagnosis.status === "ON_HOLD" && diagnosis.awaitingMedical ? "AWAITING_MEDICAL" : diagnosis.status} />
             {diagnosis.reviewDue && isOpen ? (
               <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">Review due</Badge>
             ) : null}
@@ -86,7 +86,7 @@ export default function DiagnosisCard({ diagnosis, patientId, onChanged }: Props
 
         {canManage ? (
           <div className="flex flex-wrap items-center gap-2">
-            {diagnosis.status === "ON_HOLD" ? (
+            {diagnosis.status === "ON_HOLD" && !diagnosis.awaitingMedical ? (
               <Button size="sm" variant="outline" disabled={patch.isPending} onClick={() => patch.mutate({ action: "resume" })}>
                 <AtomIcon name="Play" className="mr-1.5 h-3.5 w-3.5" /> Resume
               </Button>

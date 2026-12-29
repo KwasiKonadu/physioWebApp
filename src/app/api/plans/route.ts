@@ -27,7 +27,7 @@ const optStr = z.union([z.string(), z.null()]).optional()
 
 const objectiveSchema = z.object({
   description: z.string().min(1, "Goal name is required"),
-  baseline: optStr, target: optStr, unit: optStr, timeline: optStr,
+  baseline: optStr, target: optStr, unit: optStr, timeline: optStr, condition: optStr,
   priority: z.union([z.literal("HIGH"), z.literal("MEDIUM"), z.literal("LOW"), z.null()]).optional(),
   expectedDate: optDate,
   status: z.string().optional(),
@@ -37,7 +37,7 @@ const objectiveSchema = z.object({
 const interventionSchema = z.object({
   name: z.string().min(1, "Intervention name is required"),
   description: optStr, frequency: optStr, duration: optStr, instructions: optStr, notes: optStr,
-  targetArea: optStr, intensity: optStr,
+  targetArea: optStr, intensity: optStr, condition: optStr,
 });
 
 const precautionsSchema = z.object({

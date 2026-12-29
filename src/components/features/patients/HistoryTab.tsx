@@ -16,10 +16,13 @@ import { type MedicalHistoryDto } from "./hooks";
 import type { PatientBundle } from "./hooks";
 import { HistoryDraft } from "./patient-profile-shared";
 import { Field } from "@/components/molecules/field";
+import { BodyHistory } from "./BodyHistory";
 
-export function HistoryTab({ bundle, canManagePatients, historyByType, historyDraft, name, patchMutation, patient, saveHistory, setHistoryDraft, startHistoryEdit }: { bundle: PatientBundle; canManagePatients: boolean; historyByType: { type: string; entries: MedicalHistoryDto[] }[]; historyDraft: HistoryDraft[] | null; name: string; patchMutation: { isPending: boolean; mutate: (body: Record<string, unknown>, opts?: { onSuccess?: () => void }) => void }; patient: PatientBundle["patient"]; saveHistory: () => void; setHistoryDraft: (v: HistoryDraft[] | null) => void; startHistoryEdit: () => void }) {
+export function HistoryTab({ canViewClinical, bundle, canManagePatients, historyByType, historyDraft, name, patchMutation, patient, saveHistory, setHistoryDraft, startHistoryEdit }: { canViewClinical: boolean; bundle: PatientBundle; canManagePatients: boolean; historyByType: { type: string; entries: MedicalHistoryDto[] }[]; historyDraft: HistoryDraft[] | null; name: string; patchMutation: { isPending: boolean; mutate: (body: Record<string, unknown>, opts?: { onSuccess?: () => void }) => void }; patient: PatientBundle["patient"]; saveHistory: () => void; setHistoryDraft: (v: HistoryDraft[] | null) => void; startHistoryEdit: () => void }) {
   return (
     <TabsContent value="history">
+      {/* clinical record: front desk can edit medical history but not see this */}
+      {canViewClinical ? <BodyHistory patientId={patient.id} /> : null}
       <SectionCard
         title="Medical history"
         icon="HeartPulse"

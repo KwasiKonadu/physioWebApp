@@ -46,6 +46,7 @@ export const POST = route(async (req, ctx) => {
 
   const diagnosis = await db.diagnosis.findFirst({ where: { id: appointment.diagnosisId, clinicId: auth.clinicId } });
   if (!diagnosis) throw new ApiError(404, "Diagnosis not found");
+  if (diagnosis.awaitingMedical && diagnosis.status === "ON_HOLD") throw new ApiError(409, "Treatment is paused until the medical assessment is received");
 
 
   const details = {

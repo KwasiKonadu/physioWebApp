@@ -4,6 +4,7 @@ import type { PaymentInfo } from "@/components/molecules/payment-badge";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
+import type { BodyFinding, BodyRecord } from "@/lib/body-findings";
 import { useTherapistOptions } from "@/components/features/staff/use-therapists";
 
 export interface ListRes<T> { items: T[]; total: number; page: number; pageSize: number }
@@ -51,6 +52,7 @@ export interface AssessmentDetail extends AssessmentListItem {
   painLocation?: string | null; painType?: string | null; painFrequency?: string | null; painNotes?: string | null;
   observation?: string | null;
   awaitingMedical?: boolean;
+  bodyFindings?: BodyFinding[];
   posture?: string | null; swelling?: string | null; deformity?: string | null;
   skinCondition?: string | null; muscleWasting?: string | null; gait?: string | null;
   bloodPressure?: string | null; heartRate?: number | null; respiratoryRate?: number | null;
@@ -66,10 +68,13 @@ export interface DiagnosisChangeEntry {
   previous?: { title: string; category: string; bodyPart?: string | null; affectedSide?: string | null; severity?: string | null; explanation?: string | null };
 }
 
+export type { BodyFinding };
+
 /** A diagnosis row inside the assessment form (not yet, or already, saved). */
 export interface DiagnosisDraft {
   id?: string; title: string; category: string; bodyPart: string; affectedSide: string; severity: string;
   explanation: string;
+  separate?: boolean;
 }
 
 export interface DiagnosisListItem {
@@ -206,6 +211,24 @@ export function useCustomActivities() {
   return useQuery({
     queryKey: ["assessments", "activities"],
     queryFn: async () => (await apiFetch<{ items: string[] }>("/api/assessments/activities")).items,
+    staleTime: 60_000,
+  });
+}
+
+// The patient's body chart entries from completed assessments and sessions
+export function useBodyHistory(patientId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["patients", "body-history", patientId],
+    queryFn: async () => (await apiFetch<{ items: BodyRecord[] }>(`/api/patients/${patientId}/body-history`)).items,
+    enabled,
+  });
+}
+
+// Possible diagnoses recorded on earlier body charts (merged with the suggested ones)
+export function useRecordedDiagnoses() {
+  return useQuery({
+    queryKey: ["assessments", "body-diagnoses"],
+    queryFn: async () => (await apiFetch<{ items: { area: string; name: string }[] }>("/api/assessments/body-diagnoses")).items,
     staleTime: 60_000,
   });
 }

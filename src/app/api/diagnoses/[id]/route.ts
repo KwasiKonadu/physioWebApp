@@ -90,6 +90,8 @@ export const PATCH = route(async (req, ctx) => {
       severity: b.severity !== undefined ? str(b.severity) : old.severity,
       explanation: b.explanation !== undefined ? str(b.explanation) : old.explanation,
       therapistId,
+      // a new title rewrites the whole case, so the earlier split no longer applies
+      ...(b.title !== undefined && b.title.trim() !== old.title ? { conditions: "[]" } : {}),
       changeHistory: JSON.stringify([
         ...history,
         { date: new Date().toISOString(), from: old.title, justification, by: auth.name, previous: snapshot },

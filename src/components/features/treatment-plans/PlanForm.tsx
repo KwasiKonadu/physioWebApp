@@ -1,5 +1,6 @@
 "use client";
 // FEATURE: Treatment plan form wizard — create / edit draft / revise (objectives → interventions → schedule → precautions → review)
+import { parseConditions } from "@/lib/conditions";
 import { scheduleUnit, periodName } from "@/lib/schedule";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -122,10 +123,11 @@ export function PlanForm({
       target: o.target || "",
       timeline: o.timeline || "",
       priority: o.priority || "",
+      condition: o.condition || "",
     }));
     const interventions = p.interventions.map((iv) => ({
       name: iv.name || "", targetArea: iv.targetArea || "", frequency: iv.frequency || "",
-      duration: iv.duration || "", intensity: iv.intensity || "", instructions: iv.instructions || "",
+      duration: iv.duration || "", intensity: iv.intensity || "", instructions: iv.instructions || "", condition: iv.condition || "",
     }));
     form.reset({
       diagnosisId: p.diagnosisId,
@@ -212,11 +214,11 @@ export function PlanForm({
       return {
         objectives: v.objectives.map((o) => ({
           description: o.description, target: o.target || null,
-          timeline: o.timeline || null, priority: o.priority || null,
+          timeline: o.timeline || null, priority: o.priority || null, condition: o.condition || null,
         })),
         interventions: v.interventions.map((iv) => ({
           name: iv.name, targetArea: iv.targetArea || null, frequency: iv.frequency || null,
-          duration: iv.duration || null, intensity: iv.intensity || null, instructions: iv.instructions || null,
+          duration: iv.duration || null, intensity: iv.intensity || null, instructions: iv.instructions || null, condition: iv.condition || null,
         })),
         schedule, precautions, changeReason: v.changeReason.trim(),
       };
@@ -224,11 +226,11 @@ export function PlanForm({
     const shared = {
       objectives: v.objectives.map((o) => ({
         description: o.description, target: o.target || null,
-        timeline: o.timeline || null, priority: o.priority || null,
+        timeline: o.timeline || null, priority: o.priority || null, condition: o.condition || null,
       })),
       interventions: v.interventions.map((iv) => ({
         name: iv.name, targetArea: iv.targetArea || null, frequency: iv.frequency || null,
-        duration: iv.duration || null, intensity: iv.intensity || null, instructions: iv.instructions || null,
+        duration: iv.duration || null, intensity: iv.intensity || null, instructions: iv.instructions || null, condition: iv.condition || null,
       })),
       ...schedule,
     };
@@ -313,6 +315,8 @@ export function PlanForm({
   const stripCode = (patientForStrip as { patientCode?: string } | null)?.patientCode || "";
   const stripPatientId = mode === "create" ? selectedPatientId : source?.diagnosis.patient.id;
   const stripDiagnosis = mode === "create" ? selectedDiagnosis?.title : source?.diagnosis.title;
+  // the diagnoses this case covers, for saying which one each goal and intervention is for
+  const conditions = parseConditions(mode === "create" ? selectedDiagnosis?.conditions : source?.diagnosis.conditions).map((c) => c.title);
 
   // gate (create): wait for a preselected diagnosis to resolve before showing the pop-up
   const awaitingPreselect = !!preselectDiagnosisId && !diagnosesQuery.isError && (diagnosesQuery.isLoading || !diagnosesQuery.data);
@@ -430,10 +434,10 @@ export function PlanForm({
       </div>
 
       {/* ---------- STEP: objectives ---------- */}
-      {step.key === "objectives" ? <ObjectivesStep form={form} fields={objectiveFields} onAdd={() => appendObjective({ ...emptyObjective })} onRemove={removeObjective} /> : null}
+      {step.key === "objectives" ? <ObjectivesStep conditions={conditions} form={form} fields={objectiveFields} onAdd={() => appendObjective({ ...emptyObjective })} onRemove={removeObjective} /> : null}
 
       {/* ---------- STEP: interventions ---------- */}
-      {step.key === "interventions" ? <InterventionsStep form={form} fields={interventionFields} onAdd={() => appendIntervention({ ...emptyIntervention })} onRemove={removeIntervention} /> : null}
+      {step.key === "interventions" ? <InterventionsStep conditions={conditions} form={form} fields={interventionFields} onAdd={() => appendIntervention({ ...emptyIntervention })} onRemove={removeIntervention} /> : null}
 
       {/* ---------- STEP: schedule ---------- */}
       {step.key === "schedule" ? <ScheduleStep form={form} /> : null}

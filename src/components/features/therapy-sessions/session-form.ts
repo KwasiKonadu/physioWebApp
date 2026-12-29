@@ -2,6 +2,7 @@
 import type { PaymentInfo } from "@/components/molecules/payment-badge";
 import { z } from "zod";
 import { PLAN_INTERVENTIONS } from "@/lib/constants";
+import { bodyFindingSchema, hasFinding, parseBodyFindings } from "@/lib/body-findings";
 export const CUSTOM = "__custom__";
 export const UNSET = "__none__";
 export const EDITABLE_STATUSES = ["PLANNED", "IN_PROGRESS"];
@@ -37,6 +38,7 @@ export interface SessionDetail {
   painLevelEnd: number | null;
   vitals: SessionVital[];
   patientResponse: string | null;
+  bodyFindings: string;
   observations: string | null;
   notes: string | null;
   therapistSignature: string | null;
@@ -51,6 +53,8 @@ export interface SessionDetail {
     reviewThreshold: number;
     reviewDue: boolean;
     totalCompletedSessions: number;
+    awaitingMedical: boolean;
+    holdHistory: string;
     patient: { id: string; patientCode: string; firstName: string; lastName: string };
   };
   patient: { id: string; patientCode: string; firstName: string; lastName: string; phone?: string | null; paymentArrangement?: string | null };
@@ -77,7 +81,7 @@ export interface SessionPlan {
   sessionsPerWeek: number | null; scheduleUnit: string; expectedTotalSessions: number | null; sessionDurationMin: number | null;
   contraindications: string | null; restrictions: string | null; activitiesToAvoid: string | null; specialPrecautions: string | null;
   objectives: { id: string; description: string; target: string | null; timeline: string | null; status: string }[];
-  interventions: { id: string; name: string; description: string | null; frequency: string | null; duration: string | null; instructions: string | null; targetArea: string | null; intensity: string | null }[];
+  interventions: { id: string; name: string; description: string | null; frequency: string | null; duration: string | null; instructions: string | null; targetArea: string | null; intensity: string | null; condition: string | null }[];
 }
 
 export interface DetailResponse {
@@ -107,6 +111,7 @@ export const formSchema = z.object({
     unit: z.string().max(20).nullable(),
   })).max(40),
   patientResponse: z.string().max(2000),
+  bodyFindings: z.array(bodyFindingSchema).max(40),
   observations: z.string().max(4000),
   notes: z.string().max(4000),
   durationMin: z.string().max(5).refine((v) => v === "" || /^\d+$/.test(v), "Duration must be a number"),
@@ -122,12 +127,13 @@ export const formSchema = z.object({
 
 export type FormValues = z.infer<typeof formSchema>;
 
-type PlannedIntervention = { name: string; targetArea?: string | null };
+type PlannedIntervention = { name: string; targetArea?: string | null; condition?: string | null };
 
 /** Name a planned intervention is recorded under; the target area tells apart two with the same name. */
 export function plannedName(item: PlannedIntervention, all: PlannedIntervention[]) {
   const repeated = all.filter((i) => i.name === item.name).length > 1;
-  return repeated && item.targetArea ? `${item.name} (${item.targetArea})` : item.name;
+  const tag = [item.targetArea, item.condition].filter(Boolean).join(", ");
+  return repeated && tag ? `${item.name} (${tag})` : item.name;
 }
 
 function toRow(name: string, saved: { details: string | null; notes: string | null } | null, fromPlan: boolean): FormValues["interventions"][number] {
@@ -151,6 +157,7 @@ export function buildDefaults(session: SessionDetail, planned: PlannedInterventi
     painLevelEnd: session.painLevelEnd ?? null,
     vitals: (session.vitals ?? []).map((v) => ({ phase: v.phase, name: v.name, value: v.value, unit: v.unit })),
     patientResponse: session.patientResponse ?? "",
+    bodyFindings: parseBodyFindings(session.bodyFindings),
     observations: session.observations ?? "",
     notes: session.notes ?? "",
     durationMin: session.durationMin !== null && session.durationMin !== undefined ? String(session.durationMin) : "",
@@ -178,6 +185,7 @@ export function payloadFrom(values: FormValues): Record<string, unknown> {
     painLevelEnd: values.painLevelEnd,
     vitals: values.vitals.filter((v) => v.value.trim()).map((v) => ({ phase: v.phase, name: v.name.trim(), value: v.value.trim(), unit: v.unit?.trim() || null })),
     patientResponse: values.patientResponse.trim() || null,
+    bodyFindings: values.bodyFindings.filter(hasFinding).map((f) => ({ ...f, notes: f.notes.trim() })),
     observations: values.observations.trim() || null,
     notes: values.notes.trim() || null,
     durationMin: values.durationMin.trim() === "" ? null : Number(values.durationMin),

@@ -16,14 +16,14 @@ const optStr = z.union([z.string(), z.null()]).optional()
 
 const objectiveSchema = z.object({
   description: z.string().min(1, "Goal name is required"),
-  baseline: optStr, target: optStr, unit: optStr, timeline: optStr,
+  baseline: optStr, target: optStr, unit: optStr, timeline: optStr, condition: optStr,
   priority: z.union([z.literal("HIGH"), z.literal("MEDIUM"), z.literal("LOW"), z.null()]).optional(),
   expectedDate: optDate, status: z.string().optional(), notes: optStr,
 });
 const interventionSchema = z.object({
   name: z.string().min(1, "Intervention name is required"),
   description: optStr, frequency: optStr, duration: optStr, instructions: optStr, notes: optStr,
-  targetArea: optStr, intensity: optStr,
+  targetArea: optStr, intensity: optStr, condition: optStr,
 });
 
 const scheduleObjectSchema = z.object({
@@ -91,13 +91,13 @@ export const POST = route(async (req, ctx) => {
   const objectives: ObjectiveInput[] = (body.objectives ?? src.objectives.map((o) => ({
     description: o.description, baseline: o.baseline, target: o.target, unit: o.unit, timeline: o.timeline,
     priority: o.priority as "HIGH" | "MEDIUM" | "LOW" | null,
-    expectedDate: o.expectedDate, status: o.status, notes: o.notes,
+    expectedDate: o.expectedDate, status: o.status, notes: o.notes, condition: o.condition,
   }))) as ObjectiveInput[];
 
   const interventions: InterventionInput[] = (body.interventions ?? src.interventions.map((iv) => ({
     name: iv.name, description: iv.description, frequency: iv.frequency,
     duration: iv.duration, instructions: iv.instructions, notes: iv.notes,
-    targetArea: iv.targetArea, intensity: iv.intensity,
+    targetArea: iv.targetArea, intensity: iv.intensity, condition: iv.condition,
   }))) as InterventionInput[];
 
   const newPlan = await db.$transaction(async (tx) => {

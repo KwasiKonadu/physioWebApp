@@ -11,6 +11,7 @@ export interface PlanObjectiveDto {
   timeline: string | null;
   status: string; // PENDING | IN_PROGRESS | ACHIEVED | NOT_ACHIEVED | NLA
   notes: string | null;
+  condition: string | null;
 }
 
 export interface PlanInterventionDto {
@@ -23,11 +24,13 @@ export interface PlanInterventionDto {
   notes: string | null;
   targetArea: string | null;
   intensity: string | null;
+  condition: string | null;
 }
 
 export interface DiagnosisSummaryDto {
   id: string;
   title: string;
+  conditions?: string;
   status: string;
   diagnosisDate?: string;
   totalCompletedSessions: number;
@@ -134,6 +137,7 @@ export interface PatientOptionDto {
 export interface DiagnosisOptionDto {
   id: string;
   title: string;
+  conditions?: string;
   status: string;
   diagnosisDate?: string;
 }

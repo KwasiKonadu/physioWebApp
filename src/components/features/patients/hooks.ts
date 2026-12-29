@@ -114,6 +114,7 @@ export interface DiagnosisDto {
   assessmentId: string;
   title: string;
   category: string;
+  awaitingMedical?: boolean;
   bodyPart?: string | null;
   affectedSide?: string | null;
   severity?: string | null;

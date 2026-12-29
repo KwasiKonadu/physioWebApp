@@ -22,7 +22,7 @@ import { useAuthStore, hasPermission, setNavGuard } from "@/stores/app-store";
 import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
 import { missingVitals } from "@/lib/assessment-vitals";
-import { FormValues, EMPTY_FORM, SECTIONS, toFormValues, buildPayload, validateForComplete } from "./assessment-form-model";
+import { FormValues, EMPTY_FORM, SECTIONS, toFormValues, buildPayload, complaintOf, missingChartDiagnoses, painOf, validateForComplete } from "./assessment-form-model";
 import { Field } from "./AssessmentFormParts";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { CompletedView } from "./CompletedView";
@@ -131,7 +131,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
     switch (i) {
       case 0: return !!(patient || detail);
       case 1: return missingVitals(v).length === 0;
-      case 2: return !!v.primaryComplaint?.trim();
+      case 2: return !!complaintOf(v);
       case 3: return isCorrection || ((v.diagnoses?.length ?? 0) > 0 && (v.diagnoses || []).every((d) => d.title.trim().length >= 2 && !!d.category));
       case 4: return reviewVisited;
       default: return false;
@@ -143,7 +143,16 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   const REQUIRED = new Set([1, 2, 3]);
   const hasError = (i: number) => reviewVisited && problem?.section === i;
 
+  // the diagnosis step starts out filled from the body chart
+  const filledFromChart = useRef(false);
   const goTo = (i: number) => {
+    if (i === 3 && !filledFromChart.current && !isCorrection && !values.diagnoses?.length && !values.awaitingMedical) {
+      const rows = missingChartDiagnoses(values).slice(0, 10);
+      if (rows.length) {
+        filledFromChart.current = true;
+        form.setValue("diagnoses", rows, { shouldDirty: true });
+      }
+    }
     setStep(i);
     if (i === 4) setReviewVisited(true);
   };
@@ -288,7 +297,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                 {patient?.patientCode ? <span className="rounded-md bg-navy-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-navy-800">{patient.patientCode}</span> : null}
                 {patient?.currentStatus ? <StatusBadge status={patient.currentStatus} /> : null}
               </div>
-              <p className="truncate text-xs text-muted-foreground">{values.primaryComplaint?.trim() || "New assessment"}</p>
+              <p className="truncate text-xs text-muted-foreground">{complaintOf(values) || "New assessment"}</p>
             </div>
           </div>
           <dl className="flex flex-wrap gap-x-8 gap-y-1">
@@ -415,8 +424,8 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
             </nav>
               <div className="space-y-3 rounded-lg border bg-card p-4">
                 <p className="label-caps-sm">Case summary</p>
-                <div className="grid grid-cols-3 gap-2 *:min-w-0">
-                  {[{ l: "Now", v: values.painCurrent }, { l: "Worst", v: values.painWorst }, { l: "Lowest", v: values.painLowest }].map((p) => (
+                <div className="grid grid-cols-2 gap-2 *:min-w-0">
+                  {[{ l: "Highest pain", v: painOf(values) }, { l: "Parts assessed", v: values.bodyFindings?.length ?? 0 }].map((p) => (
                     <div key={p.l} className="rounded-lg border bg-slate-50/70 px-2 py-1.5 text-center">
                       <p className="text-base font-semibold leading-tight">{p.v ?? "—"}</p>
                       <p className="text-[10px] text-muted-foreground">{p.l}</p>
@@ -424,8 +433,8 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                   ))}
                 </div>
                 <div>
-                  <p className="text-[11px] text-muted-foreground">Primary complaint</p>
-                  <p className="line-clamp-4 text-sm">{values.primaryComplaint?.trim() || "—"}</p>
+                  <p className="text-[11px] text-muted-foreground">Complaint</p>
+                  <p className="line-clamp-4 text-sm">{complaintOf(values) || "—"}</p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs *:min-w-0">
                   <div className="rounded-lg border px-2 py-1.5"><p className="font-semibold">{values.rom?.length ?? 0}</p><p className="text-[10px] text-muted-foreground">ROM</p></div>

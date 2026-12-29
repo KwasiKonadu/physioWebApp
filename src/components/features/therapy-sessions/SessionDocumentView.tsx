@@ -28,6 +28,7 @@ import { ReadOnlyDocumentation, PackageLedgerCard } from "./SessionReadOnly";
 import { PackageBalanceNotice } from "../patients/PackageBalanceNotice";
 import { SessionEditForm } from "./SessionEditForm";
 import { SessionPlanPanel } from "./SessionPlanPanel";
+import { MedicalHold } from "./MedicalHold";
 
 // ---- Main view ----
 // The Session tab only ever shows the upcoming (or in-progress) session; past ones open from History.
@@ -97,6 +98,7 @@ export default function SessionDocumentView({ sessionId, pastId, onBack }: { ses
   const open = !["DISCHARGED", "DISCONTINUED"].includes(session.diagnosis.status);
   const tab = tabChoice ?? (pastId || arrivedPast ? "history" : "session");
   const panelId = panelChoice !== undefined ? panelChoice : pastId ?? (arrivedPast ? sessionId : null);
+  const awaitingMedical = session.diagnosis.status === "ON_HOLD" && session.diagnosis.awaitingMedical;
   const therapistName = session.therapist ? `${session.therapist.firstName} ${session.therapist.lastName}` : "—";
 
   return (
@@ -126,7 +128,7 @@ export default function SessionDocumentView({ sessionId, pastId, onBack }: { ses
                   </button>
                 </h2>
                 <span className="code-chip">{patient.patientCode}</span>
-                {!isPast ? <StatusBadge status={session.status} /> : null}
+                {!isPast ? <StatusBadge status={awaitingMedical ? "AWAITING_MEDICAL" : session.status} /> : null}
               </div>
               <p className="mt-0.5 truncate text-sm text-muted-foreground">{session.diagnosis.title}</p>
             </div>
@@ -167,6 +169,13 @@ export default function SessionDocumentView({ sessionId, pastId, onBack }: { ses
         </div>
         )}
       </div>
+
+      {open && !isPast ? (
+        <MedicalHold
+          diagnosisId={session.diagnosisId} sessionId={session.id} awaiting={awaitingMedical}
+          history={session.diagnosis.holdHistory} canManage={canManage}
+        />
+      ) : null}
 
       {/* Review-due warning */}
       {reviewDue ? (

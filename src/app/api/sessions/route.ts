@@ -11,7 +11,7 @@ import {
 
 // Diagnoses in these states can no longer receive sessions (Business Rule: diagnosis workflow)
 const CLOSED_DIAGNOSIS_STATUSES = ["DISCHARGED", "DISCONTINUED"];
-const TREATMENT_STATUSES = ["IN_PROGRESS", "COMPLETED", "ON_HOLD", "DISCHARGED", "DISCONTINUED"] as const;
+const TREATMENT_STATUSES = ["IN_PROGRESS", "COMPLETED", "ON_HOLD", "AWAITING_MEDICAL", "DISCHARGED", "DISCONTINUED"] as const;
 
 const listInclude = {
   diagnosis: {
@@ -70,7 +70,7 @@ async function listByDiagnosis(where: Prisma.TherapySessionWhereInput, status: s
   const [diagnoses, counts] = await Promise.all([
     db.diagnosis.findMany({
       where: { id: { in: ids } },
-      select: { id: true, status: true, plans: { where: { status: { in: ["ACTIVE", "UNDER_REVIEW"] } }, orderBy: { version: "desc" }, take: 1, select: { expectedTotalSessions: true } } },
+      select: { id: true, status: true, awaitingMedical: true, plans: { where: { status: { in: ["ACTIVE", "UNDER_REVIEW"] } }, orderBy: { version: "desc" }, take: 1, select: { expectedTotalSessions: true } } },
     }),
     db.therapySession.groupBy({ by: ["diagnosisId", "status"], where: { diagnosisId: { in: ids } }, _count: { _all: true } }),
   ]);
@@ -81,7 +81,7 @@ async function listByDiagnosis(where: Prisma.TherapySessionWhereInput, status: s
     const expectedTotal = diagnosis?.plans[0]?.expectedTotalSessions ?? null;
     const completedCount = count("COMPLETED");
     const done = !!expectedTotal && completedCount >= expectedTotal && !count("PLANNED", "IN_PROGRESS");
-    const closed = diagnosis && ["DISCHARGED", "DISCONTINUED", "ON_HOLD"].includes(diagnosis.status) ? diagnosis.status : null;
+    const closed = diagnosis && ["DISCHARGED", "DISCONTINUED", "ON_HOLD"].includes(diagnosis.status) ? (diagnosis.status === "ON_HOLD" && diagnosis.awaitingMedical ? "AWAITING_MEDICAL" : diagnosis.status) : null;
     const treatmentStatus = closed ?? (done ? "COMPLETED" : "IN_PROGRESS");
     return { diagnosisId, treatmentStatus, completedCount, expectedTotal, sessionCount: count() };
   }).filter((t) => !status || t.treatmentStatus === status);
