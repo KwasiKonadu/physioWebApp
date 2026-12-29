@@ -28,6 +28,7 @@ export function ObjectiveRow({ objective }: { objective: PlanObjectiveDto }) {
           <StatusBadge status={objective.status} />
         </div>
       </div>
+      {objective.condition ? <p className="mt-1 text-xs text-navy-800">For {objective.condition}</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         {objective.target ? (
           <span className="inline-flex items-center gap-1">
@@ -61,6 +62,7 @@ export function InterventionRow({ intervention }: { intervention: PlanInterventi
           </Badge>
         ) : null}
       </div>
+      {intervention.condition ? <p className="mt-1 text-xs text-navy-800">For {intervention.condition}</p> : null}
       {meta.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {meta.map((m) => (

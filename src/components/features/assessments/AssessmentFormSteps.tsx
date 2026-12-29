@@ -18,11 +18,14 @@ import { BODY_PARTS, SIDES, SEVERITIES, DIAGNOSIS_CATEGORIES, FUNCTIONAL_ACTIVIT
 import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
 import type { UseFieldArrayReturn, UseFormReturn } from "react-hook-form";
-import { FormValues, ROM_PRESETS, MRC_GRADES, MRC_LABELS, EMPTY_DIAGNOSIS, validateForComplete } from "./assessment-form-model";
+import { FormValues, ROM_PRESETS, MRC_GRADES, MRC_LABELS, EMPTY_DIAGNOSIS, missingChartDiagnoses, withChart, validateForComplete } from "./assessment-form-model";
+import { BodyChart } from "./BodyChart";
+import { BodySummary } from "./BodySummary";
+import { describeParts, diagnosesFromChart, hasFinding, partsIn } from "@/lib/body-findings";
 import { BodyPartCombobox } from "./BodyPartCombobox";
 import { CreatableCombobox } from "./CreatableCombobox";
 import { canonicalActivity } from "@/lib/body-part";
-import { Field, DRow, PainSlider, MeasurementTable } from "./AssessmentFormParts";
+import { Field, DRow, MeasurementTable } from "./AssessmentFormParts";
 
 function RemoveBlock({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -65,20 +68,8 @@ export function ComplaintStep({ form, values, romArr, strengthArr, fnArr }: {
   return (
     <div className="space-y-5">
       <h2 className="text-base font-semibold">Physical assessment</h2>
-      <SectionCard title="Presenting complaint" icon="MessageSquareText">
-        <div className="space-y-4">
-          <Field label="Primary complaint">
-            <Textarea rows={5} placeholder="e.g. Persistent lower back pain radiating to the left buttock" {...form.register("primaryComplaint")} />
-          </Field>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Pain scale <span className="font-normal text-muted-foreground">(0–10)</span></p>
-            <div className="grid gap-4 xl:grid-cols-3 *:min-w-0">
-              <PainSlider label="Current pain" value={values.painCurrent} onChange={(v) => form.setValue("painCurrent", v)} />
-              <PainSlider label="Worst pain" value={values.painWorst} onChange={(v) => form.setValue("painWorst", v)} />
-              <PainSlider label="Lowest pain" value={values.painLowest} onChange={(v) => form.setValue("painLowest", v)} />
-            </div>
-          </div>
-        </div>
+      <SectionCard title="Body chart" icon="Accessibility">
+        <BodyChart findings={values.bodyFindings || []} onChange={(v) => form.setValue("bodyFindings", v, { shouldDirty: true })} />
       </SectionCard>
 
       <SectionCard title="Observations" icon="Eye">
@@ -358,19 +349,36 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
   const set = (i: number, key: keyof API.DiagnosisDraft, v: string | boolean) =>
     form.setValue(`diagnoses.${i}.${key}` as `diagnoses.${number}.title`, v as never, { shouldDirty: true });
   const setAwaiting = (v: boolean) => form.setValue("awaitingMedical", v, { shouldDirty: true });
+  const awaiting = values.awaitingMedical && rows.length === 0;
+  const suggested = locked ? [] : missingChartDiagnoses(values);
+  const onChart = new Set(diagnosesFromChart(values.bodyFindings || []).map((d) => d.title));
+  const assessed = (values.bodyFindings || []).filter(hasFinding);
+  const toggleDiagnosisPart = (i: number, part: string) => {
+    const covered = partsIn(rows[i].bodyPart, assessed);
+    const parts = assessed.map((f) => f.part).filter((p) => (p === part ? !covered.includes(p) : covered.includes(p)));
+    const next = describeParts(parts, assessed);
+    set(i, "bodyPart", next.bodyPart);
+    set(i, "affectedSide", next.affectedSide);
+    set(i, "severity", next.severity);
+  };
+  // the chart's diagnoses are opened together; a blank extra one can be added once they are all there
   const add = () => {
     setAwaiting(false);
-    dxArr.append({ ...EMPTY_DIAGNOSIS, bodyPart: values.bodyPart || "", affectedSide: values.affectedSide || "" });
+    dxArr.append(suggested.length ? suggested.slice(0, 10 - rows.length) : { ...EMPTY_DIAGNOSIS, bodyPart: values.bodyPart || "", affectedSide: values.affectedSide || "" });
   };
-  const awaiting = values.awaitingMedical && rows.length === 0;
 
   return (
     <SectionCard
       title="Diagnosis"
-      description="Each diagnosis becomes its own case — the treatment plan, sessions, reviews and discharge are all tracked against it."
+      description="Diagnoses are treated together as one case, with one plan and the same sessions, unless marked to be treated separately."
       icon="FileText"
       actions={locked || rows.length === 0 ? undefined : <Button size="sm" variant="outline" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>}
     >
+      {suggested.length && rows.length ? (
+        <p className="mb-4 rounded-lg border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          Still to add from the body chart: {suggested.map((d) => d.title || d.bodyPart).join("; ")}. Select <strong>Add diagnosis</strong>.
+        </p>
+      ) : null}
       {locked ? (
         <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
           This is a correction draft. Diagnoses stay with the original assessment — revise them from the Diagnoses tab.
@@ -406,16 +414,24 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
                     <AtomIcon name="Trash2" className="h-4 w-4" />Remove
                   </Button>
                 </div>
-                <Field label="Diagnosis title">
-                  <Input value={d.title} onChange={(e) => set(i, "title", e.target.value)} placeholder="e.g. Lumbar disc herniation with radiculopathy (L4-L5, left)" />
-                </Field>
-                <div className="grid gap-4 sm:grid-cols-2 *:min-w-0">
+                {/* titles taken from the chart read "parts: diagnosis" */}
+                {d.title.includes(": ") && !onChart.has(d.title) ? (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">This no longer matches the body chart. Edit or remove it.</p>
+                ) : null}
+                {/* with a body chart only the title and category are asked, side by side */}
+                <div className={cn("grid gap-4 *:min-w-0", assessed.length ? "md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "sm:grid-cols-2")}>
+                  <div className={assessed.length ? undefined : "sm:col-span-2"}>
+                    <Field label="Diagnosis title">
+                      <Input value={d.title} onChange={(e) => set(i, "title", e.target.value)} placeholder={d.bodyPart ? `Diagnosis for ${d.bodyPart}` : "e.g. Lumbar disc herniation with radiculopathy (L4-L5, left)"} />
+                    </Field>
+                  </div>
                   <Field label="Category">
                     <Select value={d.category || undefined} onValueChange={(v) => set(i, "category", v)}>
                       <SelectTrigger className="w-full"><SelectValue placeholder="Category…" /></SelectTrigger>
                       <SelectContent>{DIAGNOSIS_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{labelize(c)}</SelectItem>)}</SelectContent>
                     </Select>
                   </Field>
+                  {assessed.length ? null : (<>
                   <Field label="Body part">
                     <BodyPartCombobox value={d.bodyPart} onChange={(v) => set(i, "bodyPart", v)} />
                   </Field>
@@ -431,7 +447,35 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
                       <SelectContent>{SEVERITIES.map((x) => <SelectItem key={x} value={x}>{labelize(x)}</SelectItem>)}</SelectContent>
                     </Select>
                   </Field>
+                  </>)}
                 </div>
+                {assessed.length ? (
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-medium">Parts covered</p>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Parts covered">
+                      {assessed.map(({ part }) => {
+                        const on = partsIn(d.bodyPart, assessed).includes(part);
+                        return (
+                          <button
+                            key={part} type="button" aria-pressed={on} onClick={() => toggleDiagnosisPart(i, part)}
+                            className={cn("rounded-full border px-3 py-1 text-xs font-medium", on ? "border-navy-800 bg-navy-50 text-navy-800" : "text-muted-foreground hover:bg-muted/60")}
+                          >
+                            {part}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {[withChart(d, values).affectedSide, withChart(d, values).severity].filter((x) => x && x !== "N/A").map((x) => labelize(x)).join(" · ")}
+                    </p>
+                  </div>
+                ) : null}
+                {rows.length > 1 ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" className="h-4 w-4 accent-navy-800" checked={!!d.separate} onChange={(e) => set(i, "separate", e.target.checked)} />
+                    Treat separately, with its own plan, sessions and discharge
+                  </label>
+                ) : null}
                 <Field label="Medical assessment">
                   <Textarea rows={3} value={d.explanation} onChange={(e) => set(i, "explanation", e.target.value)} placeholder="Findings from the medical assessment, imaging, test results…" />
                 </Field>
@@ -445,6 +489,8 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
 }
 
 export function ReviewStep({ form, values, problem, goTo, complete }: { form: UseFormReturn<FormValues>; values: FormValues; problem: ReturnType<typeof validateForComplete>; goTo: (i: number) => void; complete: () => void }) {
+  // diagnoses on assessed parts are shown with them; only the rest are listed separately
+  const offChart = (values.diagnoses || []).map((d) => withChart(d, values)).filter((d) => !partsIn(d.bodyPart, values.bodyFindings || []).length);
   return (
     <SectionCard title="Review" description="Verify all captured information, then complete the assessment" icon="ListChecks">
       <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2 *:min-w-0">
@@ -465,24 +511,22 @@ export function ReviewStep({ form, values, problem, goTo, complete }: { form: Us
             <DRow label="Weight / Height" value={[values.weightKg ? `${values.weightKg} kg` : "", values.heightCm ? `${values.heightCm} cm` : ""].filter(Boolean).join(" · ")} />
           </DetailGrid>
         </div>
-        <div>
-          <h4 className="mb-2 text-sm font-semibold">Presenting complaint</h4>
-          <DetailGrid cols={1}>
-            <DRow label="Primary complaint" value={values.primaryComplaint} />
-          </DetailGrid>
-        </div>
-        <div>
-          <h4 className="mb-2 text-sm font-semibold">Pain scale</h4>
-          <DetailGrid cols={3}>
-            <DRow label="Current" value={values.painCurrent !== undefined ? `${values.painCurrent}/10` : ""} />
-            <DRow label="Worst" value={values.painWorst !== undefined ? `${values.painWorst}/10` : ""} />
-            <DRow label="Lowest" value={values.painLowest !== undefined ? `${values.painLowest}/10` : ""} />
-          </DetailGrid>
-        </div>
+        {!values.bodyFindings?.length && values.primaryComplaint ? (
+          <div>
+            <h4 className="mb-2 text-sm font-semibold">Presenting complaint</h4>
+            <p className="whitespace-pre-wrap text-sm">{values.primaryComplaint}</p>
+          </div>
+        ) : null}
         {values.observation?.trim() ? (
           <div>
             <h4 className="mb-2 text-sm font-semibold">Observations</h4>
             <p className="whitespace-pre-wrap text-sm">{values.observation}</p>
+          </div>
+        ) : null}
+        {values.bodyFindings?.length ? (
+          <div className="xl:col-span-2">
+            <h4 className="mb-2 text-sm font-semibold">Body chart — {values.bodyFindings.length} assessed</h4>
+            <BodySummary findings={values.bodyFindings.filter(hasFinding)} diagnoses={(values.diagnoses || []).map((d) => withChart(d, values))} />
           </div>
         ) : null}
         {(values.rom?.length || 0) + (values.strength?.length || 0) > 0 ? (
@@ -514,16 +558,18 @@ export function ReviewStep({ form, values, problem, goTo, complete }: { form: Us
             ]} />
           </div>
         ) : null}
+        {values.bodyFindings?.length && !offChart.length ? null : (
         <div>
-          <h4 className="mb-2 text-sm font-semibold">Diagnoses — {values.diagnoses?.length || 0}</h4>
-          {(values.diagnoses?.length || 0) > 0 ? (
-            <MeasurementTable rows={values.diagnoses || []} columns={[
+          <h4 className="mb-2 text-sm font-semibold">{values.bodyFindings?.length ? "Other diagnoses" : "Diagnoses"} — {offChart.length}</h4>
+          {offChart.length > 0 ? (
+            <MeasurementTable rows={offChart} columns={[
               ["Diagnosis", (r) => r.title || "—"], ["Category", (r) => (r.category ? labelize(r.category) : "—")],
               ["Body part", (r) => [r.bodyPart, r.affectedSide ? labelize(r.affectedSide) : ""].filter(Boolean).join(" · ") || "—"],
               ["Severity", (r) => (r.severity ? labelize(r.severity) : "—")],
             ]} />
           ) : <p className="text-sm text-muted-foreground">{values.awaitingMedical ? "Awaiting medical assessment." : "None added yet."}</p>}
         </div>
+        )}
         <div className="space-y-4 border-t pt-4 xl:col-span-2">
           <Field label="Precautions">
             <Textarea rows={2} placeholder="e.g. Avoid heavy lifting; stop if pain goes above 6/10" {...form.register("precautions")} />

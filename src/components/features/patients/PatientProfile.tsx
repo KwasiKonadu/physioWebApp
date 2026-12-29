@@ -247,7 +247,7 @@ export default function PatientProfile({ patientId, onBack }: Props) {
         {showBilling ? <BillingTab bundle={bundle} name={name} navigate={navigate} patient={patient} patientId={patientId} canBill={canBill} canManagePatients={canManagePatients} removeInsurance={removeInsurance} setInsuranceDialog={setInsuranceDialog} onChangeArrangement={() => setEditOpen(true)} /> : null}
 
         {/* ============ MEDICAL HISTORY ============ */}
-        {showHistory ? <HistoryTab bundle={bundle} canManagePatients={canManagePatients} historyByType={historyByType} historyDraft={historyDraft} name={name} patchMutation={patchMutation} patient={patient} saveHistory={saveHistory} setHistoryDraft={setHistoryDraft} startHistoryEdit={startHistoryEdit} /> : null}
+        {showHistory ? <HistoryTab canViewClinical={canViewClinical} bundle={bundle} canManagePatients={canManagePatients} historyByType={historyByType} historyDraft={historyDraft} name={name} patchMutation={patchMutation} patient={patient} saveHistory={saveHistory} setHistoryDraft={setHistoryDraft} startHistoryEdit={startHistoryEdit} /> : null}
       </Tabs>
 
       <BookingDialog

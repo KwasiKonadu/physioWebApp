@@ -5,6 +5,8 @@ import { z } from "zod";
 import { db, ApiError, getSetting } from "@/server/api-exports";
 import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { canonicalBodyPart } from "@/lib/body-part";
+import { combineConditions } from "@/lib/conditions";
+import { bodyFindingSchema, parseBodyFindings } from "@/lib/body-findings";
 import { missingVitals } from "@/lib/assessment-vitals";
 
 // ---- Normalizers (SQLite: trim, empty strings -> null) ----
@@ -27,12 +29,15 @@ export function clampInt(v: unknown, min: number, max: number): number | null {
 /** A diagnosis entered inside the assessment form. `id` is present when it already exists (draft re-save). */
 export const diagnosisInputSchema = z.object({
   id: z.string().optional(),
-  title: z.string().trim().min(2, "Diagnosis title is required"),
-  category: z.string().min(1, "Diagnosis category is required"),
+  // a draft may be unfinished; completing checks both
+  title: z.string().trim(),
+  category: z.string(),
   bodyPart: z.string().nullish(),
   affectedSide: z.string().nullish(),
   severity: z.string().nullish(),
   explanation: z.string().nullish(),
+  // gets its own case (plan, sessions, discharge) instead of joining the others
+  separate: z.boolean().optional(),
 });
 export type DiagnosisInput = z.infer<typeof diagnosisInputSchema>;
 
@@ -86,6 +91,8 @@ export const assessmentInputSchema = z.object({
   precautions: z.string().nullish(),
   additionalNotes: z.string().nullish(),
   therapistSignature: z.string().nullish(),
+  // Body chart: one entry per body part
+  bodyFindings: z.array(bodyFindingSchema).max(40).optional(),
   // Nested measurement rows
   rom: z.array(z.object({
     bodyPart: z.string().min(1, "ROM: body part is required"),
@@ -147,6 +154,8 @@ export function assessmentFields(b: Partial<AssessmentInput>, partial: boolean):
   for (const f of PAIN_FIELDS) set(f, clampInt(src[f], 0, 10));
   for (const f of VITAL_INT_FIELDS) set(f, clampInt(src[f], 0, 999));
   for (const f of VITAL_FLOAT_FIELDS) set(f, num(src[f]));
+  // a correction draft passes on the stored JSON as it is
+  set("bodyFindings", typeof src.bodyFindings === "string" ? src.bodyFindings : JSON.stringify(src.bodyFindings ?? []));
   return out;
 }
 
@@ -183,7 +192,7 @@ export function functionalRows(rows: AssessmentInput["functional"]) {
 
 // ---- Diagnoses created inside the assessment form ----
 function validateDiagnosisEnums(d: DiagnosisInput) {
-  if (!(DIAGNOSIS_CATEGORIES as readonly string[]).includes(d.category)) {
+  if (d.category && !(DIAGNOSIS_CATEGORIES as readonly string[]).includes(d.category)) {
     throw new ApiError(400, `Invalid diagnosis category — expected one of: ${DIAGNOSIS_CATEGORIES.join(", ")}`);
   }
   if (d.severity && !(SEVERITIES as readonly string[]).includes(d.severity)) {
@@ -222,7 +231,7 @@ export async function syncAssessmentDiagnosesTx(
   diagnoses.forEach(validateDiagnosisEnums);
   const cleaned = diagnoses.map((d) => ({
     title: d.title.trim(), category: d.category, bodyPart: str(d.bodyPart), affectedSide: str(d.affectedSide),
-    severity: str(d.severity), explanation: str(d.explanation),
+    severity: str(d.severity), explanation: str(d.explanation), ...(d.separate ? { separate: true } : {}),
   }));
   await tx.assessment.update({ where: { id: a.id }, data: { draftDiagnoses: JSON.stringify(cleaned) } });
 }
@@ -250,16 +259,25 @@ export async function completeAssessmentTx(tx: Prisma.TransactionClient, assessm
   const created: string[] = [];
   for (const d of drafts) {
     validateDiagnosisEnums(d);
+    if (d.title.trim().length < 2 || !d.category) throw new ApiError(400, "Every diagnosis needs a title and a category");
+  }
+  const conditions = drafts.map((d) => ({
+    title: d.title.trim(), category: d.category,
+    bodyPart: str(d.bodyPart) ?? a.bodyPart ?? null, affectedSide: str(d.affectedSide) ?? a.affectedSide ?? null,
+    severity: str(d.severity), explanation: str(d.explanation),
+  }));
+  // one case for everything treated together, plus one for each marked to be treated separately
+  const together = conditions.filter((_, i) => !drafts[i].separate);
+  const cases = [...(together.length ? [together] : []), ...conditions.filter((_, i) => drafts[i].separate).map((c) => [c])];
+  for (const list of cases) {
+    const combined = combineConditions(list);
     await tx.diagnosis.create({
       data: {
-        clinicId: a.clinicId, patientId: a.patientId, assessmentId: a.id,
-        title: d.title.trim(), category: d.category,
-        bodyPart: str(d.bodyPart) ?? a.bodyPart ?? null, affectedSide: str(d.affectedSide) ?? a.affectedSide ?? null,
-        severity: str(d.severity), explanation: str(d.explanation),
+        clinicId: a.clinicId, patientId: a.patientId, assessmentId: a.id, ...combined,
         diagnosisDate: new Date(), therapistId: a.therapistId, reviewThreshold: threshold, status: "AWAITING_PLAN",
       },
     });
-    created.push(d.title.trim());
+    created.push(combined.title);
   }
   await tx.assessment.update({ where: { id: assessmentId }, data: { status: "COMPLETED", completedAt: new Date(), draftDiagnoses: "[]", awaitingMedical: false } });
   // a correction replaces the record it corrects: its diagnoses move to the corrected version
@@ -320,5 +338,5 @@ export async function assessmentDetail(id: string, clinicId: string) {
   });
   const diagnoses = a.diagnoses.map(({ therapist: t, ...d }) => ({ ...d, therapistName: `${t.firstName} ${t.lastName}` }));
   const payment = (await paymentFor(clinicId, { assessments: [a.id] })).get(a.id) ?? null;
-  return { ...a, diagnoses: shapeDiagnoses({ ...a, diagnoses }), therapist, payment };
+  return { ...a, bodyFindings: parseBodyFindings(a.bodyFindings), diagnoses: shapeDiagnoses({ ...a, diagnoses }), therapist, payment };
 }

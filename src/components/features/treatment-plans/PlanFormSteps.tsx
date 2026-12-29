@@ -23,7 +23,29 @@ import { Field } from "@/components/molecules/field";
 
 type Form = UseFormReturn<FormValues>;
 
-export function ObjectivesStep({ form, fields, onAdd, onRemove }: { form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void }) {
+/** Which of the case's diagnoses a row is for; only asked when there is more than one. */
+function ConditionField({ form, name, conditions }: { form: Form; name: string; conditions: string[] }) {
+  if (conditions.length < 2) return null;
+  return (
+    <Field label="For diagnosis" className="sm:col-span-12">
+      <Controller
+        control={form.control}
+        name={name as never}
+        render={({ field }) => (
+          <Select value={field.value || "all"} onValueChange={(v) => field.onChange(v === "all" ? "" : v)}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All diagnoses</SelectItem>
+              {conditions.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+      />
+    </Field>
+  );
+}
+
+export function ObjectivesStep({ conditions, form, fields, onAdd, onRemove }: { conditions: string[]; form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void }) {
   const goals = useWatch({ control: form.control, name: "objectives" });
   const rows = useCollapsibleRows({ fields, names: () => (form.getValues("objectives") || []).map((g) => g.description), onAdd, onRemove });
 
@@ -43,6 +65,7 @@ export function ObjectivesStep({ form, fields, onAdd, onRemove }: { form: Form; 
                 <CollapsedRow
                   key={field.id} index={idx} label="Goal" name={goal?.description?.trim()}
                   summary={[
+                    goal?.condition || null,
                     goal?.target ? `Target: ${goal.target}` : null,
                     goal?.timeline ? `Timeline: ${goal.timeline}` : null,
                     goal?.priority ? `${labelize(goal.priority)} priority` : null,
@@ -54,6 +77,7 @@ export function ObjectivesStep({ form, fields, onAdd, onRemove }: { form: Form; 
             return (
             <RowShell key={field.id} index={idx} label="Goal" onRemove={() => rows.remove(idx)}>
               <div className="grid gap-3 sm:grid-cols-12 *:min-w-0">
+                <ConditionField form={form} name={`objectives.${idx}.condition`} conditions={conditions} />
                 <Field label={<>Goal name <span className="text-rose-500">*</span></>} className="sm:col-span-12">
                   <Input placeholder="e.g. Reduce lower back pain" {...form.register(`objectives.${idx}.description` as never)} />
                   <ErrText form={form} name={`objectives.${idx}.description`} />
@@ -93,7 +117,7 @@ export function ObjectivesStep({ form, fields, onAdd, onRemove }: { form: Form; 
   );
 }
 
-export function InterventionsStep({ form, fields, onAdd, onRemove }: { form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void }) {
+export function InterventionsStep({ conditions, form, fields, onAdd, onRemove }: { conditions: string[]; form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void }) {
   const items = useWatch({ control: form.control, name: "interventions" });
   const rows = useCollapsibleRows({ fields, names: () => (form.getValues("interventions") || []).map((i) => i.name), onAdd, onRemove });
 
@@ -111,7 +135,7 @@ export function InterventionsStep({ form, fields, onAdd, onRemove }: { form: For
               return (
                 <CollapsedRow
                   key={field.id} index={idx} label="Intervention" name={item?.name?.trim()}
-                  summary={[item?.targetArea, item?.frequency, item?.duration, item?.intensity].filter(Boolean).join(" · ")}
+                  summary={[item?.condition, item?.targetArea, item?.frequency, item?.duration, item?.intensity].filter(Boolean).join(" · ")}
                   onEdit={() => rows.open(idx)} onRemove={() => rows.remove(idx)}
                 />
               );
@@ -119,6 +143,7 @@ export function InterventionsStep({ form, fields, onAdd, onRemove }: { form: For
             return (
             <RowShell key={field.id} index={idx} label="Intervention" onRemove={() => rows.remove(idx)}>
               <div className="grid gap-3 sm:grid-cols-12 *:min-w-0">
+                <ConditionField form={form} name={`interventions.${idx}.condition`} conditions={conditions} />
                 <Field label={<>Intervention name <span className="text-rose-500">*</span></>} className="sm:col-span-6">
                   <Controller
                     control={form.control}

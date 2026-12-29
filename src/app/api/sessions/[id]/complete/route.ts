@@ -1,5 +1,6 @@
 // ============ API: Therapy session completion (transactional: status + diagnosis counters + review flag + package deduction) ============
 import { z } from "zod";
+import { bodyFindingSchema } from "@/lib/body-findings";
 import { PERMS } from "@/lib/constants";
 import {
   db, route, json, parseBody, ApiError, completeTherapySessionTx,
@@ -17,6 +18,7 @@ const completeSchema = z.object({
     unit: z.string().trim().max(20).nullish(),
   })).max(40).optional(),
   patientResponse: z.string().max(2000).nullish(),
+  bodyFindings: z.array(bodyFindingSchema).max(40).optional(),
   observations: z.string().max(4000).nullish(),
   notes: z.string().max(4000).nullish(),
   durationMin: z.number().int().min(1).max(600).nullish(),
@@ -34,6 +36,8 @@ const detailInclude = {
       id: true,
       title: true,
       status: true,
+      awaitingMedical: true,
+      holdHistory: true,
       diagnosisDate: true,
       sessionsSinceReview: true,
       reviewThreshold: true,
@@ -60,6 +64,10 @@ export const POST = route(async (req, ctx) => {
   if (existing.status === "COMPLETED") throw new ApiError(409, "Session is already completed");
   if (existing.status === "CANCELLED" || existing.status === "NO_SHOW") {
     throw new ApiError(409, "Cannot complete a cancelled/no-show session");
+  }
+
+  if (await db.diagnosis.findFirst({ where: { id: existing.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
+    throw new ApiError(409, "Treatment is paused until the medical assessment is received");
   }
 
   if (body.therapistId && body.therapistId !== existing.therapistId) {
@@ -92,6 +100,7 @@ export const POST = route(async (req, ctx) => {
   if (body.therapistId) updates.therapistId = body.therapistId;
   if ("painLevel" in body) updates.painLevel = body.painLevel;
   if ("painLevelEnd" in body) updates.painLevelEnd = body.painLevelEnd;
+  if (body.bodyFindings) updates.bodyFindings = JSON.stringify(body.bodyFindings);
   if ("patientResponse" in body) updates.patientResponse = body.patientResponse?.trim() || null;
   if ("observations" in body) updates.observations = body.observations?.trim() || null;
   if ("notes" in body) updates.notes = body.notes?.trim() || null;

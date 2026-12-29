@@ -389,6 +389,8 @@ model Assessment {
   draftDiagnoses        String    @default("[]")
   // a draft parked until the medical assessment (and with it the diagnosis) is in
   awaitingMedical       Boolean   @default(false)
+  // JSON: findings per body part marked on the body chart
+  bodyFindings          String    @default("[]")
   therapistId           String
   assessmentDate        DateTime  @default(now())
   status                String    @default("DRAFT")
@@ -507,6 +509,10 @@ model Diagnosis {
   severity               String? // MILD | MODERATE | SEVERE
   explanation            String?
   provisional            Boolean   @default(false)
+  // JSON: the separate diagnoses treated together in this case ([] when there is only one)
+  conditions             String    @default("[]")
+  // on hold until a medical assessment is received
+  awaitingMedical        Boolean   @default(false)
   diagnosisDate          DateTime  @default(now())
   therapistId            String
   branchId               String?
@@ -592,6 +598,7 @@ model PlanObjective {
   expectedDate DateTime?
   status       String    @default("PENDING") // PENDING | IN_PROGRESS | ACHIEVED | NOT_ACHIEVED | NLA
   notes        String?
+  condition    String? // which of the case's diagnoses it is for; null = all
 
   plan TreatmentPlan @relation(fields: [planId], references: [id])
 
@@ -624,6 +631,7 @@ model PlanIntervention {
   notes        String?
   targetArea   String?
   intensity    String?
+  condition    String? // which of the case's diagnoses it is for; null = all
 
   plan TreatmentPlan @relation(fields: [planId], references: [id])
 
@@ -679,6 +687,8 @@ model TherapySession {
   observations       String?
   notes              String?
   therapistSignature String?
+  // JSON: body chart updates recorded in this session
+  bodyFindings       String    @default("[]")
   completedAt        DateTime?
   autoScheduled      Boolean   @default(false) // created by the course, not by a person
   createdAt          DateTime  @default(now())

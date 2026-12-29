@@ -114,7 +114,7 @@ export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, 
                 <SelectTrigger className="w-37.5"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All statuses</SelectItem>
-                  {["IN_PROGRESS", "COMPLETED", "ON_HOLD", "DISCHARGED", "DISCONTINUED"].map((s) => (
+                  {["IN_PROGRESS", "COMPLETED", "ON_HOLD", "AWAITING_MEDICAL", "DISCHARGED", "DISCONTINUED"].map((s) => (
                     <SelectItem key={s} value={s}>{labelize(s)}</SelectItem>
                   ))}
                 </SelectContent>

@@ -13,6 +13,7 @@ export const objectiveRowSchema = z.object({
   target: z.string(),
   timeline: z.string(),
   priority: z.string(),
+  condition: z.string(),
 });
 export const interventionRowSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -21,6 +22,7 @@ export const interventionRowSchema = z.object({
   duration: z.string(),
   intensity: z.string(),
   instructions: z.string(),
+  condition: z.string(),
 });
 
 export const buildSchema = (mode: "create" | "edit" | "revise") =>
@@ -46,8 +48,8 @@ export const buildSchema = (mode: "create" | "edit" | "revise") =>
 
 export type FormValues = z.infer<ReturnType<typeof buildSchema>>;
 
-export const emptyObjective = { description: "", target: "", timeline: "", priority: "" };
-export const emptyIntervention = { name: "", targetArea: "", frequency: "", duration: "", intensity: "", instructions: "" };
+export const emptyObjective = { description: "", target: "", timeline: "", priority: "", condition: "" };
+export const emptyIntervention = { name: "", targetArea: "", frequency: "", duration: "", intensity: "", instructions: "", condition: "" };
 
 export function intOrNull(v: string): number | null {
   const n = parseInt(v, 10);

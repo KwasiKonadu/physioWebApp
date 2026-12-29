@@ -9,9 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { SessionDetail, PackageTx } from "./session-form";
 import { VitalsSummary } from "./VitalsSummary";
+import { groupFindings, parseBodyFindings } from "@/lib/body-findings";
 
 // ---- Read-only components ----
 export function ReadOnlyDocumentation({ session, aside, hasAside }: { session: SessionDetail; aside: React.ReactNode; hasAside: boolean }) {
+  const body = parseBodyFindings(session.bodyFindings);
   return (
     <div className={hasAside ? "split-grid" : "grid gap-4 *:min-w-0"}>
       <div className="flex min-w-0 flex-col gap-4">
@@ -31,6 +33,20 @@ export function ReadOnlyDocumentation({ session, aside, hasAside }: { session: S
           ]}
         />
       </SectionCard>
+
+      {body.length ? (
+        <SectionCard title="Body chart update" icon="Accessibility" description={`Recorded ${formatDateTime(session.completedAt ?? session.date)}`}>
+          <ul className="space-y-2">
+            {groupFindings(body).map((f) => (
+              <li key={f.label} className="rounded-md border px-3 py-2 text-sm">
+                <p className="font-medium">{f.label}</p>
+                <p>{[f.resolved ? "Resolved" : "", f.diagnosis, f.pain != null ? `Pain ${f.pain}/10` : "", f.signs.join(", ")].filter(Boolean).join(" · ")}</p>
+                {f.notes ? <p className="whitespace-pre-wrap text-muted-foreground">{f.notes}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+      ) : null}
 
       <SectionCard title="Clinical record" icon="Stethoscope" className="flex-1">
         <div className="mb-4 border-b pb-4">

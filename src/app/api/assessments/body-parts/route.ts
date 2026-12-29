@@ -16,7 +16,8 @@ export const GET = route(async (req) => {
   const std = new Set((BODY_PARTS as readonly string[]).map((b) => b.toLowerCase()));
   // normalise stored values; "Head" and "HEAD" stay separate, spacing/odd-case variants merge
   const items = [...new Set(rows.map((r) => canonicalBodyPart(r.bodyPart || "")))]
-    .filter((b) => b && !std.has(b.toLowerCase()))
+    // names filled in from the body chart (sided or combined) are not offered as custom body parts
+    .filter((b) => b && !std.has(b.toLowerCase()) && !/^(left|right) |,| and /i.test(b))
     .sort((a, b) => a.localeCompare(b));
   return json({ items });
 });

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AssessmentDiagnoses } from "./AssessmentDiagnoses";
 import { NextStep } from "@/components/molecules/next-step";
+import { groupFindings } from "@/lib/body-findings";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -151,16 +152,16 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
 
       {/* ---------- key figures ---------- */}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Pain — current" value={detail.painCurrent != null ? `${detail.painCurrent}/10` : "—"} icon="Activity" tone="rose" />
-        <StatCard label="Pain — worst" value={detail.painWorst != null ? `${detail.painWorst}/10` : "—"} icon="Flame" tone="amber" />
-        <StatCard label="Pain — lowest" value={detail.painLowest != null ? `${detail.painLowest}/10` : "—"} icon="Snowflake" tone="sky" />
+        <StatCard label={detail.bodyFindings?.length ? "Pain — highest" : "Pain — current"} value={detail.painCurrent != null ? `${detail.painCurrent}/10` : "—"} icon="Activity" tone="rose" />
+        {detail.bodyFindings?.length ? null : <><StatCard label="Pain — worst" value={detail.painWorst != null ? `${detail.painWorst}/10` : "—"} icon="Flame" tone="amber" />
+        <StatCard label="Pain — lowest" value={detail.painLowest != null ? `${detail.painLowest}/10` : "—"} icon="Snowflake" tone="sky" /></>}
         <StatCard label="Measurements" value={rom.length + strength.length + functional.length} icon="Ruler" tone="teal" hint={`${rom.length} ROM · ${strength.length} strength · ${functional.length} functional`} />
       </div>
 
       <div className="split-grid">
         {/* ---------- left: narrative + examination ---------- */}
         <div className="flex min-w-0 flex-col gap-4">
-          <SectionCard title="Presenting complaint" icon="MessageSquareText">
+          {detail.bodyFindings?.length ? null : <SectionCard title="Presenting complaint" icon="MessageSquareText">
             <DetailGrid cols={2}>
               <DRow label="Primary complaint" value={detail.primaryComplaint} />
               {/* fields no longer collected: shown only where an older record has them */}
@@ -176,11 +177,22 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
                 ["Additional history", detail.additionalHistory],
               ] as const).map(([label, value]) => (value ? <DRow key={label} label={label} value={value} /> : null))}
             </DetailGrid>
-          </SectionCard>
+          </SectionCard>}
 
           {detail.observation ? (
             <SectionCard title="Observations" icon="Eye">
               <p className="whitespace-pre-wrap text-sm">{detail.observation}</p>
+            </SectionCard>
+          ) : null}
+
+          {detail.bodyFindings?.length ? (
+            <SectionCard title="Body chart" icon="Accessibility">
+              <div className="overflow-hidden rounded-lg border">
+                <MeasurementTable rows={groupFindings(detail.bodyFindings)} columns={[
+                  ["Part", (r) => r.label], ["Possible diagnosis", (r) => r.diagnosis || "—"], ["Pain", (r) => (r.pain != null ? `${r.pain}/10` : "—")],
+                  ["Signs", (r) => r.signs.join(", ") || "—"], ["Assessment", (r) => r.notes || "—"],
+                ]} />
+              </div>
             </SectionCard>
           ) : null}
 

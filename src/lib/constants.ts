@@ -170,7 +170,7 @@ export const STATUS_TONE: Record<string, "neutral" | "info" | "success" | "warni
   PLANNED: "info", IN_PROGRESS: "teal",
   // diagnoses / patients
   AWAITING_ASSESSMENT: "warning", ASSESSMENT_IN_PROGRESS: "info", AWAITING_PLAN: "warning",
-  ACTIVE_TREATMENT: "success", ON_HOLD: "warning", UNDER_REVIEW: "info",
+  ACTIVE_TREATMENT: "success", ON_HOLD: "warning", AWAITING_MEDICAL: "warning", UNDER_REVIEW: "info",
   DISCHARGED: "neutral", DISCONTINUED: "danger", IN_TREATMENT: "success",
   // billing
   UNPAID: "danger", PARTIAL: "warning", PAID: "success", DRAFT: "neutral", ACTIVE: "success",

@@ -34,6 +34,9 @@ import { SessionVitalsEditor } from "./SessionVitalsEditor";
 import { VitalsSummary } from "./VitalsSummary";
 import { useTherapists } from "./session-list-shared";
 import { celebrate } from "@/components/ui/success-popup";
+import { BodyChart } from "../assessments/BodyChart";
+import { useBodyHistory } from "../assessments/assessments-api";
+import { currentByPart } from "@/lib/body-findings";
 
 // ---- Editable documentation form (remounted per session via key) ----
 export function SessionEditForm({ session, plannedInterventions, onBack, onReviewDue, aside, hasAside, leaveRef, actionsEl }: {
@@ -78,6 +81,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["session", session.id] });
     qc.invalidateQueries({ queryKey: ["sessions"] });
+    qc.invalidateQueries({ queryKey: ["patients", "body-history"] });
     qc.invalidateQueries({ queryKey: ["package-balance"] });
   };
 
@@ -162,6 +166,11 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
   };
 
   const busy = saveMutation.isPending || completeMutation.isPending;
+  const paused = session.diagnosis.status === "ON_HOLD" && session.diagnosis.awaitingMedical;
+
+  const bodyFindings = useWatch({ control: form.control, name: "bodyFindings" });
+  const bodyHistory = useBodyHistory(session.patientId);
+  const previousBody = currentByPart((bodyHistory.data ?? []).filter((r) => r.id !== session.id));
 
   // ---- unsaved-changes protection (breadcrumb, sidebar, tab close) ----
   const dirty = form.formState.isDirty;
@@ -184,6 +193,10 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
 
   return (
     <>
+      <SectionCard title="Body chart update" icon="Accessibility" description="Optional. Select a part to record how it is today." className="mb-4">
+        <BodyChart findings={bodyFindings} previous={previousBody} onChange={(v) => form.setValue("bodyFindings", v, { shouldDirty: true })} />
+      </SectionCard>
+
       <div className={hasAside ? "split-grid" : "grid gap-4 *:min-w-0"}>
         <div className="flex min-w-0 flex-col gap-4">
       <SectionCard
@@ -211,7 +224,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
               // planned rows come first, in the plan's order
               const item = plannedInterventions[index];
               const name = item ? plannedName(item, plannedInterventions) : f.customName || f.preset;
-              const guide = [item?.targetArea, item?.frequency, item?.duration, item?.intensity].filter(Boolean).join(" · ");
+              const guide = [item?.condition, item?.targetArea, item?.frequency, item?.duration, item?.intensity].filter(Boolean).join(" · ");
               return (
                 <div key={f.id} className="space-y-2 rounded-md border bg-muted/20 p-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -395,11 +408,11 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
         </AlertDialog>
 
         {session.status === "PLANNED" ? (
-          <Button size="sm" onClick={() => openVitals(setStartOpen)} disabled={busy}>
+          <Button size="sm" onClick={() => openVitals(setStartOpen)} disabled={busy || paused}>
             <AtomIcon name="Play" className="h-4 w-4" /> Start session
           </Button>
         ) : (
-          <Button size="sm" onClick={() => openVitals(setCompleteOpen)} disabled={busy}>
+          <Button size="sm" onClick={() => openVitals(setCompleteOpen)} disabled={busy || paused}>
             <AtomIcon name={completeMutation.isPending ? "Loader2" : "CheckCircle2"} className={cn("h-4 w-4", completeMutation.isPending && "animate-spin")} />
             Complete session
           </Button>

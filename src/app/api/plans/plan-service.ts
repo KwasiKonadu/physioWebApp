@@ -22,6 +22,7 @@ export interface ObjectiveInput {
   expectedDate?: Date | null;
   status?: string | null;
   notes?: string | null;
+  condition?: string | null;
 }
 
 export interface InterventionInput {
@@ -33,6 +34,7 @@ export interface InterventionInput {
   notes?: string | null;
   targetArea?: string | null;
   intensity?: string | null;
+  condition?: string | null;
 }
 
 export interface ScheduleInput {
@@ -104,6 +106,7 @@ export async function createPlanChildrenTx(tx: Tx, planId: string, opts: {
         expectedDate: o.expectedDate ?? null,
         status: o.status || "PENDING",
         notes: o.notes ?? null,
+        condition: o.condition ?? null,
       },
     });
   }
@@ -120,6 +123,7 @@ export async function createPlanChildrenTx(tx: Tx, planId: string, opts: {
         notes: iv.notes ?? null,
         targetArea: iv.targetArea ?? null,
         intensity: iv.intensity ?? null,
+        condition: iv.condition ?? null,
       },
     });
   }
@@ -212,7 +216,7 @@ export async function activatePlanTx(tx: Tx, opts: { planId: string; clinicId: s
 const patientSelect = { id: true, patientCode: true, firstName: true, lastName: true, currentStatus: true } as const;
 const therapistSelect = { id: true, staffCode: true, firstName: true, lastName: true, jobTitle: true } as const;
 const diagnosisSelect = {
-  id: true, title: true, status: true, category: true, bodyPart: true, affectedSide: true, severity: true, diagnosisDate: true,
+  id: true, title: true, conditions: true, status: true, category: true, bodyPart: true, affectedSide: true, severity: true, diagnosisDate: true,
   totalCompletedSessions: true, sessionsSinceReview: true, reviewThreshold: true, reviewDue: true,
   patient: { select: patientSelect },
   therapist: { select: therapistSelect },
