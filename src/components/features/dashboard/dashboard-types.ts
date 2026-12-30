@@ -1,12 +1,17 @@
 // Dashboard: API payload type and date-range option.
 import type { TrendPoint } from "./dashboard-viz";
 
-export interface DashboardData {
+/** ?part=summary: the headline cards */
+export interface DashboardSummary {
   metrics: {
     totalPatients: number; newPatients: number; activeDiagnoses: number; todaysAppointments: number;
     completedSessions: number; reviewsDue: number; outstandingInvoices: number;
     outstandingAmountCents: number; revenueCollectedCents: number;
   };
+}
+
+/** the rest of the page */
+export interface DashboardData {
   /** null when the user may not view inventory */
   inventory: {
     salesCents: number; salesCount: number; stockValueCents: number; lowStock: number; outOfStock: number;

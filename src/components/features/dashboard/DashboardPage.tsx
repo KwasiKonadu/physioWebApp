@@ -9,7 +9,7 @@ import { StatCard } from "@/components/molecules/stat-card";
 import { DONUT_COLORS } from "../reports/donut-colors";
 import { PERMS } from "@/lib/constants";
 import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
-import type { DashboardData, Range } from "./dashboard-types";
+import type { DashboardData, DashboardSummary, Range } from "./dashboard-types";
 import { DashboardRangeBar } from "./DashboardRangeBar";
 import { DashboardLeftColumn } from "./DashboardLeftColumn";
 import { DashboardMiddleColumn } from "./DashboardMiddleColumn";
@@ -40,12 +40,18 @@ export default function DashboardPage() {
     ? `range=custom&from=${customFrom.toISOString()}&to=${customTo.toISOString()}`
     : `range=${range}`;
 
+  const rangeKey = [range, customFrom?.toISOString(), customTo?.toISOString()];
+  const summary = useQuery({
+    queryKey: ["dashboard", "summary", ...rangeKey],
+    queryFn: () => apiFetch<DashboardSummary>(`/api/dashboard?part=summary&${queryString}`),
+  });
   const { data, isLoading } = useQuery({
-    queryKey: ["dashboard", range, customFrom?.toISOString(), customTo?.toISOString()],
+    queryKey: ["dashboard", "details", ...rangeKey],
     queryFn: () => apiFetch<DashboardData>(`/api/dashboard?${queryString}`),
+    meta: { background: true }, // the page splash does not wait for this one
   });
 
-  const m = data?.metrics;
+  const m = summary.data?.metrics;
   const trend = data?.charts.trend || [];
   const windowDays = data?.charts.windowDays ?? 7;
   const windowLabel = range === "custom" ? "Selected range" : `Last ${windowDays} days`;
@@ -78,13 +84,13 @@ export default function DashboardPage() {
 
       {/* Summary metrics */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-        <StatCard label="Patients" value={m?.totalPatients ?? 0} icon="Users" tone="navy" loading={isLoading} hint={`+${m?.newPatients ?? 0} new`} onClick={() => navigate("patients")} />
-        <StatCard label="Active diagnoses" value={m?.activeDiagnoses ?? 0} icon="GitBranch" tone="teal" loading={isLoading} onClick={() => navigate("patients")} />
-        <StatCard label="Appts today" value={m?.todaysAppointments ?? 0} icon="CalendarDays" tone="sky" loading={isLoading} onClick={() => navigate("appointments")} />
-        <StatCard label="Sessions done" value={m?.completedSessions ?? 0} icon="Activity" tone="emerald" loading={isLoading} hint="in period" onClick={() => navigate("therapy-sessions")} />
-        <StatCard label="Reviews due" value={m?.reviewsDue ?? 0} icon="TrendingUp" tone="amber" loading={isLoading} onClick={() => navigate("progress-reviews")} />
-        <StatCard label="Open invoices" value={m?.outstandingInvoices ?? 0} icon="Receipt" tone="rose" loading={isLoading} hint={m ? formatMoney(m.outstandingAmountCents) : undefined} onClick={() => navigate("billing", { focusTab: "invoices" })} />
-        <StatCard label="Revenue" value={m ? formatMoney(m.revenueCollectedCents) : "—"} icon="Wallet" tone="teal" loading={isLoading} hint="in period" onClick={() => navigate("billing")} />
+        <StatCard label="Patients" value={m?.totalPatients ?? 0} icon="Users" tone="navy" loading={summary.isLoading} hint={`+${m?.newPatients ?? 0} new`} onClick={() => navigate("patients")} />
+        <StatCard label="Active diagnoses" value={m?.activeDiagnoses ?? 0} icon="GitBranch" tone="teal" loading={summary.isLoading} onClick={() => navigate("patients")} />
+        <StatCard label="Appts today" value={m?.todaysAppointments ?? 0} icon="CalendarDays" tone="sky" loading={summary.isLoading} onClick={() => navigate("appointments")} />
+        <StatCard label="Sessions done" value={m?.completedSessions ?? 0} icon="Activity" tone="emerald" loading={summary.isLoading} hint="in period" onClick={() => navigate("therapy-sessions")} />
+        <StatCard label="Reviews due" value={m?.reviewsDue ?? 0} icon="TrendingUp" tone="amber" loading={summary.isLoading} onClick={() => navigate("progress-reviews")} />
+        <StatCard label="Open invoices" value={m?.outstandingInvoices ?? 0} icon="Receipt" tone="rose" loading={summary.isLoading} hint={m ? formatMoney(m.outstandingAmountCents) : undefined} onClick={() => navigate("billing", { focusTab: "invoices" })} />
+        <StatCard label="Revenue" value={m ? formatMoney(m.revenueCollectedCents) : "—"} icon="Wallet" tone="teal" loading={summary.isLoading} hint="in period" onClick={() => navigate("billing")} />
       </div>
 
       {/* Three independent columns — cards keep their natural height */}

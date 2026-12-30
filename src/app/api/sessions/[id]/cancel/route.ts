@@ -56,7 +56,7 @@ export const POST = route(async (req, ctx) => {
 
   // not delivered: no charge and no triage
   const { billingKept } = await undoSessionBilling(id);
-  await syncUpcomingSession(session.diagnosisId);
+  if (session.diagnosisId) await syncUpcomingSession(session.diagnosisId);
 
   await audit({
     clinicId: auth.clinicId,

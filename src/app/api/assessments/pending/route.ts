@@ -23,7 +23,7 @@ export const GET = route(async (req) => {
     { patientCode: { contains: t, mode: "insensitive" } },
   ];
   const awaitingBase: Prisma.PatientWhereInput = {
-    clinicId: auth.clinicId, currentStatus: "AWAITING_ASSESSMENT", assessments: { none: { status: "DRAFT" } },
+    clinicId: auth.clinicId, isSessionClient: false, currentStatus: "AWAITING_ASSESSMENT", assessments: { none: { status: "DRAFT" } },
   };
   const draftBase: Prisma.AssessmentWhereInput = { clinicId: auth.clinicId, status: "DRAFT" };
   const awaitingWhere: Prisma.PatientWhereInput = { ...awaitingBase, ...(search ? { AND: tokenizedSearchAnd(search, patientMatch) } : {}) };

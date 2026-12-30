@@ -50,9 +50,9 @@ function Delta({ d, pain }: { d: ReturnType<typeof change>; pain: boolean }) {
 
 export function TriageHistoryPanel({ row, onClose, onRecord }: { row: Row | null; onClose: () => void; onRecord?: (r: Row) => void }) {
   const q = useQuery({
-    queryKey: ["sessions", "triage-history", row?.diagnosisId],
+    queryKey: ["sessions", "triage-history", row?.diagnosisId ?? row?.patientId],
     enabled: !!row,
-    queryFn: () => apiFetch<{ items: Row[] }>(`/api/sessions?diagnosisId=${row!.diagnosisId}&pageSize=100`),
+    queryFn: () => apiFetch<{ items: Row[] }>(`/api/sessions?${row!.diagnosisId ? `diagnosisId=${row!.diagnosisId}` : `patientId=${row!.patientId}`}&pageSize=100`),
   });
 
   // newest first; only sessions that have something recorded, so "previous" means the last one with readings
@@ -65,8 +65,8 @@ export function TriageHistoryPanel({ row, onClose, onRecord }: { row: Row | null
       open={!!row}
       onOpenChange={(v) => { if (!v) onClose(); }}
       size="lg"
-      title={row ? `Triage history — ${fullName(row.diagnosis.patient)}` : "Triage history"}
-      description={row ? `${row.diagnosis.patient.patientCode} · ${row.diagnosis.title}` : undefined}
+      title={row ? `Triage history — ${fullName(row.patient)}` : "Triage history"}
+      description={row ? `${row.patient.patientCode} · ${row.diagnosis?.title ?? "Session only"}` : undefined}
     >
       <SidePanelBody className="space-y-4">
         {q.isLoading ? <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p> : null}

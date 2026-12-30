@@ -23,6 +23,7 @@ import { AtomIcon } from "@/components/atoms/icon";
 import { FUNCTIONAL_DIFFICULTY_LABELS, labelize } from "@/lib/constants";
 import { formatDate, fullName, initials } from "@/lib/format";
 import { useUIStore } from "@/stores/app-store";
+import { AdmissionControl } from "../admissions/Admission";
 import * as API from "./assessments-api";
 import { Field, DRow, MeasurementTable } from "./AssessmentFormParts";
 
@@ -94,6 +95,7 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
                 ) : null}
                 <StatusBadge status={detail.status} />
               </div>
+              {patient?.id ? <div className="mt-1.5"><AdmissionControl patientId={patient.id} assessmentId={detail.id} /></div> : null}
               <p className="mt-0.5 truncate text-sm text-muted-foreground">{detail.diagnoses?.length ? detail.diagnoses.map((d) => d.title).join(" · ") : detail.correctedFromId ? "Correction draft" : "—"}</p>
             </div>
           </div>

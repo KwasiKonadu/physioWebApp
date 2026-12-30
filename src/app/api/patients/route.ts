@@ -122,7 +122,8 @@ export const GET = route(async (req) => {
     : "createdAt";
   const order = getQuery(req, "order") === "asc" ? "asc" : "desc";
 
-  const where: Prisma.PatientWhereInput = { clinicId: auth.clinicId };
+  // the directory is patients; ?clients=1 searches session-only clients instead
+  const where: Prisma.PatientWhereInput = { clinicId: auth.clinicId, isSessionClient: getQuery(req, "clients") === "1" };
   const and: Prisma.PatientWhereInput[] = [];
   if (search && search.trim()) {
     // Split into tokens so "Kofi Mensah" matches firstName=Kofi AND lastName=Mensah,
@@ -149,6 +150,9 @@ export const GET = route(async (req) => {
   if (therapistId && therapistId.trim()) {
     and.push({ assignedTherapistId: therapistId.trim() });
   }
+  const care = getQuery(req, "care");
+  if (care === "inpatient") and.push({ admissions: { some: { dischargedAt: null } } });
+  if (care === "outpatient") and.push({ admissions: { none: { dischargedAt: null } } });
   if (getQuery(req, "hasActivePlan") === "true") {
     and.push({ diagnoses: { some: hasRunningPlan } });
   }
@@ -165,7 +169,10 @@ export const GET = route(async (req) => {
       orderBy: { [sortField]: order } as Prisma.PatientOrderByWithRelationInput,
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { assignedTherapist: { select: { firstName: true, lastName: true } } },
+      include: {
+        assignedTherapist: { select: { firstName: true, lastName: true } },
+        admissions: { where: { dischargedAt: null }, select: { id: true, ward: true, bed: true } },
+      },
     }),
   ]);
 
@@ -203,9 +210,11 @@ export const GET = route(async (req) => {
       phone: r.phone,
       email: r.email,
       photoUrl: r.photoUrl,
+      clientNote: r.clientNote,
       paymentArrangement: r.paymentArrangement,
       registrationPayment: registration.get(r.id) ?? null,
       currentStatus: r.currentStatus,
+      admission: r.admissions[0] ?? null,
       createdAt: r.createdAt,
       assignedTherapist: r.assignedTherapist
         ? { id: r.assignedTherapistId, name: `${r.assignedTherapist.firstName} ${r.assignedTherapist.lastName}`.trim() }

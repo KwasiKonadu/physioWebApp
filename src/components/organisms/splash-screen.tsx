@@ -42,7 +42,8 @@ export function SplashScreen({ leaving, solid }: { leaving?: boolean; solid?: bo
       role="status"
       aria-label="Loading"
       className={cn(
-        "fixed inset-0 z-100 flex flex-col items-center justify-center overflow-hidden transition-opacity duration-200",
+        "fixed inset-0 z-100 flex flex-col items-center justify-center overflow-hidden transition-opacity",
+        solid ? "duration-200" : "duration-100",
         solid ? "bg-[linear-gradient(170deg,#142850_0%,#234a9c_30%,#306FDB_100%)]" : "bg-white/50 backdrop-blur-md",
         leaving && "pointer-events-none opacity-0"
       )}
@@ -50,7 +51,7 @@ export function SplashScreen({ leaving, solid }: { leaving?: boolean; solid?: bo
       <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-navy-800/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-navy-800/10 blur-3xl" />
 
-      <div className="relative flex animate-in flex-col items-center gap-5 duration-500 fade-in zoom-in-95">
+      <div className={cn("relative flex animate-in flex-col items-center gap-5 fade-in zoom-in-95", solid ? "duration-500" : "duration-150")}>
         <div className={cn("flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg", solid ? "bg-white/10 ring-1 ring-white/20" : "bg-navy-900 ring-1 ring-navy-900/20")}>
           <img src="/medimage.png" alt="" className="h-full w-full rounded-2xl" />
         </div>

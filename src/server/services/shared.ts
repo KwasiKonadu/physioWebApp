@@ -18,6 +18,11 @@ export async function nextPatientCode(clinicId: string): Promise<string> {
   return `PT-${String(n).padStart(6, "0")}`;
 }
 
+export async function nextClientCode(clinicId: string): Promise<string> {
+  const n = await nextCounter(clinicId, "clientCode");
+  return `CL-${String(n).padStart(6, "0")}`;
+}
+
 export async function nextStaffCode(clinicId: string): Promise<string> {
   const n = await nextCounter(clinicId, "staffCode");
   return `ST-${String(n).padStart(4, "0")}`;
@@ -182,7 +187,8 @@ export async function completeTherapySessionTx(opts: {
     if (txSession.status === "COMPLETED") throw new ApiError(409, "Session is already completed");
     if (txSession.status === "CANCELLED" || txSession.status === "NO_SHOW") throw new ApiError(409, "Cannot complete a cancelled/no-show session");
 
-    const txThreshold = txSession.diagnosis.reviewThreshold || 15;
+    // a session-only client has no diagnosis, so there are no counters or reviews to move on
+    const txThreshold = txSession.diagnosis?.reviewThreshold || 15;
 
     const updated = await tx.therapySession.update({
       where: { id: opts.sessionId },
@@ -193,17 +199,17 @@ export async function completeTherapySessionTx(opts: {
       } as never,
     });
 
-    const txDiagnosis = await tx.diagnosis.update({
+    const txDiagnosis = !txSession.diagnosisId ? null : await tx.diagnosis.update({
       where: { id: txSession.diagnosisId },
       data: {
         totalCompletedSessions: { increment: 1 },
         sessionsSinceReview: { increment: 1 },
-        ...(txSession.diagnosis.status === "AWAITING_PLAN" ? { status: "ACTIVE_TREATMENT" } : {}),
+        ...(txSession.diagnosis?.status === "AWAITING_PLAN" ? { status: "ACTIVE_TREATMENT" } : {}),
       },
     });
 
     let txReviewDue = false;
-    if (!txDiagnosis.reviewDue && txDiagnosis.sessionsSinceReview >= txThreshold) {
+    if (txDiagnosis && !txDiagnosis.reviewDue && txDiagnosis.sessionsSinceReview >= txThreshold) {
       await tx.diagnosis.update({ where: { id: txDiagnosis.id }, data: { reviewDue: true } });
       txReviewDue = true;
     }
@@ -224,7 +230,7 @@ export async function completeTherapySessionTx(opts: {
       diagnosis: txDiagnosis,
       reviewDue: txReviewDue,
       packageInfo: txPackageInfo,
-      sessionsSinceReview: txDiagnosis.sessionsSinceReview,
+      sessionsSinceReview: txDiagnosis?.sessionsSinceReview ?? 0,
       threshold: txThreshold,
       patientName: `${txSession.patient.firstName} ${txSession.patient.lastName}`,
     };
@@ -236,7 +242,7 @@ export async function completeTherapySessionTx(opts: {
   await ensureSessionInvoice({ clinicId: opts.clinicId, sessionId: session.id, userId: opts.userId });
 
   // line up the next session of the course (none once the planned total is done)
-  await syncUpcomingSession(session.diagnosisId);
+  if (session.diagnosisId) await syncUpcomingSession(session.diagnosisId);
 
   await audit({
     clinicId: opts.clinicId,
@@ -248,7 +254,7 @@ export async function completeTherapySessionTx(opts: {
     newValues: { status: "COMPLETED", date: session.date },
   });
 
-  if (reviewDue) {
+  if (reviewDue && diagnosis) {
     await notify({
       clinicId: opts.clinicId,
       userId: session.therapistId ? undefined : undefined,

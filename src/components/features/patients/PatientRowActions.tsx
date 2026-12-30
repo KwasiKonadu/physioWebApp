@@ -1,5 +1,5 @@
 "use client";
-// Ellipsis menu for a patient table row: edit, make assessment, book appointment, new invoice.
+// Ellipsis menu for a patient table row: edit, admit / discharge from ward, make assessment, book appointment, new invoice.
 // Each action is permission-gated, mirroring the buttons on the patient profile.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { PERMS } from "@/lib/constants";
 import { fullName } from "@/lib/format";
 import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
+import { AdmissionPanel } from "../admissions/Admission";
 import { BookingDialog } from "../appointments/BookingDialog";
 import { useTherapists as useAppointmentTherapists } from "../appointments/appointments-shared";
 import { EditPatientDialog } from "./EditPatientDialog";
@@ -25,6 +26,7 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
 
   const [editOpen, setEditOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [wardOpen, setWardOpen] = useState(false);
   // the list item has no full record; load it only once edit is requested
   const full = usePatient(editOpen ? patient.id : null);
   const therapists = useAppointmentTherapists();
@@ -51,6 +53,12 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
               <AtomIcon name="UserPen" className="mr-2 h-4 w-4" /> Edit patient
             </DropdownMenuItem>
           ) : null}
+          {canManage || canClinical ? (
+            <DropdownMenuItem onSelect={() => setWardOpen(true)}>
+              <AtomIcon name={patient.admission ? "LogOut" : "BedDouble"} className="mr-2 h-4 w-4" />
+              {patient.admission ? "Discharge from ward" : "Admit patient"}
+            </DropdownMenuItem>
+          ) : null}
           {canClinical ? (
             <DropdownMenuItem onSelect={() => navigate("assessments", { patientId: patient.id, newAssessment: true })}>
               <AtomIcon name="ClipboardPlus" className="mr-2 h-4 w-4" /> Make assessment
@@ -71,6 +79,9 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
 
       {editOpen && full.data ? (
         <EditPatientDialog open={editOpen} onOpenChange={setEditOpen} patient={full.data.patient} onSaved={refresh} />
+      ) : null}
+      {wardOpen ? (
+        <AdmissionPanel patientId={patient.id} stay={patient.admission} onClose={() => setWardOpen(false)} />
       ) : null}
       {bookingOpen ? (
         <BookingDialog

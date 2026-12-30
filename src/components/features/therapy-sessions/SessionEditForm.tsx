@@ -105,7 +105,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
       }),
     onSuccess: (data) => {
       setCompleteOpen(false);
-      celebrate(`Session completed. ${data.sessionsSinceReview}/${data.threshold} toward next review`);
+      celebrate(session.diagnosis ? `Session completed. ${data.sessionsSinceReview}/${data.threshold} toward next review` : "Session completed");
       if (data.packageInfo?.deducted) {
         toast.info(`Package session deducted — ${data.packageInfo.remaining ?? 0} remaining`);
       }
@@ -166,7 +166,7 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
   };
 
   const busy = saveMutation.isPending || completeMutation.isPending;
-  const paused = session.diagnosis.status === "ON_HOLD" && session.diagnosis.awaitingMedical;
+  const paused = session.diagnosis?.status === "ON_HOLD" && session.diagnosis.awaitingMedical;
 
   const bodyFindings = useWatch({ control: form.control, name: "bodyFindings" });
   const bodyHistory = useBodyHistory(session.patientId);
@@ -456,8 +456,8 @@ export function SessionEditForm({ session, plannedInterventions, onBack, onRevie
           <DialogHeader>
             <DialogTitle>Complete session</DialogTitle>
             <DialogDescription>
-              Record the patient&apos;s pain and vitals after treatment. Completing is final: the session is locked for editing, counts toward the
-              diagnosis&apos;s progress-review threshold{session.patient.paymentArrangement === "PACKAGE" ? ", and deducts one session from the patient's active package" : ""}.
+              Record the patient&apos;s pain and vitals after treatment. Completing is final: the session is locked for editing
+              {session.diagnosis ? " and counts toward the diagnosis's progress-review threshold" : ""}{session.patient.paymentArrangement === "PACKAGE" ? ", and deducts one session from the patient's active package" : ""}.
             </DialogDescription>
           </DialogHeader>
           <SessionVitalsEditor form={form} phase="END" flushRef={flushVital} />

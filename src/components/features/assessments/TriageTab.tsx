@@ -120,12 +120,12 @@ export function TriageTab({ canManage }: { canManage: boolean }) {
             id: "patient", header: "Patient", className: "whitespace-nowrap",
             cell: (s) => (
               <>
-                <p className="text-sm font-medium">{fullName(s.diagnosis.patient)}</p>
-                <p className="text-xs text-muted-foreground">{s.diagnosis.patient.patientCode}</p>
+                <p className="text-sm font-medium">{fullName(s.patient)}</p>
+                <p className="text-xs text-muted-foreground">{s.patient.patientCode}</p>
               </>
             ),
           },
-          { id: "diagnosis", header: "Diagnosis", className: "max-w-60", cell: (s) => <p className="truncate text-sm">{s.diagnosis.title}</p> },
+          { id: "diagnosis", header: "Diagnosis", className: "max-w-60", cell: (s) => <p className="truncate text-sm">{s.diagnosis?.title ?? "Session only"}</p> },
           { id: "date", header: "Session", className: "whitespace-nowrap", cell: (s) => <span className="text-xs">{formatDate(s.date)}</span> },
           { id: "status", header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
           { id: "payment", header: "Payment", className: "whitespace-nowrap", cell: (s) => <PaymentBadge payment={s.payment} /> },
@@ -174,7 +174,7 @@ function TriageDialog({ row, onClose, onSaved, onGoToSession }: {
     <Dialog open={!!row} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Triage{row ? ` — ${fullName(row.diagnosis.patient)}` : ""}</DialogTitle>
+          <DialogTitle>Triage{row ? ` — ${fullName(row.patient)}` : ""}</DialogTitle>
           <DialogDescription>Record the patient&apos;s pain and vitals before treatment. They are kept on the session and used when it is completed.</DialogDescription>
         </DialogHeader>
         {detailQ.data && row ? (

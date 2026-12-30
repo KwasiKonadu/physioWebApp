@@ -105,7 +105,7 @@ export function ProfileCard({
           {/* icon: 72px, offset -4px → centred on the circle (32 − 72/2 = −4) */}
           <span
             aria-hidden
-            className="pointer-events-none absolute -bottom-1 -right-1 -z-10 h-18 w-18 rotate-[-8deg] text-foreground opacity-[0.06]"
+            className="pointer-events-none absolute -bottom-1 -right-1 -z-10 h-18 w-18 rotate-[-8deg] text-foreground opacity-[0.06] group-hover:scale-125 origin-bottom-right transition-transform duration-300 ease-out motion-reduce:transition-none"
           >
             <AtomIcon name={backdropIcon} className="h-full w-full" />
           </span>

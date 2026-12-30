@@ -1,7 +1,9 @@
 "use client";
-// New session dialog: pick patient, diagnosis, therapist and time.
+// New session dialog: a patient on a treatment plan, or a session-only client; then therapist and time.
 
 import { useEffect, useMemo, useState } from "react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ClientPicker, emptyClient, type ClientChoice } from "./ClientPicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -33,6 +35,8 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
   onCreated: (sessionId: string) => void;
 }) {
   const qc = useQueryClient();
+  const [mode, setMode] = useState<"patient" | "client">("patient");
+  const [client, setClient] = useState<ClientChoice>(emptyClient);
   const [selectedPatient, setSelectedPatient] = useState<PatientLite | null>(null);
   const [diagnosisId, setDiagnosisId] = useState("none");
   const [date, setDate] = useState(ymd(new Date()));
@@ -67,6 +71,8 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
   }, [diagnosesQuery.data]);
 
   const reset = () => {
+    setMode("patient");
+    setClient(emptyClient);
     setSelectedPatient(null);
     setDiagnosisId("none");
     setDate(ymd(new Date()));
@@ -81,12 +87,13 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
       apiFetch<SessionListItem>("/api/sessions", { method: "POST", json: payload }),
     onSuccess: (created) => {
       toast.success("Session created", {
-        description: `${created.diagnosis.patient.firstName} ${created.diagnosis.patient.lastName} · ${formatDate(created.date)}`,
+        description: `${created.patient.firstName} ${created.patient.lastName} · ${formatDate(created.date)}`,
         action: { label: "Document now", onClick: () => onCreated(created.id) },
       });
       qc.invalidateQueries({ queryKey: ["sessions"] });
       qc.invalidateQueries({ queryKey: ["sessions-diagnoses"] });
       qc.invalidateQueries({ queryKey: ["patients"] });
+      qc.invalidateQueries({ queryKey: ["session-clients"] });
       qc.invalidateQueries({ queryKey: ["staff"] });
       onOpenChange(false);
       reset();
@@ -98,11 +105,18 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
   // defaults to the diagnosis's therapist until someone else is picked
   const effectiveTherapistId = therapistId || chosenDiagnosis?.therapistId || "";
 
+  const forClient = mode === "client";
+  const newClient = { firstName: client.firstName.trim(), lastName: client.lastName.trim(), phone: client.phone.trim() };
+  const ready = forClient
+    ? !!client.id || !!(newClient.firstName && newClient.lastName && newClient.phone)
+    : !!selectedPatient && diagnosisId !== "none";
+
   const handleCreate = () => {
-    if (!selectedPatient) return toast.error("Select a patient first");
-    if (diagnosisId === "none") return toast.error("Select a diagnosis");
+    if (!ready) return toast.error(forClient ? "Enter the client's name and phone number" : "Select a patient and a diagnosis");
     const payload: Record<string, unknown> = {
-      diagnosisId,
+      ...(forClient
+        ? { ...(client.id ? { clientId: client.id } : { newClient }), clientNote: client.note.trim() }
+        : { diagnosisId }),
       date,
       status,
     };
@@ -126,27 +140,38 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AtomIcon name="PlusCircle" className="h-4 w-4 text-navy-800" />
             New therapy session
           </DialogTitle>
           <DialogDescription>
-            Create a session manually for a patient with an active treatment plan — e.g. a walk-in without an appointment.
+            For a patient on an active treatment plan, or for someone who has come just for a therapy session.
           </DialogDescription>
         </DialogHeader>
 
-        <PatientSearchSelect
-          autoFocus
-          withActivePlan
-          selected={selectedPatient}
-          onSelect={(p) => { setSelectedPatient(p); setDiagnosisId("none"); }}
-          onClear={() => { setSelectedPatient(null); setDiagnosisId("none"); }}
-        />
+        {/* switching keeps both sides, so nothing typed is lost */}
+        <Tabs value={mode} onValueChange={(v) => { setMode(v as "patient" | "client"); setTherapistId(""); }}>
+          <TabsList className="w-full">
+            <TabsTrigger value="patient">Patient</TabsTrigger>
+            <TabsTrigger value="client">Session only</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-        {selectedPatient ? (
+        {forClient ? <ClientPicker value={client} onChange={setClient} /> : (
+          <PatientSearchSelect
+            autoFocus
+            withActivePlan
+            selected={selectedPatient}
+            onSelect={(p) => { setSelectedPatient(p); setDiagnosisId("none"); }}
+            onClear={() => { setSelectedPatient(null); setDiagnosisId("none"); }}
+          />
+        )}
+
+        {forClient || selectedPatient ? (
           <div className="space-y-4">
+            {!forClient && selectedPatient ? <>
             <PackageBalanceNotice patientId={selectedPatient.id} />
 
             <Field label="Diagnosis">
@@ -169,6 +194,7 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
                 </Select>
               )}
             </Field>
+            </> : null}
 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Date" htmlFor="ns-date">
@@ -213,7 +239,7 @@ export function NewSessionDialog({ open, preset, onOpenChange, onCreated }: {
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             onClick={handleCreate}
-            disabled={createMutation.isPending || !selectedPatient || diagnosisId === "none"}
+            disabled={createMutation.isPending || !ready}
           >
             {createMutation.isPending ? <AtomIcon name="Loader2" className="h-4 w-4 animate-spin" /> : <AtomIcon name="Plus" className="h-4 w-4" />}
             Create session

@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { StatusBars } from "./dashboard-charts-lazy";
 import { ReportDonut } from "../reports/report-charts-lazy";
 import { useUIStore } from "@/stores/app-store";
-import type { DashboardData } from "./dashboard-types";
+import type { DashboardData, DashboardSummary } from "./dashboard-types";
 import { DashboardSalesRestockCard } from "./DashboardSalesRestockCard";
 
-export function DashboardMiddleColumn({ windowLabel, mix, mixTotal, m, data, isLoading }: { windowLabel: string; mix: { name: string; value: number; color: string }[]; mixTotal: number; m: DashboardData["metrics"] | undefined; data: DashboardData | undefined; isLoading: boolean }) {
+export function DashboardMiddleColumn({ windowLabel, mix, mixTotal, m, data, isLoading }: { windowLabel: string; mix: { name: string; value: number; color: string }[]; mixTotal: number; m: DashboardSummary["metrics"] | undefined; data: DashboardData | undefined; isLoading: boolean }) {
   const navigate = useUIStore((s) => s.navigate);
   const [activeSlice, setActiveSlice] = useState<number | null>(null); // shared by the revenue ring and its list
   return (
