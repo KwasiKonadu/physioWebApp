@@ -21,6 +21,7 @@ export interface PatientListItem {
   paymentArrangement: string;
   registrationPayment?: PaymentInfo | null;
   currentStatus: string;
+  admission: { id: string; ward: string | null; bed: string | null } | null;
   createdAt: string;
   assignedTherapist: { id: string | null; name: string } | null;
   activeDiagnoses: number;
@@ -244,6 +245,7 @@ export interface PatientListParams {
   status: string;
   arrangement: string;
   therapistId: string;
+  care?: string;
   page: number;
   pageSize: number;
   sort: string;

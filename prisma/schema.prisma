@@ -44,6 +44,7 @@ model Branch {
   active   Boolean @default(true)
 
   clinic Clinic @relation(fields: [clinicId], references: [id])
+  wards  Ward[]
 
   @@index([clinicId])
 }
@@ -137,9 +138,13 @@ model Patient {
   currentStatus       String           @default("AWAITING_ASSESSMENT") // AWAITING_ASSESSMENT | ASSESSMENT_IN_PROGRESS | IN_TREATMENT | ON_HOLD | UNDER_REVIEW | DISCHARGED
   assignedTherapistId String?
   registeredById      String?
+  // came for therapy sessions only: no assessment, diagnosis or plan. Kept out of the patient directory
+  isSessionClient     Boolean          @default(false)
+  clientNote          String?
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   discharges          Discharge[]
+  admissions          Admission[]
   sessionsAsPatient   TherapySession[] @relation("SessionPatient")
 
   clinic            Clinic                @relation(fields: [clinicId], references: [id])
@@ -638,6 +643,74 @@ model PlanIntervention {
   @@index([planId])
 }
 
+// ===================== IN-PATIENT ADMISSIONS =====================
+
+// Wards and beds are taken out of service (active = false) rather than deleted, so past stays keep their place
+model Ward {
+  id        String   @id @default(cuid())
+  clinicId  String
+  branchId  String?
+  name      String
+  rateCents Int      @default(0) // price per night for its beds
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  branch Branch? @relation(fields: [branchId], references: [id])
+  beds   Bed[]
+
+  @@unique([clinicId, name])
+}
+
+model Bed {
+  id        String   @id @default(cuid())
+  wardId    String
+  label     String
+  rateCents Int? // price per night when it differs from the ward's
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  ward       Ward        @relation(fields: [wardId], references: [id])
+  admissions Admission[]
+
+  @@unique([wardId, label])
+}
+
+// One stay on the ward. Open while dischargedAt is null (at most one open per patient, enforced by a
+// partial unique index in the migration). Leaving the ward is not a clinical Discharge: the diagnosis,
+// its plan and its sessions carry on.
+model Admission {
+  id               String    @id @default(cuid())
+  clinicId         String
+  patientId        String
+  assessmentId     String? // the assessment during which the patient was admitted, if any
+  admittedAt       DateTime  @default(now())
+  // the bed now (or last) occupied; at most one open stay per bed (partial unique index)
+  bedId            String?
+  // ward and bed names as text, so badges and history read the same after a rename
+  ward             String?
+  bed              String?
+  // price per night locked when they got this bed; null = use the bed's price at discharge
+  rateCents        Int?
+  // JSON: [{at, fromWard, fromBed, toWard, toBed, fromRateCents, by}]
+  transfers        String    @default("[]")
+  reason           String?
+  admittedById     String?
+  admittedByName   String?
+  dischargedAt     DateTime?
+  dischargeNote    String?
+  dischargedById   String?
+  dischargedByName String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  bedRef  Bed?    @relation(fields: [bedId], references: [id])
+
+  @@index([bedId])
+  @@index([patientId, admittedAt])
+  @@index([clinicId, dischargedAt])
+}
+
 // ===================== APPOINTMENTS & SESSIONS =====================
 
 // STATUS: SCHEDULED | CONFIRMED | COMPLETED | CANCELLED | NO_SHOW | RESCHEDULED | ATTENDED_NO_TREATMENT
@@ -673,7 +746,7 @@ model Appointment {
 model TherapySession {
   id                 String    @id @default(cuid())
   clinicId           String
-  diagnosisId        String
+  diagnosisId        String? // null for a session-only client
   patientId          String
   therapistId        String
   appointmentId      String?   @unique
@@ -694,7 +767,7 @@ model TherapySession {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  diagnosis     Diagnosis             @relation(fields: [diagnosisId], references: [id])
+  diagnosis     Diagnosis?            @relation(fields: [diagnosisId], references: [id])
   appointment   Appointment?          @relation(fields: [appointmentId], references: [id])
   therapist     StaffProfile?         @relation("SessionTherapist", fields: [therapistId], references: [id])
   patient       Patient               @relation("SessionPatient", fields: [patientId], references: [id])

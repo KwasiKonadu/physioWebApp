@@ -26,6 +26,7 @@ import { PERMS, PATIENT_STATUSES, PAYMENT_ARRANGEMENTS, labelize } from "@/lib/c
 import { hasPermission, useAuthStore } from "@/stores/app-store";
 import { patientQueryOptions, useDebounced, usePatientList, useTherapists, type PatientListItem } from "./hooks";
 import { usePersistentState } from "@/hooks/use-persistent-state";
+import { InPatientBadge } from "../admissions/Admission";
 import { PatientCard } from "./PatientCard";
 import { PatientRowActions } from "./PatientRowActions";
 import PatientRegistrationDialog from "./PatientRegistrationDialog";
@@ -51,6 +52,7 @@ export default function PatientsDirectory({ onOpen }: Props) {
   const [status, setStatus] = useUrlState("status", "all");
   const [arrangement, setArrangement] = useUrlState("arr", "all");
   const [therapistId, setTherapistId] = useUrlState("therapist", "all");
+  const [care, setCare] = useUrlState("care", "all");
   const [page, setPage] = useUrlState("page", 1);
   const [pageSize, setPageSize] = useUrlState("size", 10);
   const [sort, setSort] = useState("createdAt");
@@ -66,6 +68,7 @@ export default function PatientsDirectory({ onOpen }: Props) {
     status: status === "all" ? "" : status,
     arrangement: arrangement === "all" ? "" : arrangement,
     therapistId: therapistId === "all" ? "" : therapistId,
+    care: care === "all" ? "" : care,
     page,
     pageSize,
     sort,
@@ -100,12 +103,12 @@ export default function PatientsDirectory({ onOpen }: Props) {
                 icon="Users"
                 title="No patients found"
                 description={
-                  search || status !== "all" || arrangement !== "all" || therapistId !== "all"
+                  search || status !== "all" || arrangement !== "all" || therapistId !== "all" || care !== "all"
                     ? "No patients match the current filters. Try adjusting your search."
                     : "Register the first patient to get started."
                 }
                 action={
-                  canManage && !search && status === "all" && arrangement === "all" && therapistId === "all" ? (
+                  canManage && !search && status === "all" && arrangement === "all" && therapistId === "all" && care === "all" ? (
                     <Button onClick={() => setRegisterOpen(true)}>
                       <AtomIcon name="UserPlus" className="mr-2 h-4 w-4" />
                       Register patient
@@ -149,6 +152,22 @@ export default function PatientsDirectory({ onOpen }: Props) {
           }}
           filters={
             <>
+              <Select
+                value={care}
+                onValueChange={(v) => {
+                  setCare(v);
+                  resetPage();
+                }}
+              >
+                <SelectTrigger className="h-9 w-37.5" aria-label="In-patient or out-patient">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All patients</SelectItem>
+                  <SelectItem value="inpatient">In-patients</SelectItem>
+                  <SelectItem value="outpatient">Out-patients</SelectItem>
+                </SelectContent>
+              </Select>
               <Select
                 value={status}
                 onValueChange={(v) => {
@@ -276,7 +295,12 @@ export default function PatientsDirectory({ onOpen }: Props) {
                 {p.registrationPayment?.state === "OWING" ? <PaymentBadge payment={p.registrationPayment} className="" /> : null}
               </div>
             ) },
-            { id: "status", header: "Status", cell: (p) => <StatusBadge status={p.currentStatus} /> },
+            { id: "status", header: "Status", cell: (p) => (
+              <div className="flex flex-col items-start gap-1">
+                <StatusBadge status={p.currentStatus} />
+                <InPatientBadge stay={p.admission} />
+              </div>
+            ) },
             { id: "therapist", header: "Therapist", cell: (p) => <span className="text-sm">{p.assignedTherapist?.name || "—"}</span> },
             {
               id: "actions", header: <span className="sr-only">Actions</span>, align: "right", className: "w-12",

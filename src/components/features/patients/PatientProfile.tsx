@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, UnderlineTabsList, UnderlineTabsTrigger } from "@/components/ui/tabs";
+import { AdmissionControl } from "../admissions/Admission";
 import { usePatient, type InsuranceDto } from "./hooks";
 import { PAYMENT_TONES, HistoryDraft } from "./patient-profile-shared";
 import { EditPatientDialog } from "./EditPatientDialog";
@@ -207,6 +208,7 @@ export default function PatientProfile({ patientId, onBack }: Props) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <AdmissionControl patientId={patientId} size="default" />
             {canManagePatients ? (
               <Button variant="outline" onClick={() => setEditOpen(true)}>
                 <AtomIcon name="UserPen" className="mr-2 h-4 w-4" /> Edit patient

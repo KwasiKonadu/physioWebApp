@@ -56,7 +56,7 @@ export function TopBar() {
   // the sub-tab of the assessments page (diagnoses / triage) lives in the URL
   const assessmentsTab = pathname === VIEW_PATHS.assessments && (urlTab === "diagnoses" || urlTab === "triage") ? urlTab : undefined;
   const found = NAV_SECTIONS.find((s) => s.tabs.some((tab) => tab.view === activeView));
-  const section = found && hasPermission(user, PERMS.clinicalView) ? found : undefined;
+  const section = found && hasPermission(user, found.permission ?? PERMS.clinicalView) ? found : undefined;
   const activeTab = section?.tabs.find((tab) => tab.view === activeView && (tab.view !== "assessments" || tab.focusTab === assessmentsTab));
   // someone without staff access only reaches their own profile there, so it isn't "Staff management"
   const title = activeView === "staff" && !hasPermission(user, PERMS.staffView) ? undefined : section?.title ?? PAGE_TITLES[activeView];

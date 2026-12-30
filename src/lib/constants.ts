@@ -118,7 +118,7 @@ export const REMUNERATION_METHODS = ["FIXED", "PER_PATIENT", "PER_SESSION"] as c
 
 // ---- Navigation ----
 export type ViewKey =
-  | "dashboard" | "patients" | "appointments" | "assessments"
+  | "dashboard" | "patients" | "wards" | "appointments" | "assessments"
   | "treatment-plans" | "therapy-sessions" | "progress-reviews"
   | "discharges" | "billing" | "inventory" | "reports" | "staff" | "settings";
 
@@ -126,8 +126,18 @@ export type ViewKey =
 export interface NavSection {
   title: string;
   tabs: { label: string; view: ViewKey; focusTab?: string }[];
+  // needed to see the tabs; clinical.view when not given
+  permission?: string;
 }
 export const NAV_SECTIONS: NavSection[] = [
+  {
+    title: "Patient Management",
+    permission: PERMS.patientsView,
+    tabs: [
+      { label: "Directory", view: "patients" },
+      { label: "Wards", view: "wards" },
+    ],
+  },
   {
     title: "Assessments & Plans",
     tabs: [
@@ -150,7 +160,7 @@ export const NAV_SECTIONS: NavSection[] = [
 // `includes` = other views that keep this sidebar item highlighted
 export const NAV_ITEMS: { key: ViewKey; label: string; icon: string; permission: string; includes?: ViewKey[] }[] = [
   { key: "dashboard", label: "Dashboard", icon: "LayoutDashboard", permission: PERMS.dashboardView },
-  { key: "patients", label: "Patients", icon: "Users", permission: PERMS.patientsView },
+  { key: "patients", label: "Patients", icon: "Users", permission: PERMS.patientsView, includes: ["wards"] },
   { key: "appointments", label: "Appointments", icon: "CalendarDays", permission: PERMS.appointmentsView },
   { key: "assessments", label: "Assessments & Plans", icon: "ClipboardList", permission: PERMS.clinicalView, includes: ["treatment-plans"] },
   { key: "therapy-sessions", label: "Treatment & Progress", icon: "Activity", permission: PERMS.clinicalView, includes: ["progress-reviews", "discharges"] },

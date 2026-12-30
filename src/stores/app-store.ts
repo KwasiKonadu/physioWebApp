@@ -54,6 +54,7 @@ export interface NavigateOpts {
 export const VIEW_PATHS: Record<ViewKey, string> = {
   dashboard: "/dashboard",
   patients: "/patients",
+  wards: "/wards",
   appointments: "/appointments",
   assessments: "/assessments",
   "treatment-plans": "/treatment-plans",
@@ -89,6 +90,8 @@ export function setNavGuard(g: NavGuard | null) {
 interface UIState {
   sidebarCollapsed: boolean;
   navOpts: NavigateOpts | null;
+  /** true while the next page's code is still loading (set by app/(app)/loading.tsx) */
+  routeLoading: boolean;
   navigate: (view: ViewKey, opts?: NavigateOpts) => void;
   toggleSidebar: () => void;
   setSidebarCollapsed: (v: boolean) => void;
@@ -100,6 +103,7 @@ export const useUIStore = create<UIState>()(
     (set) => ({
       sidebarCollapsed: false,
       navOpts: null,
+      routeLoading: false,
       // Changes the URL; extra options (diagnosisId, focusTab …) are handed to the target page through navOpts.
       navigate: (view, opts) => {
         if (navGuard && navGuard(() => useUIStore.getState().navigate(view, opts))) return;

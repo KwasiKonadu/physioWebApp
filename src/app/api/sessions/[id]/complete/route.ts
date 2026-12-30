@@ -45,7 +45,7 @@ const detailInclude = {
       patient: { select: { id: true, patientCode: true, firstName: true, lastName: true } },
     },
   },
-  patient: { select: { id: true, patientCode: true, firstName: true, lastName: true, phone: true, paymentArrangement: true } },
+  patient: { select: { id: true, patientCode: true, firstName: true, lastName: true, phone: true, paymentArrangement: true, isSessionClient: true, clientNote: true } },
   therapist: { select: { id: true, firstName: true, lastName: true } },
   interventions: true,
   vitals: { orderBy: { createdAt: "asc" as const } },
@@ -66,7 +66,7 @@ export const POST = route(async (req, ctx) => {
     throw new ApiError(409, "Cannot complete a cancelled/no-show session");
   }
 
-  if (await db.diagnosis.findFirst({ where: { id: existing.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
+  if (existing.diagnosisId && await db.diagnosis.findFirst({ where: { id: existing.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
     throw new ApiError(409, "Treatment is paused until the medical assessment is received");
   }
 

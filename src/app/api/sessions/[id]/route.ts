@@ -24,7 +24,7 @@ const detailInclude = {
       patient: { select: { id: true, patientCode: true, firstName: true, lastName: true } },
     },
   },
-  patient: { select: { id: true, patientCode: true, firstName: true, lastName: true, phone: true, paymentArrangement: true } },
+  patient: { select: { id: true, patientCode: true, firstName: true, lastName: true, phone: true, paymentArrangement: true, isSessionClient: true, clientNote: true, admissions: { where: { dischargedAt: null }, select: { ward: true, bed: true } } } },
   therapist: { select: { id: true, firstName: true, lastName: true } },
   interventions: true,
   vitals: { orderBy: { createdAt: "asc" as const } },
@@ -61,7 +61,7 @@ export const GET = route(async (req, ctx) => {
   const [packageTransactions, plan] = await Promise.all([
     loadLedger(id),
     // the plan governing this diagnosis (latest active / under-review version)
-    db.treatmentPlan.findFirst({
+    !session.diagnosisId ? null : db.treatmentPlan.findFirst({
       where: { diagnosisId: session.diagnosisId, status: { in: ["ACTIVE", "UNDER_REVIEW"] } },
       orderBy: { version: "desc" },
       include: { objectives: { orderBy: { id: "asc" } }, interventions: { orderBy: { id: "asc" } } },
@@ -111,7 +111,7 @@ export const PATCH = route(async (req, ctx) => {
     throw new ApiError(409, `A ${labelize(session.status)} session can no longer be edited`);
   }
 
-  if (body.status === "IN_PROGRESS" && await db.diagnosis.findFirst({ where: { id: session.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
+  if (body.status === "IN_PROGRESS" && session.diagnosisId && await db.diagnosis.findFirst({ where: { id: session.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
     throw new ApiError(409, "Treatment is paused until the medical assessment is received");
   }
 

@@ -29,6 +29,7 @@ async function loadSettings(clinicId: string): Promise<{
   packageValidityDays: number;
   registrationFeeCents: number;
   assessmentFeeCents: number;
+  walkInPriceCents: number;
 }> {
   const entries = await Promise.all(
     SETTING_KEYS.map(async (key) => ({ key, value: await getSetting(clinicId, key, SETTING_DEFAULTS[key]) }))
@@ -47,6 +48,7 @@ async function loadSettings(clinicId: string): Promise<{
     packageValidityDays: parseInt(raw.packageValidityDays, 10) || 90,
     registrationFeeCents: parseInt(raw.registrationFeeCents, 10) || 0,
     assessmentFeeCents: parseInt(raw.assessmentFeeCents, 10) || 0,
+    walkInPriceCents: parseInt(raw.walkInPriceCents, 10) || 0,
   };
 }
 
@@ -93,6 +95,7 @@ const patchSchema = z.object({
       packageValidityDays: z.coerce.number().int().min(1).max(3650).optional(),
       registrationFeeCents: z.coerce.number().int().min(0).max(100_000_000).optional(),
       assessmentFeeCents: z.coerce.number().int().min(0).max(100_000_000).optional(),
+      walkInPriceCents: z.coerce.number().int().min(0).max(100_000_000).optional(),
     })
     .optional(),
 });
@@ -147,7 +150,7 @@ export const PATCH = route(async (req) => {
       ...(newSettings.currency !== undefined ? { currency: previousSettings.currency } : {}),
       ...(newSettings.timezone !== undefined ? { timezone: previousSettings.timezone } : {}),
       ...Object.fromEntries(
-        (["sessionPriceCents", "packageSessions", "packagePriceCents", "packageValidityDays", "registrationFeeCents", "assessmentFeeCents"] as const)
+        (["sessionPriceCents", "packageSessions", "packagePriceCents", "packageValidityDays", "registrationFeeCents", "assessmentFeeCents", "walkInPriceCents"] as const)
           .filter((k) => newSettings[k] !== undefined).map((k) => [k, previousSettings[k]]),
       ),
     },

@@ -1,5 +1,6 @@
 "use client";
 // Patient card used by the grid view of the patients directory.
+import { InPatientBadge } from "../admissions/Admission";
 import { StatusBadge } from "@/components/atoms/status-badge";
 import { ProfileCard } from "@/components/molecules/profile-card";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +21,7 @@ export function PatientCard({ patient: p, onOpen }: { patient: PatientListItem; 
       initials={initials(name)}
       name={name}
       code={p.patientCode}
-      status={<StatusBadge status={p.currentStatus} />}
+      status={<div className="flex flex-col items-end gap-1"><StatusBadge status={p.currentStatus} /><InPatientBadge stay={p.admission} /></div>}
       subtitle={p.activeDiagnosisTitle}
       details={[
         { icon: "Phone", text: p.phone || "—" },

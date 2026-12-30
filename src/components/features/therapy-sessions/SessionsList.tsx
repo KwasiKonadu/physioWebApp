@@ -1,6 +1,7 @@
 "use client";
 // Sessions list: filters, stat cards and the sessions table.
 
+import { InPatientBadge } from "../admissions/Admission";
 import { PaymentBadge } from "@/components/molecules/payment-badge";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,7 +71,7 @@ export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, 
     const q = search.trim().toLowerCase();
     if (!q) return raw;
     return raw.filter((s) => {
-      const p = s.diagnosis.patient;
+      const p = s.patient;
       return `${p.firstName} ${p.lastName} ${p.patientCode}`.toLowerCase().includes(q);
     });
   }, [listQuery.data, search]);
@@ -164,7 +165,7 @@ export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, 
             <EmptyState
               icon="Activity"
               title="No treatments found"
-              description="Each patient treatment appears here once it has a session. Adjust the filters to widen your search."
+              description="Treatments and session-only clients appear here once they have a session. Adjust the filters to widen your search."
               action={canManage ? <Button variant="outline" onClick={() => setCreateOpen(true)}>Create a session</Button> : undefined}
             />
           }
@@ -174,14 +175,17 @@ export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, 
               id: "patient", header: "Patient",
               cell: (s) => (
                 <>
-                  <p className="text-sm font-medium">{s.diagnosis.patient.firstName} {s.diagnosis.patient.lastName}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{s.diagnosis.patient.patientCode}</p>
+                  <p className="text-sm font-medium">{s.patient.firstName} {s.patient.lastName}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{s.patient.patientCode}</p>
+                  <InPatientBadge stay={s.patient.admissions?.[0]} className="mt-1" />
                 </>
               ),
             },
             {
               id: "diagnosis", header: "Diagnosis", hideBelow: "md", className: "max-w-55",
-              cell: (s) => <p className="truncate text-sm" title={s.diagnosis.title}>{s.diagnosis.title}</p>,
+              cell: (s) => s.diagnosis
+                ? <p className="truncate text-sm" title={s.diagnosis.title}>{s.diagnosis.title}</p>
+                : <Badge variant="outline" title={s.patient.clientNote ?? undefined}>Session only</Badge>,
             },
             { id: "sessions", header: "Sessions", cell: (s) => (
               <span className="whitespace-nowrap text-sm">{s.completedCount ?? 0}{s.expectedTotal ? <span className="text-muted-foreground"> of {s.expectedTotal}</span> : null} completed</span>
@@ -195,7 +199,7 @@ export function SessionsList({ onOpen, diagnosisFilter, onClearDiagnosisFilter, 
                 </>
               ),
             },
-            { id: "review", header: "Review progress", hideBelow: "xl", cell: (s) => <ReviewProgress since={s.diagnosis.sessionsSinceReview} threshold={s.diagnosis.reviewThreshold} due={s.diagnosis.reviewDue} /> },
+            { id: "review", header: "Review progress", hideBelow: "xl", cell: (s) => s.diagnosis ? <ReviewProgress since={s.diagnosis.sessionsSinceReview} threshold={s.diagnosis.reviewThreshold} due={s.diagnosis.reviewDue} /> : <span className="text-muted-foreground">—</span> },
             { id: "status", header: "Treatment", cell: (s) => <StatusBadge status={s.treatmentStatus} /> },
             { id: "payment", header: "Payment", className: "whitespace-nowrap", cell: (s) => <PaymentBadge payment={s.payment} /> },
             {

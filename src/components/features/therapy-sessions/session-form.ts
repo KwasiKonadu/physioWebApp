@@ -26,7 +26,8 @@ export const OTHER_VITAL = "__other__";
 // ---- Types ----
 export interface SessionDetail {
   id: string;
-  diagnosisId: string;
+  /** null for a session-only client */
+  diagnosisId: string | null;
   patientId: string;
   therapistId: string;
   appointmentId: string | null;
@@ -56,8 +57,8 @@ export interface SessionDetail {
     awaitingMedical: boolean;
     holdHistory: string;
     patient: { id: string; patientCode: string; firstName: string; lastName: string };
-  };
-  patient: { id: string; patientCode: string; firstName: string; lastName: string; phone?: string | null; paymentArrangement?: string | null };
+  } | null;
+  patient: { id: string; patientCode: string; firstName: string; lastName: string; phone?: string | null; paymentArrangement?: string | null; isSessionClient?: boolean; clientNote?: string | null; admissions?: { ward: string | null; bed: string | null }[] };
   therapist: { id?: string; firstName: string; lastName: string } | null;
   interventions: { id: string; name: string; details: string | null; notes: string | null }[];
   appointment: { id: string; date: string; startMin: number; endMin?: number; status?: string; purpose?: string | null } | null;

@@ -49,19 +49,49 @@ export const GET = route(async (req) => {
   const payFrom = new Date(Math.min(start.getTime(), chartStart.getTime()));
   const payTo = new Date(Math.max(end.getTime(), chartEnd.getTime()));
 
+  // ?part=summary: the headline cards only, so they can appear before the rest of the page
+  if (getQuery(req, "part") === "summary") {
+    const clinicId = auth.clinicId;
+    const [
+      totalPatients, newPatients, activeDiagnoses, todaysAppointments,
+      completedSessions, reviewsDue, outstanding, payments, sales,
+    ] = await Promise.all([
+      db.patient.count({ where: { clinicId, isSessionClient: false } }),
+      db.patient.count({ where: { clinicId, isSessionClient: false, createdAt: { gte: start, lte: end } } }),
+      db.diagnosis.count({ where: { clinicId, status: { in: ["ACTIVE_TREATMENT", "AWAITING_PLAN", "UNDER_REVIEW"] } } }),
+      db.appointment.count({ where: { clinicId, date: { gte: day0, lte: dayEnd }, status: { notIn: ["CANCELLED", "NO_SHOW"] } } }),
+      db.therapySession.count({ where: { clinicId, status: "COMPLETED", date: { gte: start, lte: end } } }),
+      db.diagnosis.count({ where: { clinicId, reviewDue: true } }),
+      // open invoices: count + sums in the database instead of loading every unpaid row
+      db.invoice.aggregate({
+        where: { clinicId, status: { in: ["UNPAID", "PARTIAL"] } },
+        _count: { _all: true },
+        _sum: { totalCents: true, paidCents: true },
+      }),
+      db.payment.aggregate({ where: { clinicId, paidAt: { gte: start, lte: end } }, _sum: { amountCents: true } }),
+      db.sale.aggregate({ where: { clinicId, voided: false, createdAt: { gte: start, lte: end } }, _sum: { totalCents: true } }),
+    ]);
+    return json({
+      metrics: {
+        totalPatients,
+        newPatients,
+        activeDiagnoses,
+        todaysAppointments,
+        completedSessions,
+        reviewsDue,
+        outstandingInvoices: outstanding._count._all,
+        outstandingAmountCents: (outstanding._sum.totalCents ?? 0) - (outstanding._sum.paidCents ?? 0),
+        revenueCollectedCents: (payments._sum.amountCents ?? 0) + (sales._sum.totalCents ?? 0),
+      },
+    });
+  }
+
   const [
-    totalPatients, newPatients, activeDiagnoses, todaysAppointmentsCount,
-    completedSessions, reviewsDueCount, reviewsDueDiagnoses, outstandingAgg, periodPayments,
+    reviewsDueDiagnoses, periodPayments,
     todaysAppointments, upcoming, activeDiagnosisList, recentlyDischarged,
     recentPayments, recentRegistrations, recentSessions, recentAudit,
     chartAppointments, chartSessions, chartPatients, periodSales,
   ] = await Promise.all([
-    db.patient.count({ where: { clinicId: auth.clinicId } }),
-    db.patient.count({ where: { clinicId: auth.clinicId, createdAt: { gte: start, lte: end } } }),
-    db.diagnosis.count({ where: { clinicId: auth.clinicId, status: { in: ["ACTIVE_TREATMENT", "AWAITING_PLAN", "UNDER_REVIEW"] } } }),
-    db.appointment.count({ where: { clinicId: auth.clinicId, date: { gte: day0, lte: dayEnd }, status: { notIn: ["CANCELLED", "NO_SHOW"] } } }),
-    db.therapySession.count({ where: { clinicId: auth.clinicId, status: "COMPLETED", date: { gte: start, lte: end } } }),
-    db.diagnosis.count({ where: { clinicId: auth.clinicId, reviewDue: true } }),
     db.diagnosis.findMany({
       relationLoadStrategy: "join",
       where: { clinicId: auth.clinicId, reviewDue: true },
@@ -71,12 +101,6 @@ export const GET = route(async (req) => {
         patient: { select: { id: true, firstName: true, lastName: true, patientCode: true, phone: true } },
         therapist: { select: { firstName: true, lastName: true } },
       },
-    }),
-    // open invoices: count + sums in the database instead of loading every unpaid row
-    db.invoice.aggregate({
-      where: { clinicId: auth.clinicId, status: { in: ["UNPAID", "PARTIAL"] } },
-      _count: { _all: true },
-      _sum: { totalCents: true, paidCents: true },
     }),
     // ONE payments query covers the period total, the revenue-by-arrangement split AND the revenue chart
     db.payment.findMany({
@@ -129,7 +153,7 @@ export const GET = route(async (req) => {
       include: { invoice: { include: { patient: { select: { firstName: true, lastName: true, patientCode: true } } } } },
     }),
     db.patient.findMany({
-      where: { clinicId: auth.clinicId },
+      where: { clinicId: auth.clinicId, isSessionClient: false },
       orderBy: { createdAt: "desc" },
       take: 4,
       select: { id: true, firstName: true, lastName: true, patientCode: true, createdAt: true },
@@ -163,7 +187,7 @@ export const GET = route(async (req) => {
       _count: { _all: true },
     }),
     db.patient.findMany({
-      where: { clinicId: auth.clinicId, createdAt: { gte: chartStart, lte: chartEnd } },
+      where: { clinicId: auth.clinicId, isSessionClient: false, createdAt: { gte: chartStart, lte: chartEnd } },
       select: { createdAt: true },
     }),
     // product sales are revenue too (voided sales excluded); same window as payments
@@ -174,11 +198,10 @@ export const GET = route(async (req) => {
   ]);
 
   // period total + split by arrangement + chart series, all from the single payments query
-  let payg = 0, pkg = 0, ins = 0, periodTotal = 0;
+  let payg = 0, pkg = 0, ins = 0;
   const chartRevenue: { paidAt: Date; amountCents: number }[] = [];
   for (const p of periodPayments) {
     if (p.paidAt >= start && p.paidAt <= end) {
-      periodTotal += p.amountCents;
       if (p.invoice.arrangement === "PACKAGE") pkg += p.amountCents;
       else if (p.invoice.arrangement === "INSURANCE") ins += p.amountCents;
       else payg += p.amountCents;
@@ -189,14 +212,11 @@ export const GET = route(async (req) => {
   let salesCents = 0, salesCount = 0;
   for (const s of periodSales) {
     if (s.createdAt >= start && s.createdAt <= end) {
-      periodTotal += s.totalCents;
       salesCents += s.totalCents;
       salesCount++;
     }
     if (s.createdAt >= chartStart && s.createdAt <= chartEnd) chartRevenue.push({ paidAt: s.createdAt, amountCents: s.totalCents });
   }
-
-  const outstanding = (outstandingAgg._sum.totalCents ?? 0) - (outstandingAgg._sum.paidCents ?? 0);
 
   // per-day trend series over the chart window
   const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -255,17 +275,6 @@ export const GET = route(async (req) => {
 
   return json({
     inventory,
-    metrics: {
-      totalPatients,
-      newPatients,
-      activeDiagnoses,
-      todaysAppointments: todaysAppointmentsCount,
-      completedSessions,
-      reviewsDue: reviewsDueCount,
-      outstandingInvoices: outstandingAgg._count._all,
-      outstandingAmountCents: outstanding,
-      revenueCollectedCents: periodTotal,
-    },
     revenue: { paygCents: payg, packageCents: pkg, insuranceCents: ins, salesCents },
     reviewsDue: reviewsDueDiagnoses.map((e) => ({
       id: e.id, patientId: e.patient.id, patientName: `${e.patient.firstName} ${e.patient.lastName}`,
@@ -303,7 +312,7 @@ export const GET = route(async (req) => {
         amountCents: p.amountCents, method: p.method, date: p.paidAt,
       })),
       sessions: recentSessions.map((s) => ({
-        id: s.id, patient: `${s.patient.firstName} ${s.patient.lastName}`, diagnosis: s.diagnosis?.title || "",
+        id: s.id, patient: `${s.patient.firstName} ${s.patient.lastName}`, diagnosis: s.diagnosis?.title || "Session only",
         therapist: s.therapist ? `${s.therapist.firstName} ${s.therapist.lastName}` : "—", date: s.completedAt || s.date,
       })),
       audit: recentAudit.map((a) => ({ id: a.id, action: a.action, userName: a.userName, date: a.createdAt, entityType: a.entityType })),

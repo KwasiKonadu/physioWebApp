@@ -11,6 +11,7 @@ import { AtomIcon } from "@/components/atoms/icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
+import { AdmissionHistory } from "../admissions/Admission";
 import type { PatientBundle } from "./hooks";
 import { PAYMENT_TONES, ContactDraft, EmptyStateCompact } from "./patient-profile-shared";
 import { EmergencyContactsCard } from "./EmergencyContactsCard";
@@ -77,6 +78,8 @@ export function OverviewTab({ bundle, canManagePatients, consent, contacts, name
           </SectionCard>
         </div>
       </div>
+
+      <AdmissionHistory patientId={patient.id} />
 
       {bundle.referrals.length > 0 ? (
         <SectionCard title="Referral" icon="Share2">

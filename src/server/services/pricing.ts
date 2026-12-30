@@ -16,6 +16,7 @@ export const PRICING_DEFAULTS = {
   packageValidityDays: "90",
   registrationFeeCents: "10000", // on by default; set the real amount (or 0) in Settings
   assessmentFeeCents: "0", // flat fee per assessment; 0 = not charged until set in Settings
+  walkInPriceCents: "0", // per session for session-only clients; 0 = same as the session price
 } as const;
 
 export interface Pricing {
@@ -25,6 +26,7 @@ export interface Pricing {
   packageValidityDays: number;
   registrationFeeCents: number;
   assessmentFeeCents: number;
+  walkInPriceCents: number;
 }
 
 const toInt = (v: string, fallback: number) => {
@@ -33,13 +35,14 @@ const toInt = (v: string, fallback: number) => {
 };
 
 export async function getPricing(clinicId: string): Promise<Pricing> {
-  const [s, ps, pp, pv, rf, af] = await Promise.all([
+  const [s, ps, pp, pv, rf, af, wi] = await Promise.all([
     getSetting(clinicId, "sessionPriceCents", PRICING_DEFAULTS.sessionPriceCents),
     getSetting(clinicId, "packageSessions", PRICING_DEFAULTS.packageSessions),
     getSetting(clinicId, "packagePriceCents", PRICING_DEFAULTS.packagePriceCents),
     getSetting(clinicId, "packageValidityDays", PRICING_DEFAULTS.packageValidityDays),
     getSetting(clinicId, "registrationFeeCents", PRICING_DEFAULTS.registrationFeeCents),
     getSetting(clinicId, "assessmentFeeCents", PRICING_DEFAULTS.assessmentFeeCents),
+    getSetting(clinicId, "walkInPriceCents", PRICING_DEFAULTS.walkInPriceCents),
   ]);
   return {
     sessionPriceCents: toInt(s, 50000),
@@ -48,6 +51,7 @@ export async function getPricing(clinicId: string): Promise<Pricing> {
     packageValidityDays: Math.max(1, toInt(pv, 90)),
     registrationFeeCents: toInt(rf, 10000),
     assessmentFeeCents: toInt(af, 0),
+    walkInPriceCents: toInt(wi, 0),
   };
 }
 
@@ -254,17 +258,18 @@ export async function undoSessionBilling(sessionId: string) {
 export async function ensureSessionInvoice(opts: { clinicId: string; sessionId: string; userId?: string | null }) {
   const session = await db.therapySession.findUnique({
     where: { id: opts.sessionId },
-    select: { id: true, date: true, patientId: true, diagnosisId: true, patient: { select: { paymentArrangement: true } } },
+    select: { id: true, date: true, patientId: true, diagnosisId: true, patient: { select: { paymentArrangement: true, isSessionClient: true } } },
   });
   if (!session || session.patient.paymentArrangement !== "PAYG") return null;
   if (await db.invoice.findFirst({ where: { sessionId: session.id }, select: { id: true } })) return null;
   if (await adoptWaitingSessionInvoice(session.id)) return null;
   const q = await quotePrices(opts.clinicId, session.patientId);
-  if (q.session.listCents <= 0) return null;
+  const priceCents = (session.patient.isSessionClient && q.pricing.walkInPriceCents) || q.session.listCents;
+  if (priceCents <= 0) return null;
   return createChargeInvoice({
     clinicId: opts.clinicId, patientId: session.patientId, diagnosisId: session.diagnosisId, userId: opts.userId,
     arrangement: "PAYG", description: `Therapy session — ${new Date(session.date).toISOString().slice(0, 10)}`,
-    unitPriceCents: q.session.listCents, discountPercent: q.insurance.percent, kind: "SESSION", sessionId: session.id,
+    unitPriceCents: priceCents, discountPercent: q.insurance.percent, kind: "SESSION", sessionId: session.id,
     notes: q.insurance.providerName ? `Insurance discount: ${q.insurance.providerName} (${q.insurance.percent}%)` : undefined,
   });
 }

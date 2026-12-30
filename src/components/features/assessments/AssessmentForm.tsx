@@ -27,6 +27,7 @@ import { Field } from "./AssessmentFormParts";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { CompletedView } from "./CompletedView";
 import { ComplaintStep, VitalsStep, DiagnosisStep, ReviewStep } from "./AssessmentFormSteps";
+import { AdmissionControl } from "../admissions/Admission";
 import { celebrate } from "@/components/ui/success-popup";
 
 // ===================== props =====================
@@ -305,6 +306,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
             <div><dt className="label-caps-sm">Therapist</dt><dd className="text-sm font-medium">{therapistName ? fullName(therapistName) : "—"}</dd></div>
             <div><dt className="label-caps-sm">Status</dt><dd className="text-sm font-medium">{detail?.status ? labelize(detail.status) : "Draft"}</dd></div>
           </dl>
+          {patient ? <AdmissionControl patientId={patient.id} assessmentId={assessmentId} /> : null}
         </div>
       ) : null}
 

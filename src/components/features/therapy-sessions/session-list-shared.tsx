@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 // ---- Types ----
 export interface SessionListItem {
   id: string;
-  diagnosisId: string;
+  /** null for a session-only client */
+  diagnosisId: string | null;
   patientId: string;
   therapistId: string;
   appointmentId: string | null;
@@ -34,8 +35,8 @@ export interface SessionListItem {
     sessionsSinceReview: number;
     reviewThreshold: number;
     reviewDue: boolean;
-    patient: { patientCode: string; firstName: string; lastName: string };
-  };
+  } | null;
+  patient: { patientCode: string; firstName: string; lastName: string; isSessionClient?: boolean; clientNote?: string | null; admissions?: { ward: string | null; bed: string | null }[] };
   therapist: { firstName: string; lastName: string } | null;
   interventions: { id: string; name: string; details: string | null }[];
   appointment: { id: string; date: string; startMin: number } | null;

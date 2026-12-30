@@ -30,6 +30,7 @@ export function BillingSetupCard() {
   const [validity, setValidity] = useState("");
   const [regFee, setRegFee] = useState("");
   const [assessFee, setAssessFee] = useState("");
+  const [walkIn, setWalkIn] = useState("");
 
   if (!cfg) return null;
 
@@ -52,6 +53,7 @@ export function BillingSetupCard() {
           setValidity(String(cfg.packageValidityDays));
           setRegFee(String(fromCents(cfg.registrationFeeCents)));
           setAssessFee(String(fromCents(cfg.assessmentFeeCents ?? 0)));
+          setWalkIn(String(fromCents(cfg.walkInPriceCents ?? 0)));
         }}
         onSave={async () => {
           await apiFetch("/api/settings", {
@@ -60,6 +62,7 @@ export function BillingSetupCard() {
               sessionPriceCents: toCents(session), packageSessions: parseInt(pkgSessions, 10),
               packagePriceCents: toCents(pkgPrice), packageValidityDays: parseInt(validity, 10),
               registrationFeeCents: toCents(regFee), assessmentFeeCents: toCents(assessFee),
+              walkInPriceCents: toCents(walkIn),
             } },
           });
           toast.success("Prices saved");
@@ -73,6 +76,7 @@ export function BillingSetupCard() {
               label="Package"
               value={`${cfg.packageSessions} sessions for ${formatMoney(cfg.packagePriceCents)} upfront${saving > 0 ? ` (instead of ${formatMoney(fullPrice)})` : ""}`}
             />
+            <DetailRow label="Session-only clients" value={cfg.walkInPriceCents > 0 ? `${formatMoney(cfg.walkInPriceCents)} per session` : "Same as the session price"} />
             <DetailRow label="Package validity" value={`${cfg.packageValidityDays} days`} />
             <DetailRow label="Registration fee" value={cfg.registrationFeeCents > 0 ? formatMoney(cfg.registrationFeeCents) : "None"} />
             <DetailRow label="Assessment fee" value={cfg.assessmentFeeCents > 0 ? `${formatMoney(cfg.assessmentFeeCents)} per assessment` : "None"} />
@@ -82,6 +86,10 @@ export function BillingSetupCard() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 *:min-w-0">
             <Field label="Session price (₵)">
               <Input type="number" min={0} step="0.01" value={session} onChange={(e) => setSession(e.target.value)} />
+            </Field>
+            <Field label="Session-only client price (₵)">
+              <Input type="number" min={0} step="0.01" value={walkIn} onChange={(e) => setWalkIn(e.target.value)} />
+              <p className="text-xs text-muted-foreground">0 charges the session price.</p>
             </Field>
             <Field label="Registration fee (₵)">
               <Input type="number" min={0} step="0.01" value={regFee} onChange={(e) => setRegFee(e.target.value)} />

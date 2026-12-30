@@ -69,7 +69,7 @@ export function StatCard({ label, value, icon = "Activity", hint, tone = "navy",
       {/* icon, centred on the circle */}
       <AtomIcon
         name={icon}
-        className="pointer-events-none absolute -bottom-1 -right-1 h-14 w-14 rotate-[-8deg] stroke-[1.5] opacity-30"
+        className="pointer-events-none absolute -bottom-1 -right-1 h-14 w-14 rotate-[-8deg] stroke-[1.5] opacity-30 group-hover:scale-125 origin-bottom-right transition-transform duration-300 ease-out motion-reduce:transition-none"
       />
 
       {trend && !loading ? <TrendChip trend={trend} /> : null}

@@ -9,7 +9,7 @@ export function useAllStaff(enabled = true) {
     queryKey: ["staff", "all"],
     enabled,
     queryFn: () => apiFetch<StaffListResponse>("/api/staff?pageSize=200"),
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 }
 

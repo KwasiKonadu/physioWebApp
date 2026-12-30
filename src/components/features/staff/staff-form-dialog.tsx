@@ -33,7 +33,7 @@ export default function StaffFormDialog({ open, target, onClose }: Props) {
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const branchesQ = useQuery({
-    queryKey: ["branches", "active"],
+    queryKey: ["branches", "all"],
     queryFn: () => apiFetch<{ items: { id: string; name: string; active: boolean }[] }>("/api/branches"),
     enabled: open,
   });

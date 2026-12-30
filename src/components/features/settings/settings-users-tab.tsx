@@ -1,7 +1,7 @@
 "use client";
 // SETTINGS: Users & Roles tab — user accounts table, add/edit dialogs
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
 import { useAllStaff } from "@/components/features/staff/use-staff-options";
@@ -64,6 +64,7 @@ export default function SettingsUsersTab({ highlightEmail }: Props) {
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ["users", "list", search],
+    placeholderData: keepPreviousData,
     queryFn: () => apiFetch<{ items: UserRow[]; total: number; roles: { id: string; name: string; system: boolean; description: string | null }[] }>(
       `/api/users?pageSize=100${search ? `&search=${encodeURIComponent(search)}` : ""}`
     ),

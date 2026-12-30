@@ -28,7 +28,7 @@ export function PastSessionPanel({ sessionId, onClose }: { sessionId: string | n
       size="lg"
       title={session ? `Session — ${formatDate(session.date)}` : "Session"}
       headerExtra={session ? <StatusBadge status={session.status} /> : null}
-      description={session ? `${session.diagnosis.title} · ${minutesToTime(session.timeMin)}` : undefined}
+      description={session ? `${session.diagnosis?.title ?? "Session only"} · ${minutesToTime(session.timeMin)}` : undefined}
     >
       <SidePanelBody className="space-y-5">
         {query.isError ? (

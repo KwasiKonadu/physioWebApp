@@ -80,8 +80,8 @@ async function patientsReport(clinicId: string, start: Date, end: Date, now: Dat
 
   const [totalRegistered, newPatients, activeDiagnoses, dischargedDiagnoses, referrals, multiDiagnosisRows, earlierSessionRows, registrationRows] =
     await Promise.all([
-      db.patient.count({ where: { clinicId } }),
-      db.patient.count({ where: { clinicId, createdAt: { gte: start, lte: end } } }),
+      db.patient.count({ where: { clinicId, isSessionClient: false } }),
+      db.patient.count({ where: { clinicId, isSessionClient: false, createdAt: { gte: start, lte: end } } }),
       db.diagnosis.count({ where: { clinicId, status: { in: OPEN_DIAGNOSIS_STATUSES } } }),
       db.diagnosis.findMany({
         where: { clinicId, status: "DISCHARGED", closedDate: { gte: start, lte: end } },
@@ -93,11 +93,11 @@ async function patientsReport(clinicId: string, start: Date, end: Date, now: Dat
       // only patients with more than one diagnosis come back (HAVING), not one row per patient
       db.diagnosis.groupBy({ by: ["patientId"], where: { clinicId }, having: { patientId: { _count: { gt: 1 } } }, _count: { patientId: true } }),
       db.therapySession.findMany({
-        where: { clinicId, date: { lt: start }, status: "COMPLETED" },
+        where: { clinicId, date: { lt: start }, status: "COMPLETED", patient: { isSessionClient: false } },
         distinct: ["patientId"],
         select: { patientId: true },
       }),
-      db.patient.findMany({ where: { clinicId, createdAt: { gte: sixMonthsAgo } }, select: { createdAt: true } }),
+      db.patient.findMany({ where: { clinicId, isSessionClient: false, createdAt: { gte: sixMonthsAgo } }, select: { createdAt: true } }),
     ]);
 
   // returning = >1 diagnosis ever OR has completed sessions before the range

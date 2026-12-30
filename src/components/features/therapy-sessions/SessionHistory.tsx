@@ -14,17 +14,21 @@ const NOT_DELIVERED = ["CANCELLED", "NO_SHOW"];
 const when = (s: SessionListItem) => `${s.date.slice(0, 10)} ${String(s.timeMin ?? 0).padStart(4, "0")}`;
 const pain = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${n}/10`);
 
-/** All sessions of a diagnosis (past and upcoming). */
-export function useSessionHistory(diagnosisId: string | undefined) {
+/** What a history belongs to: a diagnosis, or the person when they are a session-only client. */
+export type HistoryOf = { diagnosisId: string | null; patientId: string };
+
+/** All sessions (past and upcoming). */
+export function useSessionHistory(of: HistoryOf | undefined) {
+  const filter = !of ? "" : of.diagnosisId ? `diagnosisId=${of.diagnosisId}` : `patientId=${of.patientId}`;
   return useQuery({
-    queryKey: ["sessions", "history", diagnosisId],
-    queryFn: () => apiFetch<SessionsListResponse>(`/api/sessions?diagnosisId=${diagnosisId}&pageSize=100`),
-    enabled: !!diagnosisId,
+    queryKey: ["sessions", "history", filter],
+    queryFn: () => apiFetch<SessionsListResponse>(`/api/sessions?${filter}&pageSize=100`),
+    enabled: !!of,
   });
 }
 
-export function SessionHistory({ diagnosisId, onOpen }: { diagnosisId: string; onOpen: (id: string) => void }) {
-  const query = useSessionHistory(diagnosisId);
+export function SessionHistory({ of, onOpen }: { of: HistoryOf; onOpen: (id: string) => void }) {
+  const query = useSessionHistory(of);
 
   const oldestFirst = [...(query.data?.items ?? [])].sort((a, b) => when(a).localeCompare(when(b)));
   // cancelled and no-show sessions weren't delivered, so they take no number
@@ -35,7 +39,7 @@ export function SessionHistory({ diagnosisId, onOpen }: { diagnosisId: string; o
     .reverse();
 
   return (
-    <SectionCard title="Session history" icon="History" description="Past sessions for this diagnosis — select one to see what was done" noPadding>
+    <SectionCard title="Session history" icon="History" description={of.diagnosisId ? "Past sessions for this diagnosis — select one to see what was done" : "Past sessions for this client — select one to see what was done"} noPadding>
       {query.isError ? (
         <p className="p-4 text-sm text-rose-600">{(query.error as Error).message || "Could not load the history."}</p>
       ) : (
