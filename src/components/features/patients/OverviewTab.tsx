@@ -1,6 +1,7 @@
 "use client";
 // Patient profile: overview tab.
 
+import { VitalsHistory } from "../vitals/VitalsHistory";
 import { calcAge, formatDate, formatDateTime, fullName } from "@/lib/format";
 import { labelize } from "@/lib/constants";
 import { DetailGrid, DetailRow } from "@/components/molecules/detail-row";
@@ -79,6 +80,7 @@ export function OverviewTab({ bundle, canManagePatients, consent, contacts, name
         </div>
       </div>
 
+      <VitalsHistory patientId={patient.id} />
       <AdmissionHistory patientId={patient.id} />
 
       {bundle.referrals.length > 0 ? (

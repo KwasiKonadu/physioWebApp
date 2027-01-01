@@ -40,7 +40,7 @@ export function ReadOnlyDocumentation({ session, aside, hasAside }: { session: S
             {groupFindings(body).map((f) => (
               <li key={f.label} className="rounded-md border px-3 py-2 text-sm">
                 <p className="font-medium">{f.label}</p>
-                <p>{[f.resolved ? "Resolved" : "", f.diagnosis, f.pain != null ? `Pain ${f.pain}/10` : "", f.signs.join(", ")].filter(Boolean).join(" · ")}</p>
+                <p>{[f.resolved ? "Resolved" : "", f.diagnosis, f.pain != null || f.painEnd != null ? `Pain ${[f.pain, f.painEnd].filter((x) => x != null).join(" → ")}/10` : "", f.signs.join(", ")].filter(Boolean).join(" · ")}</p>
                 {f.notes ? <p className="whitespace-pre-wrap text-muted-foreground">{f.notes}</p> : null}
               </li>
             ))}

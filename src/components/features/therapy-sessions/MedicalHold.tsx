@@ -1,7 +1,9 @@
 "use client";
-// Pausing treatment for a medical assessment, and resuming it once the result is in.
+// Pausing treatment for further investigation, and resuming it once the result is in.
 
+import { InvestigationDialog } from "../investigations/InvestigationDialog";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
@@ -22,8 +24,10 @@ function lastRequest(raw: string): Entry | undefined {
   }
 }
 
-export function MedicalHold({ diagnosisId, sessionId, awaiting, history, canManage }: {
+export function MedicalHold({ diagnosisId, sessionId, awaiting, history, canManage, actionsEl }: {
   diagnosisId: string; sessionId: string; awaiting: boolean; history: string; canManage: boolean;
+  /** where the session's action buttons are; the request button joins them */
+  actionsEl: HTMLElement | null;
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -31,12 +35,12 @@ export function MedicalHold({ diagnosisId, sessionId, awaiting, history, canMana
   const request = lastRequest(history);
 
   const save = useMutation({
-    mutationFn: () => apiFetch(`/api/diagnoses/${diagnosisId}/status`, {
+    mutationFn: (reason?: string) => apiFetch(`/api/diagnoses/${diagnosisId}/status`, {
       method: "PATCH",
-      json: awaiting ? { action: "receive_medical", notes: text.trim() } : { action: "request_medical", reason: text.trim() },
+      json: awaiting ? { action: "receive_medical", notes: text.trim() } : { action: "request_medical", reason },
     }),
     onSuccess: () => {
-      toast.success(awaiting ? "Medical assessment recorded. Treatment can continue." : "Treatment paused until the medical assessment is received");
+      toast.success(awaiting ? "Results recorded. Treatment can continue." : "Treatment paused until the results are received");
       setOpen(false);
       setText("");
       for (const key of [["session", sessionId], ["sessions"], ["patients"]]) void qc.invalidateQueries({ queryKey: key });
@@ -44,12 +48,20 @@ export function MedicalHold({ diagnosisId, sessionId, awaiting, history, canMana
     onError: (e: Error) => toast.error("Could not save", { description: e.message }),
   });
 
+  // ordered first in the row, so Start / Complete session stays last
+  const requestButton = !awaiting && canManage ? (
+    <Button size="sm" variant="outline" className="order-first" onClick={() => setOpen(true)}>
+      <AtomIcon name="FileSearch" className="h-4 w-4" />Request further investigation
+    </Button>
+  ) : null;
+
   return (
     <>
+      {requestButton && actionsEl ? createPortal(requestButton, actionsEl) : null}
       {awaiting ? (
         <Alert className="border-amber-300 bg-amber-50 text-amber-800">
           <AtomIcon name="Clock" className="h-4 w-4" />
-          <AlertTitle>Awaiting medical assessment</AlertTitle>
+          <AlertTitle>Awaiting further investigation</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
               Sessions can&apos;t be started or completed until it is received.
@@ -60,35 +72,30 @@ export function MedicalHold({ diagnosisId, sessionId, awaiting, history, canMana
             ) : null}
           </AlertDescription>
         </Alert>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            {request?.receivedAt ? `Medical assessment received ${formatDate(request.receivedAt)}: ${request.result}` : ""}
-          </p>
-          {canManage ? (
-            <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-              <AtomIcon name="Clock" className="h-4 w-4" />Request medical assessment
-            </Button>
-          ) : null}
-        </div>
-      )}
+      ) : request?.receivedAt ? (
+        <p className="text-xs text-muted-foreground">Results received {formatDate(request.receivedAt)}: {request.result}</p>
+      ) : null}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      {open && !awaiting ? (
+        <InvestigationDialog
+          description="Sessions for this case are paused until the results are recorded."
+          pending={save.isPending} onClose={() => setOpen(false)}
+          onSave={(items, notes) => save.mutate([items.join(", "), notes].filter(Boolean).join(" — ").slice(0, 500))}
+        />
+      ) : null}
+      <Dialog open={open && awaiting} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{awaiting ? "Record the medical assessment" : "Request a medical assessment"}</DialogTitle>
-            <DialogDescription>
-              {awaiting ? "Saving this resumes treatment." : "Sessions for this case are paused until the result is recorded."}
-            </DialogDescription>
+            <DialogTitle>Record the results</DialogTitle>
+            <DialogDescription>Saving this resumes treatment.</DialogDescription>
           </DialogHeader>
           <Textarea
-            rows={4} maxLength={awaiting ? 2000 : 500} value={text} onChange={(e) => setText(e.target.value)}
-            aria-label={awaiting ? "Findings" : "Reason"}
-            placeholder={awaiting ? "Findings, imaging or test results, and anything to avoid" : "What needs to be checked, and why"}
+            rows={4} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
+            aria-label="Findings" placeholder="Findings, imaging or test results, and anything to avoid"
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button disabled={!text.trim() || save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save"}</Button>
+            <Button disabled={!text.trim() || save.isPending} onClick={() => save.mutate(undefined)}>{save.isPending ? "Saving…" : "Save"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

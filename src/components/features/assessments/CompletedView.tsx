@@ -1,6 +1,7 @@
 "use client";
 // Read-only view of a completed assessment, with the "start correction" flow.
 
+import { recordedVitals } from "@/lib/assessment-vitals";
 import { PageBreadcrumb } from "@/components/molecules/page-breadcrumb";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -266,22 +267,22 @@ export function CompletedView({ detail, canManage, onReplaced, onBack }: {
             </SectionCard>
           ) : null}
 
+          {detail.investigations?.length ? (
+            <SectionCard title="Investigations requested" icon="FileSearch">
+              <p className="text-sm font-medium">{detail.investigations.join(", ")}</p>
+              {detail.investigationNotes ? <p className="text-sm text-muted-foreground">{detail.investigationNotes}</p> : null}
+            </SectionCard>
+          ) : null}
+
           <SectionCard title="Vital signs" icon="HeartPulse">
             <div className="grid grid-cols-2 gap-2 *:min-w-0">
-              {[
-                { l: "Blood pressure", v: detail.bloodPressure },
-                { l: "Heart rate", v: detail.heartRate != null ? `${detail.heartRate} bpm` : "" },
-                { l: "Respiratory rate", v: detail.respiratoryRate != null ? `${detail.respiratoryRate}/min` : "" },
-                { l: "Temperature", v: detail.temperature != null ? `${detail.temperature} °C` : "" },
-                { l: "SpO₂", v: detail.oxygenSaturation != null ? `${detail.oxygenSaturation}%` : "" },
-                { l: "Weight", v: detail.weightKg != null ? `${detail.weightKg} kg` : "" },
-                { l: "Height", v: detail.heightCm != null ? `${detail.heightCm} cm` : "" },
-              ].map((x) => (
-                <div key={x.l} className="rounded-lg border bg-slate-50/60 px-3 py-2">
-                  <p className="text-[11px] text-muted-foreground">{x.l}</p>
-                  <p className="text-sm font-semibold">{x.v || "—"}</p>
+              {recordedVitals(detail).map((x) => (
+                <div key={x.name} className="rounded-lg border bg-slate-50/60 px-3 py-2">
+                  <p className="text-[11px] text-muted-foreground">{x.name}</p>
+                  <p className="text-sm font-semibold">{x.text}</p>
                 </div>
               ))}
+              {!recordedVitals(detail).length ? <p className="empty-note col-span-2">None recorded.</p> : null}
             </div>
           </SectionCard>
 

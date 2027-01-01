@@ -7,7 +7,6 @@ import { useAuthStore, useUIStore, hasPermission } from "@/stores/app-store";
 import type { AssessmentFormTarget } from "./AssessmentForm";
 import { AssessmentsList } from "./AssessmentsList";
 import DiagnosesTab from "./DiagnosesTab";
-import { TriageTab } from "./TriageTab";
 
 export default function AssessmentsPage() {
   const router = useRouter();
@@ -43,6 +42,5 @@ export default function AssessmentsPage() {
     router.push(qs ? `/assessments/new?${qs}` : "/assessments/new");
   };
 
-  if (tab === "triage") return <TriageTab canManage={canManage} />;
   return tab === "diagnoses" ? <DiagnosesTab /> : <AssessmentsList canManage={canManage} onOpen={openForm} />;
 }

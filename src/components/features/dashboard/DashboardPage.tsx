@@ -1,5 +1,7 @@
 "use client";
 // FEATURE: Dashboard — operational overview (metrics, clinical, financial, activity)
+import { useCanRecordVitals } from "../vitals/hooks";
+import { RecordVitalsPanel } from "../vitals/RecordVitalsPanel";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
@@ -25,16 +27,19 @@ export default function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const [saleOpen, setSaleOpen] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [vitalsOpen, setVitalsOpen] = useState(false);
+  const canVitals = useCanRecordVitals();
   const quickActions = [
     { label: "New sale", hint: "Sell items from stock", icon: "ShoppingCart", tone: "bg-emerald-50 text-emerald-600", perm: PERMS.inventoryManage, go: () => setSaleOpen(true) },
     { label: "Register patient", hint: "Create a new patient record", icon: "UserPlus", tone: "bg-navy-50 text-navy-800", perm: PERMS.patientsManage, go: () => setRegisterOpen(true) },
+    { label: "Record vitals", hint: "Take a patient's vital signs", icon: "HeartPulse", tone: "bg-rose-50 text-rose-600", perm: canVitals ? PERMS.dashboardView : "", go: () => setVitalsOpen(true) },
     { label: "Patients", hint: "Find patient records", icon: "Users", tone: "bg-navy-50 text-navy-800", perm: PERMS.patientsView, go: () => navigate("patients") },
     { label: "Appointments", hint: "Book & manage the calendar", icon: "CalendarPlus", tone: "bg-sky-50 text-sky-600", perm: PERMS.appointmentsView, go: () => navigate("appointments") },
     { label: "Assessments", hint: "Clinical assessments", icon: "ClipboardList", tone: "bg-navy-50 text-navy-800", perm: PERMS.clinicalView, go: () => navigate("assessments") },
     { label: "Therapy sessions", hint: "Document treatments", icon: "Activity", tone: "bg-emerald-50 text-emerald-600", perm: PERMS.clinicalView, go: () => navigate("therapy-sessions") },
     { label: "Invoices", hint: "Bill & record payments", icon: "Receipt", tone: "bg-rose-50 text-rose-600", perm: PERMS.billingView, go: () => navigate("billing", { focusTab: "invoices" }) },
     { label: "Reports", hint: "Operational insights", icon: "BarChart3", tone: "bg-amber-50 text-amber-600", perm: PERMS.reportsView, go: () => navigate("reports") },
-  ].filter((q) => hasPermission(user, q.perm));
+  ].filter((q) => q.perm && hasPermission(user, q.perm));
 
   const queryString = range === "custom" && customFrom && customTo
     ? `range=custom&from=${customFrom.toISOString()}&to=${customTo.toISOString()}`
@@ -101,6 +106,7 @@ export default function DashboardPage() {
       </div>
 
       <NewSalePanel open={saleOpen} onClose={() => setSaleOpen(false)} />
+      {vitalsOpen ? <RecordVitalsPanel onClose={() => setVitalsOpen(false)} /> : null}
       <PatientRegistrationDialog
         open={registerOpen}
         onOpenChange={setRegisterOpen}

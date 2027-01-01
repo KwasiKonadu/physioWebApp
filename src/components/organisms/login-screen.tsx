@@ -1,6 +1,7 @@
 "use client";
 // ORGANISM: login screen
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
 import { useAuthStore, type AuthUser } from "@/stores/app-store";
@@ -52,9 +53,12 @@ export function LoginScreen({ slideIn = false }: { slideIn?: boolean }) {
     <div className="flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(170deg,#142850_0%,#234a9c_30%,#306FDB_100%)] lg:flex-row">
       {/* Brand panel */}
       <div className="relative flex flex-1 flex-col p-8 lg:p-12">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-navy-800/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-navy-800/10 blur-3xl" />
-        <div className={cn("flex items-center gap-3 transition-all duration-800 motion-reduce:transition-none", exiting ? "ease-in" : "ease-out", exiting && "translate-x-[-120vw]")}>
+        {/* hero photo; fades out on sign-in so the splash takes over from the plain gradient */}
+        <div className={cn("pointer-events-none absolute inset-0 transition-opacity duration-800 motion-reduce:transition-none lg:-right-6", exiting && "opacity-0")}>
+          <Image src="/bdp.jpg" alt="" fill sizes="(min-width: 1024px) 100vw, 200vw" loading="eager" fetchPriority="high" className="object-cover" />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(20_40_80/0.75)_0%,rgb(20_40_80/0.2)_35%,rgb(20_40_80/0.4)_60%,rgb(20_40_80/0.9)_100%)]" />
+        </div>
+        <div className={cn("relative flex items-center gap-3 transition-all duration-800 motion-reduce:transition-none", exiting ? "ease-in" : "ease-out", exiting && "translate-x-[-120vw]")}>
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/20">
             <img src="/medimage.png" alt="" className="h-full w-full rounded-xl" />
           </div>
@@ -67,14 +71,14 @@ export function LoginScreen({ slideIn = false }: { slideIn?: boolean }) {
           <h1 className="text-2xl font-semibold leading-snug tracking-tight text-white lg:text-2xl">
             Every patient journey, from first visit to discharge.
           </h1>
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-slate-200">
             Book, assess, treat, review and bill — in one place.
           </p>
         </div>
       </div>
 
       {/* Sign-in panel */}
-      <div className={cn("flex w-full items-center justify-center bg-white p-8 transition-transform duration-800 motion-reduce:transition-none lg:w-120 lg:rounded-l-3xl lg:shadow-2xl", exiting ? "ease-in translate-x-full" : "ease-out")}>
+      <div className={cn("relative flex w-full items-center justify-center bg-white p-8 transition-transform duration-800 motion-reduce:transition-none lg:w-120 lg:rounded-l-3xl lg:shadow-2xl", exiting ? "ease-in translate-x-full" : "ease-out")}>
         <div className="w-full max-w-sm">
           <form onSubmit={signIn} className="space-y-4">
             <Field label="Email" htmlFor="email">

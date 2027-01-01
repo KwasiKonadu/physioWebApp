@@ -30,6 +30,7 @@ export interface PlanInterventionDto {
 export interface DiagnosisSummaryDto {
   id: string;
   title: string;
+  bodyPart?: string | null;
   conditions?: string;
   status: string;
   diagnosisDate?: string;
@@ -137,6 +138,7 @@ export interface PatientOptionDto {
 export interface DiagnosisOptionDto {
   id: string;
   title: string;
+  bodyPart?: string | null;
   conditions?: string;
   status: string;
   diagnosisDate?: string;

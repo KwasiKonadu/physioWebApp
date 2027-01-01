@@ -1,6 +1,7 @@
 "use client";
 // Wizard steps of the assessment form (each receives the form and what it edits).
 
+import { InvestigationDialog } from "../investigations/InvestigationDialog";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -326,22 +327,6 @@ function FunctionalBlock({ form, values, fnArr, onRemove }: { form: UseFormRetur
   );
 }
 
-export function VitalsStep({ form, required }: { form: UseFormReturn<FormValues>; required: boolean }) {
-  return (
-    <SectionCard title="Vital signs" description={required ? "All are required to complete the assessment" : "Correct the readings taken at the assessment"} icon="HeartPulse">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 *:min-w-0">
-        <Field label="Blood pressure"><Input placeholder="120/80" {...form.register("bloodPressure")} /></Field>
-        <Field label="Heart rate (bpm)"><Input type="number" inputMode="numeric" {...form.register("heartRate")} /></Field>
-        <Field label="Respiratory rate"><Input type="number" inputMode="numeric" {...form.register("respiratoryRate")} /></Field>
-        <Field label="Temperature (°C)"><Input type="number" step="0.1" inputMode="decimal" {...form.register("temperature")} /></Field>
-        <Field label="SpO₂ (%)"><Input type="number" inputMode="numeric" {...form.register("oxygenSaturation")} /></Field>
-        <Field label="Weight (kg)"><Input type="number" step="0.1" inputMode="decimal" {...form.register("weightKg")} /></Field>
-        <Field label="Height (cm)"><Input type="number" step="0.1" inputMode="decimal" {...form.register("heightCm")} /></Field>
-      </div>
-    </SectionCard>
-  );
-}
-
 export function DiagnosisStep({ form, values, dxArr, locked }: {
   form: UseFormReturn<FormValues>; values: FormValues; dxArr: UseFieldArrayReturn<FormValues, "diagnoses">; locked: boolean;
 }) {
@@ -350,6 +335,13 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
     form.setValue(`diagnoses.${i}.${key}` as `diagnoses.${number}.title`, v as never, { shouldDirty: true });
   const setAwaiting = (v: boolean) => form.setValue("awaitingMedical", v, { shouldDirty: true });
   const awaiting = values.awaitingMedical && rows.length === 0;
+  const [requesting, setRequesting] = useState(false);
+  const requested = values.investigations || [];
+  const requestButton = (
+    <Button type="button" size="sm" variant="outline" className="bg-white" onClick={() => setRequesting(true)}>
+      <AtomIcon name="FileSearch" className="h-4 w-4" />{requested.length ? "Change investigations" : "Request further investigation"}
+    </Button>
+  );
   const suggested = locked ? [] : missingChartDiagnoses(values);
   const onChart = new Set(diagnosesFromChart(values.bodyFindings || []).map((d) => d.title));
   const assessed = (values.bodyFindings || []).filter(hasFinding);
@@ -372,8 +364,28 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
       title="Diagnosis"
       description="Diagnoses are treated together as one case, with one plan and the same sessions, unless marked to be treated separately."
       icon="FileText"
-      actions={locked || rows.length === 0 ? undefined : <Button size="sm" variant="outline" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>}
+      actions={locked || rows.length === 0 ? undefined : <>{requestButton}<Button size="sm" variant="outline" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button></>}
     >
+      {requested.length && !locked ? (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p><span className="font-medium">Investigations requested:</span> {requested.join(", ")}</p>
+          {values.investigationNotes ? <p className="text-xs">{values.investigationNotes}</p> : null}
+        </div>
+      ) : null}
+      {requesting ? (
+        <InvestigationDialog
+          items={requested} notes={values.investigationNotes}
+          description={rows.length ? "Recorded on this assessment." : "The assessment can be saved and completed once the results are in."}
+          onClose={() => setRequesting(false)}
+          onSave={(items, notes) => {
+            form.setValue("investigations", items, { shouldDirty: true });
+            form.setValue("investigationNotes", notes, { shouldDirty: true });
+            // with no diagnosis yet, the assessment waits for the results
+            if (!rows.length) setAwaiting(true);
+            setRequesting(false);
+          }}
+        />
+      ) : null}
       {suggested.length && rows.length ? (
         <p className="mb-4 rounded-lg border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
           Still to add from the body chart: {suggested.map((d) => d.title || d.bodyPart).join("; ")}. Select <strong>Add diagnosis</strong>.
@@ -385,20 +397,21 @@ export function DiagnosisStep({ form, values, dxArr, locked }: {
         </p>
       ) : awaiting ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-center">
-          <p className="flex items-center justify-center gap-2 text-sm font-medium text-amber-900"><AtomIcon name="Clock" className="h-4 w-4" />Awaiting medical assessment</p>
-          <p className="mt-1 text-xs text-amber-800">Save the assessment now, then come back to add the diagnosis and complete it once the medical assessment is in.</p>
+          <p className="flex items-center justify-center gap-2 text-sm font-medium text-amber-900"><AtomIcon name="Clock" className="h-4 w-4" />Awaiting further investigation</p>
+          <p className="mt-1 text-xs text-amber-800">Save the assessment now, then come back to add the diagnosis and complete it once the results are in.</p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <Button size="sm" variant="outline" className="bg-white" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>
-            <Button size="sm" variant="ghost" onClick={() => setAwaiting(false)}>No longer waiting</Button>
+            {requestButton}
+            <Button size="sm" variant="ghost" onClick={() => { setAwaiting(false); form.setValue("investigations", [], { shouldDirty: true }); form.setValue("investigationNotes", "", { shouldDirty: true }); }}>No longer waiting</Button>
           </div>
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed p-6 text-center">
           <p className="text-sm font-medium">No diagnosis yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">A diagnosis is needed to complete the assessment. If it depends on a medical assessment, mark it as awaiting and save.</p>
+          <p className="mt-1 text-xs text-muted-foreground">A diagnosis is needed to complete the assessment. If it depends on a scan or test, request it and save.</p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <Button size="sm" onClick={add}><AtomIcon name="Plus" className="h-4 w-4" />Add diagnosis</Button>
-            <Button size="sm" variant="outline" onClick={() => setAwaiting(true)}><AtomIcon name="Clock" className="h-4 w-4" />Awaiting medical assessment</Button>
+            {requestButton}
           </div>
         </div>
       ) : (
@@ -500,6 +513,13 @@ export function ReviewStep({ form, values, problem, goTo, complete }: { form: Us
             <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={() => goTo(problem.section)}>Fix now</Button>
           </div>
         ) : null}
+        {values.investigations?.length ? (
+          <div className="xl:col-span-2">
+            <h4 className="mb-1 text-sm font-semibold">Investigations requested</h4>
+            <p className="text-sm">{values.investigations.join(", ")}</p>
+            {values.investigationNotes ? <p className="text-sm text-muted-foreground">{values.investigationNotes}</p> : null}
+          </div>
+        ) : null}
         <div>
           <h4 className="mb-2 text-sm font-semibold">Vital signs</h4>
           <DetailGrid cols={3}>
@@ -567,7 +587,7 @@ export function ReviewStep({ form, values, problem, goTo, complete }: { form: Us
               ["Body part", (r) => [r.bodyPart, r.affectedSide ? labelize(r.affectedSide) : ""].filter(Boolean).join(" · ") || "—"],
               ["Severity", (r) => (r.severity ? labelize(r.severity) : "—")],
             ]} />
-          ) : <p className="text-sm text-muted-foreground">{values.awaitingMedical ? "Awaiting medical assessment." : "None added yet."}</p>}
+          ) : <p className="text-sm text-muted-foreground">{values.awaitingMedical ? "Awaiting further investigation." : "None added yet."}</p>}
         </div>
         )}
         <div className="space-y-4 border-t pt-4 xl:col-span-2">

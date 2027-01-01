@@ -116,7 +116,7 @@ export const useUIStore = create<UIState>()(
           rest = Object.keys(others).length ? others : null;
         }
         // the diagnoses tab has its own URL
-        if (view === "assessments" && (opts?.focusTab === "diagnoses" || opts?.focusTab === "triage")) {
+        if (view === "assessments" && opts?.focusTab === "diagnoses") {
           href = `/assessments?tab=${opts.focusTab}`;
           rest = null;
         }

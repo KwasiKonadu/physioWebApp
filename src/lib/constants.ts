@@ -144,7 +144,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Assessments", view: "assessments" },
       { label: "Diagnoses", view: "assessments", focusTab: "diagnoses" },
       { label: "Treatment Plans", view: "treatment-plans" },
-      { label: "Triage", view: "assessments", focusTab: "triage" },
     ],
   },
   {

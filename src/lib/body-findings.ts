@@ -6,6 +6,8 @@ export const bodyFindingSchema = z.object({
   part: z.string().trim().min(1).max(60),
   diagnosis: z.string().max(120).optional(),
   pain: z.number().int().min(0).max(10).nullish(),
+  // pain after treatment, when recorded at the end of a session
+  painEnd: z.number().int().min(0).max(10).nullish(),
   signs: z.array(z.string().max(30)).max(12),
   notes: z.string().max(2000),
   resolved: z.boolean().optional(),
@@ -15,7 +17,7 @@ export type BodyFinding = z.infer<typeof bodyFindingSchema>;
 
 /** An entry counts once something has been recorded for the part. */
 export function hasFinding(f: BodyFinding): boolean {
-  return f.pain != null || !!f.diagnosis || f.signs.length > 0 || !!f.notes.trim() || !!f.resolved;
+  return f.pain != null || f.painEnd != null || !!f.diagnosis || f.signs.length > 0 || !!f.notes.trim() || !!f.resolved;
 }
 
 export function parseBodyFindings(raw: string | null | undefined): BodyFinding[] {
@@ -37,7 +39,8 @@ export function historyByPart(records: BodyRecord[]) {
   for (const r of [...records].sort((a, b) => b.date.localeCompare(a.date))) {
     for (const f of r.findings) {
       const list = parts.get(f.part) ?? [];
-      list.push({ ...f, date: r.date, source: r.source, recordId: r.id, therapistName: r.therapistName });
+      // the latest pain is the one after treatment
+      list.push({ ...f, pain: f.painEnd ?? f.pain, date: r.date, source: r.source, recordId: r.id, therapistName: r.therapistName });
       parts.set(f.part, list);
     }
   }
@@ -97,7 +100,7 @@ export function partsLabel(parts: string[]): string {
 export function groupFindings<T extends BodyFinding & { date?: string }>(findings: T[]) {
   const groups = new Map<string, T[]>();
   for (const f of findings) {
-    const key = JSON.stringify([REGIONS.includes(f.part), f.diagnosis ?? "", f.pain ?? null, [...f.signs].sort(), f.notes.trim(), !!f.resolved, f.date ?? ""]);
+    const key = JSON.stringify([REGIONS.includes(f.part), f.diagnosis ?? "", f.pain ?? null, f.painEnd ?? null, [...f.signs].sort(), f.notes.trim(), !!f.resolved, f.date ?? ""]);
     groups.set(key, [...(groups.get(key) ?? []), f]);
   }
   return [...groups.values()].map((list) => {

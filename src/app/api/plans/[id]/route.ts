@@ -19,7 +19,7 @@ const optStr = z.union([z.string(), z.null()]).optional()
   .transform((v) => (v === undefined || v === null || v.trim() === "" ? null : v.trim()));
 
 const objectiveSchema = z.object({
-  description: z.string().min(1, "Goal name is required"),
+  description: z.string().min(1, "Treatment plan is required"),
   baseline: optStr, target: optStr, unit: optStr, timeline: optStr, condition: optStr,
   priority: z.union([z.literal("HIGH"), z.literal("MEDIUM"), z.literal("LOW"), z.null()]).optional(),
   expectedDate: optDate, status: z.string().optional(), notes: optStr,

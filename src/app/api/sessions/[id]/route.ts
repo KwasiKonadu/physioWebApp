@@ -112,7 +112,7 @@ export const PATCH = route(async (req, ctx) => {
   }
 
   if (body.status === "IN_PROGRESS" && session.diagnosisId && await db.diagnosis.findFirst({ where: { id: session.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
-    throw new ApiError(409, "Treatment is paused until the medical assessment is received");
+    throw new ApiError(409, "Treatment is paused until the investigation results are received");
   }
 
   let statusChanged = false;

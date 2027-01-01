@@ -18,6 +18,11 @@ import { EmptyStateCompact } from "@/components/molecules/empty-state";
 import { labelize } from "@/lib/constants";
 import { BodyPartCombobox } from "../assessments/BodyPartCombobox";
 import { OBJECTIVE_PRIORITIES, INTERVENTION_INTENSITIES, expectedEndDate, FormValues, intOrNull } from "./plan-form-schema";
+import { sessionsTimeline, timelineSessions } from "./plan-sessions";
+import { BodySummary } from "../assessments/BodySummary";
+import type { DiagnosisDraft } from "../assessments/assessments-api";
+import { PlanBodyPicker } from "./PlanBodyPicker";
+import type { BodyFinding } from "@/lib/body-findings";
 import { InterventionNameInput, RowShell, ErrText, CollapsedRow, useCollapsibleRows } from "./PlanFormParts";
 import { Field } from "@/components/molecules/field";
 
@@ -78,15 +83,29 @@ export function ObjectivesStep({ conditions, form, fields, onAdd, onRemove }: { 
             <RowShell key={field.id} index={idx} label="Goal" onRemove={() => rows.remove(idx)}>
               <div className="grid gap-3 sm:grid-cols-12 *:min-w-0">
                 <ConditionField form={form} name={`objectives.${idx}.condition`} conditions={conditions} />
-                <Field label={<>Goal name <span className="text-rose-500">*</span></>} className="sm:col-span-12">
+                <Field label={<>Treatment plan <span className="text-rose-500">*</span></>} className="sm:col-span-12">
                   <Input placeholder="e.g. Reduce lower back pain" {...form.register(`objectives.${idx}.description` as never)} />
                   <ErrText form={form} name={`objectives.${idx}.description`} />
                 </Field>
                 <Field label="Target" className="sm:col-span-5">
-                  <Input placeholder="e.g. Pain 3/10 or less" {...form.register(`objectives.${idx}.target` as never)} />
+                  <Input placeholder="e.g. Pain 3/10 or Reduce pain" {...form.register(`objectives.${idx}.target` as never)} />
                 </Field>
-                <Field label="Expected timeline" className="sm:col-span-4">
-                  <Input placeholder="e.g. 6 weeks" {...form.register(`objectives.${idx}.timeline` as never)} />
+                <Field label="Timeline (sessions)" className="sm:col-span-4">
+                  <Controller
+                    control={form.control}
+                    name={`objectives.${idx}.timeline` as never}
+                    render={({ field }) => (
+                      <>
+                        <Input
+                          type="number" min="1" inputMode="numeric" placeholder="e.g. 15"
+                          value={timelineSessions(field.value) ?? ""} onChange={(e) => field.onChange(sessionsTimeline(e.target.value))}
+                        />
+                        {field.value && timelineSessions(field.value) === null ? (
+                          <p className="text-xs text-muted-foreground">Saved as “{field.value}”. Enter sessions to replace it.</p>
+                        ) : null}
+                      </>
+                    )}
+                  />
                 </Field>
                 <Field label="Priority" className="sm:col-span-3">
                   <Controller
@@ -117,7 +136,10 @@ export function ObjectivesStep({ conditions, form, fields, onAdd, onRemove }: { 
   );
 }
 
-export function InterventionsStep({ conditions, form, fields, onAdd, onRemove }: { conditions: string[]; form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void }) {
+export function InterventionsStep({ conditions, form, fields, onAdd, onRemove, findings, onReplace }: {
+  conditions: string[]; form: Form; fields: { id: string }[]; onAdd: () => void; onRemove: (i: number) => void;
+  findings: BodyFinding[]; onReplace: (rows: FormValues["interventions"]) => void;
+}) {
   const items = useWatch({ control: form.control, name: "interventions" });
   const rows = useCollapsibleRows({ fields, names: () => (form.getValues("interventions") || []).map((i) => i.name), onAdd, onRemove });
 
@@ -128,6 +150,7 @@ export function InterventionsStep({ conditions, form, fields, onAdd, onRemove }:
         description="The treatments to be given — they are pre-listed on each therapy session"
       >
         <div className="space-y-3">
+          <PlanBodyPicker findings={findings} rows={items || []} onChange={onReplace}>
           {fields.map((field, idx) => {
             const item = items?.[idx];
             const open = rows.isOpen(idx) || !!form.formState.errors.interventions?.[idx];
@@ -189,11 +212,15 @@ export function InterventionsStep({ conditions, form, fields, onAdd, onRemove }:
             );
           })}
           {fields.length === 0 ? (
-            <EmptyStateCompact message="No interventions yet — add at least one" />
+            <EmptyStateCompact message="No interventions yet" />
           ) : null}
-          <Button type="button" variant="outline" size="sm" className="w-full border-dashed" onClick={rows.add}>
-            <AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add intervention
-          </Button>
+          {/* treatments are picked on the figure; with nothing on the body chart, they are added here instead */}
+          {findings.length ? null : (
+            <Button type="button" variant="outline" size="sm" className="w-full border-dashed" onClick={rows.add}>
+              <AtomIcon name="Plus" className="mr-1.5 h-3.5 w-3.5" /> Add intervention
+            </Button>
+          )}
+          </PlanBodyPicker>
         </div>
       </SectionCard>
   );
@@ -240,13 +267,42 @@ function TimeFrameSummary({ form }: { form: Form }) {
   );
 }
 
-export function ScheduleStep({ form }: { form: Form }) {
+const SESSION_MINUTES = [15, 20, 30, 45, 60, 75, 90, 120];
+/** "45 minutes", "1 hour", "1 hour 30 minutes" */
+const minutesLabel = (n: number) => {
+  const h = Math.floor(n / 60), m = n % 60;
+  return [h ? `${h} hour${h > 1 ? "s" : ""}` : "", m ? `${m} minute${m > 1 ? "s" : ""}` : ""].filter(Boolean).join(" ");
+};
+
+export function ScheduleStep({ form, totals, onApplyTotal }: {
+  form: Form; totals: { counts: number[]; longest: number; sum: number }; onApplyTotal: (source: "longest" | "sum") => void;
+}) {
+  const totalSource = useWatch({ control: form.control, name: "totalSource" });
   // recalculated only when one of its inputs is changed, so opening a saved plan never alters it
   const recalcEnd = () => {
     const [start, rate, total, per] = form.getValues(["startDate", "sessionsPerWeek", "expectedTotalSessions", "scheduleUnit"]);
     form.setValue("endDate", expectedEndDate(start, rate, total, per), { shouldDirty: true });
   };
   const unit = useWatch({ control: form.control, name: "scheduleUnit" });
+  const rate = useWatch({ control: form.control, name: "sessionsPerWeek" });
+  // up to 7 a week or 12 a month; a saved number outside that stays listed
+  const usual = Array.from({ length: unit === "MONTH" ? 12 : 7 }, (_, i) => i + 1);
+  const saved = intOrNull(rate);
+  const frequencies = saved && !usual.includes(saved) ? [...usual, saved] : usual;
+  const expected = useWatch({ control: form.control, name: "expectedTotalSessions" });
+  // a total changed by hand stops following the objective timelines
+  const typedTotal = () => {
+    form.setValue("totalSource", "manual");
+    recalcEnd();
+  };
+  const step = (by: number) => {
+    form.setValue("expectedTotalSessions", String(Math.max(1, (intOrNull(form.getValues("expectedTotalSessions")) ?? 0) + by)), { shouldDirty: true });
+    typedTotal();
+  };
+  const duration = useWatch({ control: form.control, name: "sessionDurationMin" });
+  const savedDuration = intOrNull(duration);
+  // a saved time that isn't one of the usual ones stays listed
+  const durations = savedDuration && !SESSION_MINUTES.includes(savedDuration) ? [...SESSION_MINUTES, savedDuration].sort((a, b) => a - b) : SESSION_MINUTES;
   const pickUnit = (v: ScheduleUnit) => {
     form.setValue("scheduleUnit", v, { shouldDirty: true });
     recalcEnd();
@@ -266,18 +322,45 @@ export function ScheduleStep({ form }: { form: Form }) {
               ))}
             </div>
           </Field>
-          <Field label={`Sessions per ${periodName(unit)}`}>
-            <Input type="number" min="1" placeholder={unit === "MONTH" ? "e.g. 4" : "e.g. 3"} {...form.register("sessionsPerWeek", { onChange: recalcEnd })} />
+          <Field label="Frequency">
+            <Select value={rate || ""} onValueChange={(v) => { form.setValue("sessionsPerWeek", v === "none" ? "" : v, { shouldDirty: true }); recalcEnd(); }}>
+              <SelectTrigger className="w-full"><SelectValue placeholder={`How often a ${periodName(unit)}`} /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Not set</SelectItem>
+                {frequencies.map((n) => (
+                  <SelectItem key={n} value={String(n)}>{n === 1 ? "Once" : n === 2 ? "Twice" : `${n}×`} a {periodName(unit)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field label="Expected total sessions">
-            <Input type="number" min="1" placeholder="e.g. 24" {...form.register("expectedTotalSessions", { onChange: recalcEnd })} />
+            <div className="flex w-full gap-1">
+              <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label="One session fewer" disabled={(intOrNull(expected) ?? 0) <= 1} onClick={() => step(-1)}>
+                <AtomIcon name="Minus" className="h-4 w-4" />
+              </Button>
+              <Input
+                type="number" min="1" placeholder="e.g. 24" aria-label="Expected total sessions"
+                // the arrow buttons either side do the stepping
+                className="min-w-0 flex-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                {...form.register("expectedTotalSessions", { onChange: typedTotal })}
+              />
+              <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label="One session more" onClick={() => step(1)}>
+                <AtomIcon name="Plus" className="h-4 w-4" />
+              </Button>
+            </div>
           </Field>
-          <Field label="Session duration (minutes)">
-            <Input type="number" min="1" placeholder="e.g. 45" {...form.register("sessionDurationMin")} />
+          <Field label="Session duration">
+            <Select value={duration || ""} onValueChange={(v) => form.setValue("sessionDurationMin", v === "none" ? "" : v, { shouldDirty: true })}>
+              <SelectTrigger className="w-full"><SelectValue placeholder="Select time" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Not set</SelectItem>
+                {durations.map((n) => <SelectItem key={n} value={String(n)}>{minutesLabel(n)}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </Field>
           <Field label="Review threshold (sessions)">
             <Input type="number" min="1" placeholder="Clinic default (15)" {...form.register("reviewThresholdSessions")} />
-            <p className="text-xs text-muted-foreground">Leave empty to use the clinic setting (15).</p>
+            {/* <p className="text-xs text-muted-foreground">Leave empty to use the clinic setting (15).</p> */}
           </Field>
           <Field label="Start date" className="lg:col-start-1">
             <Input type="date" {...form.register("startDate", { onChange: recalcEnd })} />
@@ -287,6 +370,23 @@ export function ScheduleStep({ form }: { form: Form }) {
             <p className="text-xs text-muted-foreground">Auto calculated end date.</p>
           </Field>
           <TimeFrameSummary form={form} />
+          {/* a choice only when adding up would differ from the longest */}
+          {totals.sum > totals.longest ? (
+            <div className="col-span-full flex flex-wrap items-center gap-2 rounded-lg border border-navy-200 bg-navy-50 px-3 py-2 text-xs text-navy-900">
+              <span>
+                Objective timelines: {totals.counts.join(", ")} sessions.
+                {totalSource === "manual" ? " The total above was typed by you." : ""}
+              </span>
+              {([["longest", `Longest (${totals.longest})`], ["sum", `Add up (${totals.sum})`]] as const).map(([source, label]) => (
+                <button
+                  key={source} type="button" aria-pressed={totalSource === source} onClick={() => onApplyTotal(source)}
+                  className={cn("rounded-full border px-2.5 py-1 font-medium", totalSource === source ? "border-navy-800 bg-navy-800 text-white" : "border-navy-200 bg-white")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       </SectionCard>
   );
@@ -314,10 +414,11 @@ export function PrecautionsStep({ form }: { form: Form }) {
   );
 }
 
-export function ReviewStep({ form, mode, objectives, interventions, perWeek, unit, total, duration, start, end, diagnosisLabel }: {
+export function ReviewStep({ form, mode, objectives, interventions, perWeek, unit, total, duration, start, end, diagnosisLabel, findings, diagnoses }: {
   form: Form; mode: "create" | "edit" | "revise";
   objectives: FormValues["objectives"] | undefined; interventions: FormValues["interventions"] | undefined;
   perWeek: string; unit: string; total: string; duration: string; start: string; end: string; diagnosisLabel: string;
+  findings: BodyFinding[]; diagnoses: DiagnosisDraft[];
 }) {
   return (
       <SectionCard title="Review & save" icon="CheckCircle2" description="Confirm the plan before saving">
@@ -336,6 +437,7 @@ export function ReviewStep({ form, mode, objectives, interventions, perWeek, uni
               Diagnosis: <span className="font-medium text-foreground">{diagnosisLabel}</span>
             </p>
           ) : null}
+          {findings.length ? <BodySummary findings={findings} diagnoses={diagnoses} /> : null}
           {(objectives || []).length > 0 ? (
             <div>
               <p className="label-caps mb-1.5">Objectives</p>

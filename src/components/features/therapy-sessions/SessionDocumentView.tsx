@@ -181,7 +181,7 @@ export default function SessionDocumentView({ sessionId, pastId, onBack }: { ses
       {diagnosis && open && !isPast ? (
         <MedicalHold
           diagnosisId={diagnosis.id} sessionId={session.id} awaiting={awaitingMedical}
-          history={diagnosis.holdHistory} canManage={canManage}
+          history={diagnosis.holdHistory} canManage={canManage} actionsEl={actionsEl}
         />
       ) : null}
 

@@ -18,7 +18,7 @@ export function StatusBadge({ status, className, prefix }: { status?: string | n
   return (
     <Badge variant="outline" className={cn(toneClasses[tone], className)}>
       {prefix ? `${prefix} ` : ""}
-      {labelize(status)}
+      {status === "AWAITING_MEDICAL" ? "Awaiting results" : labelize(status)}
     </Badge>
   );
 }

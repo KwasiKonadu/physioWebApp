@@ -21,12 +21,13 @@ import { formatDate, fullName, initials } from "@/lib/format";
 import { useAuthStore, hasPermission, setNavGuard } from "@/stores/app-store";
 import { cn } from "@/lib/utils";
 import * as API from "./assessments-api";
-import { missingVitals } from "@/lib/assessment-vitals";
+import { recordedVitals } from "@/lib/assessment-vitals";
 import { FormValues, EMPTY_FORM, SECTIONS, toFormValues, buildPayload, complaintOf, missingChartDiagnoses, painOf, validateForComplete } from "./assessment-form-model";
 import { Field } from "./AssessmentFormParts";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 import { CompletedView } from "./CompletedView";
-import { ComplaintStep, VitalsStep, DiagnosisStep, ReviewStep } from "./AssessmentFormSteps";
+import { ComplaintStep, DiagnosisStep, ReviewStep } from "./AssessmentFormSteps";
+import { VitalsStep } from "./VitalsStep";
 import { AdmissionControl } from "../admissions/Admission";
 import { celebrate } from "@/components/ui/success-popup";
 
@@ -131,7 +132,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
     const v = values;
     switch (i) {
       case 0: return !!(patient || detail);
-      case 1: return missingVitals(v).length === 0;
+      case 1: return recordedVitals(v).length > 0;
       case 2: return !!complaintOf(v);
       case 3: return isCorrection || ((v.diagnoses?.length ?? 0) > 0 && (v.diagnoses || []).every((d) => d.title.trim().length >= 2 && !!d.category));
       case 4: return reviewVisited;
@@ -212,7 +213,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
   }, [dirty]);
 
   const saveDraft = () => saveQ.mutate({ status: "DRAFT" });
-  // parked until the medical assessment is in: saved as a draft, then back to the list
+  // parked until the investigation results are in: saved as a draft, then back to the list
   const saveAwaiting = () => saveQ.mutate({ status: "DRAFT" }, { onSuccess: () => onBack() });
   const awaiting = !isCorrection && values.awaitingMedical && !(values.diagnoses || []).length;
 
@@ -454,7 +455,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
 
             {/* section content */}
             <div className="w-full min-w-0 **:data-[slot=card]:w-full">
-              {step === 1 ? <VitalsStep form={form} required={!isCorrection} /> : null}
+              {step === 1 ? <VitalsStep form={form} required={!isCorrection} patientId={patient?.id} /> : null}
 
               {step === 2 ? (
                 <ComplaintStep
@@ -489,7 +490,7 @@ export default function AssessmentForm({ target, onTargetChange, onDone, onBack 
                       <Button size="sm" onClick={() => goTo(step + 1)}>Continue<AtomIcon name="ArrowRight" className="h-4 w-4" /></Button>
                     ) : awaiting ? (
                       <Button size="sm" disabled={saveQ.isPending || !canManage} onClick={saveAwaiting}>
-                        <AtomIcon name="Clock" className="h-4 w-4" />Save as awaiting medical assessment
+                        <AtomIcon name="Clock" className="h-4 w-4" />Save as awaiting investigation
                       </Button>
                     ) : (
                       <Button size="sm" disabled={saveQ.isPending || !canManage} onClick={complete}>
