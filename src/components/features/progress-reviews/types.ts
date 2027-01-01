@@ -77,7 +77,7 @@ export interface AssessmentBaseline {
   relieving: string | null;
   pain: { current: number | null; worst: number | null; lowest: number | null; location: string | null; type: string | null; frequency: string | null; notes: string | null };
   observation: string | null;
-  vitals: { bloodPressure: string | null; heartRate: number | null; respiratoryRate: number | null; temperature: number | null; oxygenSaturation: number | null; weightKg: number | null; heightCm: number | null };
+  vitals: { bloodPressure: string | null; heartRate: number | null; respiratoryRate: number | null; temperature: number | null; oxygenSaturation: number | null; weightKg: number | null; heightCm: number | null; extraVitals: string };
   clinicalFindings: string | null;
   impairments: string | null;
   functionalLimitations: string | null;

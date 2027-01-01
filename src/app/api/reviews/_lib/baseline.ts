@@ -166,7 +166,7 @@ export async function buildClinicalBaseline(diagnosisId: string, clinicId: strin
           observation: a.observation,
           vitals: {
             bloodPressure: a.bloodPressure, heartRate: a.heartRate, respiratoryRate: a.respiratoryRate,
-            temperature: a.temperature, oxygenSaturation: a.oxygenSaturation, weightKg: a.weightKg, heightCm: a.heightCm,
+            temperature: a.temperature, oxygenSaturation: a.oxygenSaturation, weightKg: a.weightKg, heightCm: a.heightCm, extraVitals: a.extraVitals,
           },
           clinicalFindings: a.clinicalFindings,
           impairments: a.impairments,

@@ -144,6 +144,7 @@ model Patient {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   discharges          Discharge[]
+  vitalsTaken PatientVitals[]
   admissions          Admission[]
   sessionsAsPatient   TherapySession[] @relation("SessionPatient")
 
@@ -432,6 +433,9 @@ model Assessment {
   respiratoryRate       Int?
   temperature           Float?
   oxygenSaturation      Int?
+  extraVitals           String    @default("[]") // JSON [{name, value, unit}] beyond the standard columns
+  investigations        String    @default("[]") // JSON: further investigations requested
+  investigationNotes    String?
   weightKg              Float?
   heightCm              Float?
   // Clinical findings
@@ -709,6 +713,24 @@ model Admission {
   @@index([bedId])
   @@index([patientId, admittedAt])
   @@index([clinicId, dischargedAt])
+}
+
+// Vital signs taken for a patient ahead of (or apart from) an assessment or session.
+model PatientVitals {
+  id          String   @id @default(cuid())
+  clinicId    String
+  patientId   String
+  purpose     String // ASSESSMENT | SESSION | WARD | GENERAL
+  sessionId   String? // when taken for a session (also saved as its starting vitals)
+  painLevel   Int?
+  vitals      String   @default("[]") // JSON [{name, value, unit}]
+  takenAt     DateTime @default(now())
+  takenById   String?
+  takenByName String?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, takenAt])
 }
 
 // ===================== APPOINTMENTS & SESSIONS =====================

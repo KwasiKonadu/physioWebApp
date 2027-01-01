@@ -31,6 +31,7 @@ function weekday(offsetDays: number): number {
 async function main() {
   console.log("Seeding GMRS Physiotherapy Clinic…");
   await db.auditLog.deleteMany();
+  await db.patientVitals.deleteMany();
   await db.admission.deleteMany();
   await db.bed.deleteMany();
   await db.ward.deleteMany();

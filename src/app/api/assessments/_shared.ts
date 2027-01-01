@@ -2,12 +2,12 @@
 import { paymentFor } from "@/server/services/pricing";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { db, ApiError, getSetting } from "@/server/api-exports";
+import { db, ApiError, getSetting, parseJson } from "@/server/api-exports";
 import { DIAGNOSIS_CATEGORIES, SEVERITIES, SIDES } from "@/lib/constants";
 import { canonicalBodyPart } from "@/lib/body-part";
 import { combineConditions } from "@/lib/conditions";
 import { bodyFindingSchema, parseBodyFindings } from "@/lib/body-findings";
-import { missingVitals } from "@/lib/assessment-vitals";
+import { parseExtraVitals, recordedVitals } from "@/lib/assessment-vitals";
 
 // ---- Normalizers (SQLite: trim, empty strings -> null) ----
 export function str(v: unknown): string | null {
@@ -83,7 +83,14 @@ export const assessmentInputSchema = z.object({
   oxygenSaturation: z.number().nullish(),
   weightKg: z.number().nullish(),
   heightCm: z.number().nullish(),
+  extraVitals: z.array(z.object({
+    name: z.string().trim().min(1).max(60),
+    value: z.string().trim().min(1).max(60),
+    unit: z.string().trim().max(20).nullable(),
+  })).max(30).optional(),
   // Clinical findings
+  investigations: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  investigationNotes: z.string().max(300).nullish(),
   clinicalFindings: z.string().nullish(),
   impairments: z.string().nullish(),
   functionalLimitations: z.string().nullish(),
@@ -132,7 +139,7 @@ const TEXT_FIELDS = [
   "observation", "posture", "swelling", "deformity", "skinCondition", "muscleWasting", "gait",
   "bloodPressure",
   "clinicalFindings", "impairments", "functionalLimitations", "clinicalImpression",
-  "precautions", "additionalNotes", "therapistSignature",
+  "precautions", "additionalNotes", "therapistSignature", "investigationNotes",
 ] as const;
 const PAIN_FIELDS = ["painCurrent", "painWorst", "painLowest"] as const;
 const VITAL_INT_FIELDS = ["heartRate", "respiratoryRate", "oxygenSaturation"] as const;
@@ -155,6 +162,8 @@ export function assessmentFields(b: Partial<AssessmentInput>, partial: boolean):
   for (const f of VITAL_INT_FIELDS) set(f, clampInt(src[f], 0, 999));
   for (const f of VITAL_FLOAT_FIELDS) set(f, num(src[f]));
   // a correction draft passes on the stored JSON as it is
+  set("extraVitals", typeof src.extraVitals === "string" ? src.extraVitals : JSON.stringify(src.extraVitals ?? []));
+  set("investigations", typeof src.investigations === "string" ? src.investigations : JSON.stringify(src.investigations ?? []));
   set("bodyFindings", typeof src.bodyFindings === "string" ? src.bodyFindings : JSON.stringify(src.bodyFindings ?? []));
   return out;
 }
@@ -238,7 +247,7 @@ export async function syncAssessmentDiagnosesTx(
 
 /**
  * Complete an assessment inside a transaction:
- * - all vital signs are required (a correction draft keeps what the original recorded)
+ * - at least one vital sign is required (a correction draft keeps what the original recorded)
  * - at least one diagnosis is required (a correction draft keeps the diagnoses of the assessment it corrects)
  * - each typed diagnosis becomes a Diagnosis row (a case) awaiting its treatment plan
  * - marks COMPLETED with completedAt
@@ -249,8 +258,7 @@ export async function completeAssessmentTx(tx: Prisma.TransactionClient, assessm
     include: { patient: { select: { id: true, firstName: true, lastName: true } } },
   });
   if (!a) throw new ApiError(404, "Assessment not found");
-  const missing = a.correctedFromId ? [] : missingVitals(a);
-  if (missing.length) throw new ApiError(400, `Vital signs are required to complete the assessment — missing: ${missing.join(", ")}`);
+  if (!a.correctedFromId && !recordedVitals(a).length) throw new ApiError(400, "Record at least one vital sign to complete the assessment");
   const drafts = parseDraftDiagnoses(a.draftDiagnoses);
   if (!a.correctedFromId && drafts.length === 0) {
     throw new ApiError(400, "Add at least one diagnosis before completing the assessment");
@@ -338,5 +346,5 @@ export async function assessmentDetail(id: string, clinicId: string) {
   });
   const diagnoses = a.diagnoses.map(({ therapist: t, ...d }) => ({ ...d, therapistName: `${t.firstName} ${t.lastName}` }));
   const payment = (await paymentFor(clinicId, { assessments: [a.id] })).get(a.id) ?? null;
-  return { ...a, bodyFindings: parseBodyFindings(a.bodyFindings), diagnoses: shapeDiagnoses({ ...a, diagnoses }), therapist, payment };
+  return { ...a, bodyFindings: parseBodyFindings(a.bodyFindings), extraVitals: parseExtraVitals(a.extraVitals), investigations: parseJson<string[]>(a.investigations, []), diagnoses: shapeDiagnoses({ ...a, diagnoses }), therapist, payment };
 }

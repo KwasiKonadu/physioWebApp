@@ -67,7 +67,7 @@ export const POST = route(async (req, ctx) => {
   }
 
   if (existing.diagnosisId && await db.diagnosis.findFirst({ where: { id: existing.diagnosisId, awaitingMedical: true, status: "ON_HOLD" }, select: { id: true } })) {
-    throw new ApiError(409, "Treatment is paused until the medical assessment is received");
+    throw new ApiError(409, "Treatment is paused until the investigation results are received");
   }
 
   if (body.therapistId && body.therapistId !== existing.therapistId) {

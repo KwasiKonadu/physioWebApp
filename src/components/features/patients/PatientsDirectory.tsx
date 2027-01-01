@@ -29,6 +29,8 @@ import { usePersistentState } from "@/hooks/use-persistent-state";
 import { InPatientBadge } from "../admissions/Admission";
 import { PatientCard } from "./PatientCard";
 import { PatientRowActions } from "./PatientRowActions";
+import { useCanRecordVitals } from "../vitals/hooks";
+import { RecordVitalsPanel } from "../vitals/RecordVitalsPanel";
 import PatientRegistrationDialog from "./PatientRegistrationDialog";
 import { useUrlState } from "@/hooks/use-url-state";
 import { celebrate } from "@/components/ui/success-popup";
@@ -58,6 +60,8 @@ export default function PatientsDirectory({ onOpen }: Props) {
   const [sort, setSort] = useState("createdAt");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [vitalsOpen, setVitalsOpen] = useState(false);
+  const canVitals = useCanRecordVitals();
   const [view, setView] = usePersistentState<"table" | "grid">("gmrs-patients-view", "table", ["table", "grid"]);
 
   const search = useDebounced(searchInput, 300);
@@ -232,6 +236,12 @@ export default function PatientsDirectory({ onOpen }: Props) {
               { value: "grid", label: "Grid", icon: "LayoutGrid" },
             ]}
           />
+          {canVitals ? (
+            <Button variant="outline" onClick={() => setVitalsOpen(true)}>
+              <AtomIcon name="HeartPulse" className="mr-2 h-4 w-4" />
+              Record vitals
+            </Button>
+          ) : null}
           {canManage ? (
             <Button onClick={() => setRegisterOpen(true)}>
               <AtomIcon name="UserPlus" className="mr-2 h-4 w-4" />
@@ -240,6 +250,7 @@ export default function PatientsDirectory({ onOpen }: Props) {
           ) : null}
         </DataToolbar>
       </div>
+      {vitalsOpen ? <RecordVitalsPanel onClose={() => setVitalsOpen(false)} /> : null}
       {view === "grid" ? (
         <>
           {list.isLoading ? (

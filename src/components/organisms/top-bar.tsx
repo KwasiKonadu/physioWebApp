@@ -53,8 +53,8 @@ export function TopBar() {
   const pathname = usePathname();
   const activeView = viewFromPath(pathname);
   const urlTab = useSearchParams().get("tab");
-  // the sub-tab of the assessments page (diagnoses / triage) lives in the URL
-  const assessmentsTab = pathname === VIEW_PATHS.assessments && (urlTab === "diagnoses" || urlTab === "triage") ? urlTab : undefined;
+  // the sub-tab of the assessments page (diagnoses) lives in the URL
+  const assessmentsTab = pathname === VIEW_PATHS.assessments && urlTab === "diagnoses" ? urlTab : undefined;
   const found = NAV_SECTIONS.find((s) => s.tabs.some((tab) => tab.view === activeView));
   const section = found && hasPermission(user, found.permission ?? PERMS.clinicalView) ? found : undefined;
   const activeTab = section?.tabs.find((tab) => tab.view === activeView && (tab.view !== "assessments" || tab.focusTab === assessmentsTab));

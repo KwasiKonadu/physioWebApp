@@ -1,5 +1,5 @@
 "use client";
-// Ellipsis menu for a patient table row: edit, admit / discharge from ward, make assessment, book appointment, new invoice.
+// Ellipsis menu for a patient table row: edit, admit / discharge from ward, record vitals, make assessment, book appointment, new invoice.
 // Each action is permission-gated, mirroring the buttons on the patient profile.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,6 +12,8 @@ import { hasPermission, useAuthStore, useUIStore } from "@/stores/app-store";
 import { AdmissionPanel } from "../admissions/Admission";
 import { BookingDialog } from "../appointments/BookingDialog";
 import { useTherapists as useAppointmentTherapists } from "../appointments/appointments-shared";
+import { useCanRecordVitals } from "../vitals/hooks";
+import { RecordVitalsPanel } from "../vitals/RecordVitalsPanel";
 import { EditPatientDialog } from "./EditPatientDialog";
 import { usePatient, type PatientListItem } from "./hooks";
 
@@ -27,6 +29,8 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
   const [editOpen, setEditOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [wardOpen, setWardOpen] = useState(false);
+  const [vitalsOpen, setVitalsOpen] = useState(false);
+  const canVitals = useCanRecordVitals();
   // the list item has no full record; load it only once edit is requested
   const full = usePatient(editOpen ? patient.id : null);
   const therapists = useAppointmentTherapists();
@@ -59,6 +63,11 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
               {patient.admission ? "Discharge from ward" : "Admit patient"}
             </DropdownMenuItem>
           ) : null}
+          {canVitals ? (
+            <DropdownMenuItem onSelect={() => setVitalsOpen(true)}>
+              <AtomIcon name="HeartPulse" className="mr-2 h-4 w-4" /> Record vitals
+            </DropdownMenuItem>
+          ) : null}
           {canClinical ? (
             <DropdownMenuItem onSelect={() => navigate("assessments", { patientId: patient.id, newAssessment: true })}>
               <AtomIcon name="ClipboardPlus" className="mr-2 h-4 w-4" /> Make assessment
@@ -80,6 +89,7 @@ export function PatientRowActions({ patient }: { patient: PatientListItem }) {
       {editOpen && full.data ? (
         <EditPatientDialog open={editOpen} onOpenChange={setEditOpen} patient={full.data.patient} onSaved={refresh} />
       ) : null}
+      {vitalsOpen ? <RecordVitalsPanel patientId={patient.id} patientName={name} onClose={() => setVitalsOpen(false)} /> : null}
       {wardOpen ? (
         <AdmissionPanel patientId={patient.id} stay={patient.admission} onClose={() => setWardOpen(false)} />
       ) : null}

@@ -1,6 +1,6 @@
 // Assessment form: value types, section list, presets, and payload / validation helpers.
 import * as API from "./assessments-api";
-import { missingVitals } from "@/lib/assessment-vitals";
+import { recordedVitals, type ExtraVital } from "@/lib/assessment-vitals";
 import { describeParts, diagnosesFromChart, groupFindings, hasFinding, partsIn } from "@/lib/body-findings";
 
 // ===================== types =====================
@@ -19,6 +19,9 @@ export interface FormValues {
   rom: RomFormRow[]; strength: StrengthFormRow[]; functional: FunctionalFormRow[];
   bloodPressure: string; heartRate: string; respiratoryRate: string; temperature: string;
   oxygenSaturation: string; weightKg: string; heightCm: string;
+  extraVitals: ExtraVital[];
+  investigations: string[];
+  investigationNotes: string;
   clinicalFindings: string; impairments: string; functionalLimitations: string;
   clinicalImpression: string; precautions: string; additionalNotes: string; therapistSignature: string;
   diagnoses: API.DiagnosisDraft[];
@@ -33,7 +36,7 @@ export const EMPTY_FORM: FormValues = {
   observation: "",
   bodyFindings: [],
   rom: [], strength: [], functional: [],
-  bloodPressure: "", heartRate: "", respiratoryRate: "", temperature: "", oxygenSaturation: "", weightKg: "", heightCm: "",
+  bloodPressure: "", heartRate: "", respiratoryRate: "", temperature: "", oxygenSaturation: "", weightKg: "", heightCm: "", extraVitals: [], investigations: [], investigationNotes: "",
   clinicalFindings: "", impairments: "", functionalLimitations: "", clinicalImpression: "",
   precautions: "", additionalNotes: "", therapistSignature: "",
   diagnoses: [],
@@ -112,6 +115,8 @@ export function toFormValues(d: API.AssessmentDetail): FormValues {
     bloodPressure: d.bloodPressure || "",
     heartRate: s(d.heartRate), respiratoryRate: s(d.respiratoryRate), temperature: s(d.temperature),
     oxygenSaturation: s(d.oxygenSaturation), weightKg: s(d.weightKg), heightCm: s(d.heightCm),
+    extraVitals: d.extraVitals || [],
+    investigations: d.investigations || [], investigationNotes: d.investigationNotes || "",
     clinicalFindings: d.clinicalFindings || "", impairments: d.impairments || "",
     functionalLimitations: d.functionalLimitations || "", clinicalImpression: d.clinicalImpression || "",
     precautions: d.precautions || "", additionalNotes: d.additionalNotes || "", therapistSignature: d.therapistSignature || "",
@@ -176,6 +181,9 @@ export function buildPayload(v: FormValues, opts: { patientId: string; therapist
     oxygenSaturation: numOrNull(v.oxygenSaturation),
     weightKg: numOrNull(v.weightKg),
     heightCm: numOrNull(v.heightCm),
+    investigations: v.investigations,
+    investigationNotes: v.investigationNotes.trim() || null,
+    extraVitals: v.extraVitals.filter((x) => x.value.trim()).map((x) => ({ ...x, value: x.value.trim() })),
     clinicalFindings: v.clinicalFindings.trim() || null,
     impairments: v.impairments.trim() || null,
     functionalLimitations: v.functionalLimitations.trim() || null,
@@ -216,8 +224,7 @@ export function buildPayload(v: FormValues, opts: { patientId: string; therapist
 }
 
 export function validateForComplete(v: FormValues, opts: { requireDiagnosis: boolean; requireVitals: boolean }): { section: number; message: string } | null {
-  const missing = opts.requireVitals ? missingVitals(v) : [];
-  if (missing.length) return { section: 1, message: `Vital signs are required — still missing: ${missing.join(", ")}` };
+  if (opts.requireVitals && !recordedVitals(v).length) return { section: 1, message: "Record at least one vital sign" };
   if (!complaintOf(v)) return { section: 2, message: "Record at least one part on the body chart to complete an assessment" };
   const romIdx = (v.rom || []).findIndex((r) => (r.bodyPart || r.movement || r.side || r.activeRom || r.passiveRom || r.normalValue) && (!r.bodyPart || !r.movement || !r.side));
   if (romIdx >= 0) return { section: 2, message: `ROM row ${romIdx + 1}: body part, movement and side are required (or clear the row)` };
@@ -230,8 +237,8 @@ export function validateForComplete(v: FormValues, opts: { requireDiagnosis: boo
     if (dx.length === 0) return {
       section: 3,
       message: v.awaitingMedical
-        ? "Awaiting medical assessment — add the diagnosis once it is in, then complete"
-        : "Add at least one diagnosis to complete the assessment, or mark it as awaiting a medical assessment",
+        ? "Awaiting further investigation — add the diagnosis once the results are in, then complete"
+        : "Add at least one diagnosis to complete the assessment, or request further investigation",
     };
     const bad = dx.findIndex((d) => d.title.trim().length < 2 || !d.category);
     if (bad >= 0) return { section: 3, message: `Diagnosis ${bad + 1}: a title and category are required` };

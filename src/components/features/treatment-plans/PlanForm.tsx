@@ -1,6 +1,9 @@
 "use client";
 // FEATURE: Treatment plan form wizard — create / edit draft / revise (objectives → interventions → schedule → precautions → review)
 import { parseConditions } from "@/lib/conditions";
+import { currentByPart, type BodyRecord } from "@/lib/body-findings";
+import { objectiveTotals, type TotalSource } from "./plan-sessions";
+import { findingsForCase } from "./plan-case-findings";
 import { scheduleUnit, periodName } from "@/lib/schedule";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -27,7 +30,7 @@ import { EmptyStateCompact } from "@/components/molecules/empty-state";
 import { fullName, initials, ymd } from "@/lib/format";
 import { plansApi, fetchPatientDiagnoses, searchPatients } from "./plan-api";
 import type { TreatmentPlanDto } from "./types";
-import { buildSchema, FormValues, emptyObjective, emptyIntervention, intOrNull, dateOrNull } from "./plan-form-schema";
+import { buildSchema, FormValues, emptyObjective, emptyIntervention, expectedEndDate, intOrNull, dateOrNull } from "./plan-form-schema";
 import { ObjectivesStep, InterventionsStep, ScheduleStep, PrecautionsStep, ReviewStep } from "./PlanFormSteps";
 import { Field } from "@/components/molecules/field";
 import { celebrate } from "@/components/ui/success-popup";
@@ -94,8 +97,8 @@ export function PlanForm({
     defaultValues: {
       diagnosisId: "",
       objectives: [{ ...emptyObjective }],
-      interventions: [{ ...emptyIntervention }],
-      sessionsPerWeek: "", scheduleUnit: "WEEK", expectedTotalSessions: "", sessionDurationMin: "",
+      interventions: [],
+      sessionsPerWeek: "", scheduleUnit: "WEEK", expectedTotalSessions: "", totalSource: "longest", sessionDurationMin: "",
       startDate: "", endDate: "", reviewThresholdSessions: "",
       contraindications: "", restrictions: "", activitiesToAvoid: "",
       specialPrecautions: "", patientRecommendations: "", referralInstructions: "",
@@ -103,7 +106,7 @@ export function PlanForm({
     },
   });
   const { fields: objectiveFields, append: appendObjective, remove: removeObjective } = useFieldArray({ control: form.control, name: "objectives" });
-  const { fields: interventionFields, append: appendIntervention, remove: removeIntervention } = useFieldArray({ control: form.control, name: "interventions" });
+  const { fields: interventionFields, append: appendIntervention, remove: removeIntervention, replace: replaceInterventions } = useFieldArray({ control: form.control, name: "interventions" });
 
   const objectivesWatch = useWatch({ control: form.control, name: "objectives" });
   const interventionsWatch = useWatch({ control: form.control, name: "interventions" });
@@ -113,6 +116,25 @@ export function PlanForm({
   });
   const [perWeekW, totalW, durationW, startW, endW, unitW] = scheduleWatch as [string, string, string, string, string, string];
   const diagnosisIdWatch = useWatch({ control: form.control, name: "diagnosisId" });
+
+  const totalSource = useWatch({ control: form.control, name: "totalSource" });
+  const totals = objectiveTotals(objectivesWatch);
+  const fromObjectives = totalSource === "sum" ? totals.sum : totals.longest;
+  const appliedTotal = useRef(0);
+  const writeTotal = (n: number) => {
+    appliedTotal.current = n;
+    form.setValue("expectedTotalSessions", n ? String(n) : "", { shouldDirty: true });
+    const [start, rate, total, per] = form.getValues(["startDate", "sessionsPerWeek", "expectedTotalSessions", "scheduleUnit"]);
+    form.setValue("endDate", expectedEndDate(start, rate, total, per), { shouldDirty: true });
+  };
+  // the total follows the objectives until one is typed
+  useEffect(() => {
+    if (totalSource !== "manual" && fromObjectives !== appliedTotal.current) writeTotal(fromObjectives);
+  });
+  const applyObjectives = (source: "longest" | "sum") => {
+    form.setValue("totalSource", source);
+    writeTotal(source === "sum" ? totals.sum : totals.longest);
+  };
 
   const hydratedRef = useRef(false);
   useEffect(() => {
@@ -129,10 +151,17 @@ export function PlanForm({
       name: iv.name || "", targetArea: iv.targetArea || "", frequency: iv.frequency || "",
       duration: iv.duration || "", intensity: iv.intensity || "", instructions: iv.instructions || "", condition: iv.condition || "",
     }));
+    // a saved total that matches the objectives keeps following them; any other was typed
+    const saved = p.expectedTotalSessions;
+    const totals = objectiveTotals(objectives);
+    const totalSource: TotalSource = saved == null || saved === totals.longest ? "longest" : saved === totals.sum ? "sum" : "manual";
+    // opening a plan must not change it
+    appliedTotal.current = totalSource === "sum" ? totals.sum : totals.longest;
     form.reset({
+      totalSource,
       diagnosisId: p.diagnosisId,
       objectives: objectives.length ? objectives : [{ ...emptyObjective }],
-      interventions: interventions.length ? interventions : [{ ...emptyIntervention }],
+      interventions,
       sessionsPerWeek: p.sessionsPerWeek != null ? String(p.sessionsPerWeek) : "",
       scheduleUnit: scheduleUnit(p.scheduleUnit),
       expectedTotalSessions: p.expectedTotalSessions != null ? String(p.expectedTotalSessions) : "",
@@ -173,7 +202,6 @@ export function PlanForm({
     return base;
   }, [mode]);
   const [stepIdx, setStepIdx] = useState(0);
-  const [maxIdx, setMaxIdx] = useState(0);
   const step = steps[stepIdx];
 
   const stepFields: Record<string, string[]> = {
@@ -188,7 +216,7 @@ export function PlanForm({
   const goNext = async () => {
     const fields = stepFields[step.key] || [];
     const ok = fields.length === 0 ? true : await form.trigger(fields as never, { shouldFocus: true });
-    if (ok) { setStepIdx((i) => Math.min(steps.length - 1, i + 1)); setMaxIdx((m) => Math.max(m, Math.min(steps.length - 1, stepIdx + 1))); }
+    if (ok) setStepIdx((i) => Math.min(steps.length - 1, i + 1));
   };
 
   // ---------- submit ----------
@@ -268,8 +296,15 @@ export function PlanForm({
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const saveDraft = form.handleSubmit(() => submitMutation.mutate({ activate: false }));
-  const saveActivate = form.handleSubmit(() => submitMutation.mutate({ activate: true }));
+  // steps can be visited in any order, so a save that fails validation goes to where the problem is
+  const showProblem = (errors: object) => {
+    const key = ["objectives", "interventions", "review"].find((k) => (k === "review" ? "changeReason" : k) in errors);
+    const at = steps.findIndex((st) => st.key === key);
+    if (at >= 0) setStepIdx(at);
+    toast.error(key === "review" ? "Give a reason for the change" : `Complete the ${key === "interventions" ? "interventions" : "objectives"} before saving`);
+  };
+  const saveDraft = form.handleSubmit(() => submitMutation.mutate({ activate: false }), showProblem);
+  const saveActivate = form.handleSubmit(() => submitMutation.mutate({ activate: true }), showProblem);
 
   // ---------- unsaved-changes protection (cancel, breadcrumb, sidebar, tab close) ----------
   const dirty = form.formState.isDirty && !submitMutation.isSuccess;
@@ -290,6 +325,27 @@ export function PlanForm({
     window.addEventListener("beforeunload", h);
     return () => { setNavGuard(null); window.removeEventListener("beforeunload", h); };
   }, [dirty]);
+
+  // the body chart, as it stands after the latest assessment or session
+  const caseDiagnosis = mode === "create" ? diagnosesQuery.data?.find((e) => e.id === diagnosisIdWatch) : sourceQuery.data?.diagnosis;
+  const bodyPatientId = mode === "create" ? selectedPatientId : sourceQuery.data?.diagnosis.patient.id;
+  const bodyQuery = useQuery({
+    queryKey: ["patient", bodyPatientId, "body-history"],
+    queryFn: () => apiFetch<{ items: BodyRecord[] }>(`/api/patients/${bodyPatientId}/body-history`),
+    enabled: !!bodyPatientId,
+  });
+  const caseFindings = useMemo(
+    () => (bodyQuery.data ? findingsForCase([...currentByPart(bodyQuery.data.items).values()], caseDiagnosis?.bodyPart) : []),
+    [bodyQuery.data, caseDiagnosis],
+  );
+
+  // the diagnoses shown beside the figure on the review step
+  const together = parseConditions(caseDiagnosis?.conditions);
+  const reviewDiagnoses = (together.length ? together : caseDiagnosis ? [caseDiagnosis] : [])
+    .map((c) => {
+      const d = c as { title: string; category?: string; bodyPart?: string | null; affectedSide?: string | null; severity?: string | null; explanation?: string | null };
+      return { title: d.title, category: d.category ?? "", bodyPart: d.bodyPart ?? "", affectedSide: d.affectedSide ?? "", severity: d.severity ?? "", explanation: d.explanation ?? "" };
+    });
 
   // ---------- loading states ----------
   if ((mode === "edit" || mode === "revise") && sourceQuery.isLoading) {
@@ -370,15 +426,13 @@ export function PlanForm({
           <nav className="rounded-lg border bg-white p-2">
             {steps.map((st, i) => {
               const done = stepDone(st.key);
-              const reachable = i <= maxIdx;
               return (
                 <button
                   key={st.key}
                   type="button"
-                  disabled={!reachable}
                   onClick={() => setStepIdx(i)}
                   className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-                    i === stepIdx ? "bg-navy-50 font-semibold text-navy-800" : reachable ? "text-muted-foreground hover:bg-muted/60" : "text-muted-foreground/50"
+                    i === stepIdx ? "bg-navy-50 font-semibold text-navy-800" : "text-muted-foreground hover:bg-muted/60"
                   }`}
                 >
                   <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
@@ -420,7 +474,6 @@ export function PlanForm({
             <button
               key={st.key}
               type="button"
-              disabled={i > maxIdx}
               onClick={() => setStepIdx(i)}
               className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                 isCurrent ? "border-navy-800 bg-navy-800 text-white" : isPast ? "border-navy-200 bg-navy-50 text-navy-800" : "border-slate-200 bg-white text-muted-foreground"
@@ -437,16 +490,16 @@ export function PlanForm({
       {step.key === "objectives" ? <ObjectivesStep conditions={conditions} form={form} fields={objectiveFields} onAdd={() => appendObjective({ ...emptyObjective })} onRemove={removeObjective} /> : null}
 
       {/* ---------- STEP: interventions ---------- */}
-      {step.key === "interventions" ? <InterventionsStep conditions={conditions} form={form} fields={interventionFields} onAdd={() => appendIntervention({ ...emptyIntervention })} onRemove={removeIntervention} /> : null}
+      {step.key === "interventions" ? <InterventionsStep conditions={conditions} form={form} fields={interventionFields} onAdd={() => appendIntervention({ ...emptyIntervention })} onRemove={removeIntervention} findings={caseFindings} onReplace={replaceInterventions} /> : null}
 
       {/* ---------- STEP: schedule ---------- */}
-      {step.key === "schedule" ? <ScheduleStep form={form} /> : null}
+      {step.key === "schedule" ? <ScheduleStep form={form} totals={totals} onApplyTotal={applyObjectives} /> : null}
 
       {/* ---------- STEP: precautions ---------- */}
       {step.key === "precautions" ? <PrecautionsStep form={form} /> : null}
 
       {/* ---------- STEP: review ---------- */}
-      {step.key === "review" ? <ReviewStep form={form} mode={mode} objectives={objectivesWatch} interventions={interventionsWatch} perWeek={perWeekW} unit={unitW} total={totalW} duration={durationW} start={startW} end={endW} diagnosisLabel={selectedDiagnosis?.title || diagnosisIdWatch || "—"} /> : null}
+      {step.key === "review" ? <ReviewStep form={form} mode={mode} objectives={objectivesWatch} interventions={interventionsWatch} perWeek={perWeekW} unit={unitW} total={totalW} duration={durationW} start={startW} end={endW} diagnosisLabel={selectedDiagnosis?.title || diagnosisIdWatch || "—"} findings={caseFindings} diagnoses={reviewDiagnoses} /> : null}
 
       {/* ---------- sticky action bar ---------- */}
       <div className="sticky bottom-0 z-10 rounded-lg border bg-background/95 p-3 backdrop-blur">

@@ -1,6 +1,7 @@
 "use client";
 // Read-only baseline (previous clinical information) panel of the review form.
 
+import { recordedVitals } from "@/lib/assessment-vitals";
 import { periodName } from "@/lib/schedule";
 import { formatDate } from "@/lib/format";
 import { labelize } from "@/lib/constants";
@@ -55,9 +56,7 @@ export function BaselineSection({ baseline }: { baseline: ClinicalBaseline }) {
                   </span>
                 }
               />
-              <DetailRow label="Vitals" value={[
-                a.vitals.bloodPressure, a.vitals.heartRate && `${a.vitals.heartRate} bpm`, a.vitals.weightKg && `${a.vitals.weightKg} kg`, a.vitals.heightCm && `${a.vitals.heightCm} cm`,
-              ].filter(Boolean).join(" · ") || "—"} />
+              <DetailRow label="Vitals" value={recordedVitals(a.vitals).map((x) => `${x.name} ${x.text}`).join(" · ") || "—"} />
               {a.precautions ? <DetailRow label="Precautions" value={a.precautions} /> : null}
               {a.clinicalFindings ? <DetailRow label="Clinical findings" value={a.clinicalFindings} /> : null}
               {a.clinicalImpression ? <DetailRow label="Clinical impression" value={a.clinicalImpression} /> : null}

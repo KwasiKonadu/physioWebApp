@@ -9,7 +9,7 @@ export const CUSTOM_SENTINEL = "__custom__";
 
 // ---------- schema ----------
 export const objectiveRowSchema = z.object({
-  description: z.string().min(1, "Goal name is required"),
+  description: z.string().min(1, "Treatment plan is required"),
   target: z.string(),
   timeline: z.string(),
   priority: z.string(),
@@ -33,6 +33,8 @@ export const buildSchema = (mode: "create" | "edit" | "revise") =>
     sessionsPerWeek: z.string(),
     scheduleUnit: z.enum(SCHEDULE_UNITS),
     expectedTotalSessions: z.string(),
+    // where the total comes from; not sent to the server
+    totalSource: z.enum(["longest", "sum", "manual"]),
     sessionDurationMin: z.string(),
     startDate: z.string(),
     endDate: z.string(),

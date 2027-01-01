@@ -57,6 +57,8 @@ export interface AssessmentDetail extends AssessmentListItem {
   skinCondition?: string | null; muscleWasting?: string | null; gait?: string | null;
   bloodPressure?: string | null; heartRate?: number | null; respiratoryRate?: number | null;
   temperature?: number | null; oxygenSaturation?: number | null; weightKg?: number | null; heightCm?: number | null;
+  extraVitals?: { name: string; value: string; unit: string | null }[];
+  investigations?: string[]; investigationNotes?: string | null;
   clinicalFindings?: string | null; impairments?: string | null; functionalLimitations?: string | null;
   clinicalImpression?: string | null; precautions?: string | null; additionalNotes?: string | null;
   therapistSignature?: string | null;

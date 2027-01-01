@@ -34,13 +34,17 @@ export function BodyChart({ findings, onChange, previous }: {
   const entered = new Set(assessed.map((f) => f.part));
   const carried = [...earlier.values()].filter((f) => !f.resolved && !entered.has(f.part));
   const recordedQ = API.useRecordedDiagnoses();
+  // in a session only the affected parts are offered; with nothing recorded yet, the whole body is
+  const affectedOnly = [...earlier.values()].some((f) => !f.resolved);
+  // a part marked resolved today stays on the figure, so it can still be picked and undone
+  if (affectedOnly) for (const f of assessed) if (f.resolved && earlier.has(f.part)) recorded.set(f.part, null);
 
   const blank = (part: string): BodyFinding => ({ part, signs: [], notes: "" });
   const selected = active.map((part) => findings.find((f) => f.part === part) ?? blank(part));
-  // a diagnosis carries over until it is changed
+  // a session records only pain and a note: the diagnosis and signs carry over from what was found before
   const withDiagnosis = (f: BodyFinding) => {
     const last = earlier.get(f.part);
-    return !entered.has(f.part) && last?.diagnosis && !last.resolved ? { ...f, diagnosis: last.diagnosis } : f;
+    return !entered.has(f.part) && last && !last.resolved ? { ...f, diagnosis: last.diagnosis, signs: last.signs } : f;
   };
   // what the form shows: a value only when every selected part has the same one
   const shared = <T,>(get: (f: BodyFinding) => T): T | undefined =>
@@ -83,13 +87,15 @@ export function BodyChart({ findings, onChange, previous }: {
 
   return (
     <div className="grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)] *:min-w-0">
-      <BodyOutline active={active} recorded={recorded} onSelect={select} />
+      <BodyOutline active={active} recorded={recorded} recordedOnly={affectedOnly} onSelect={select} />
 
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Switch id="body-multiple" checked={multiple} onCheckedChange={toggleMultiple} />
-          <Label htmlFor="body-multiple" className="text-sm">Select multiple</Label>
-        </div>
+        {previous ? null : (
+          <div className="flex items-center gap-2">
+            <Switch id="body-multiple" checked={multiple} onCheckedChange={toggleMultiple} />
+            <Label htmlFor="body-multiple" className="text-sm">Select multiple</Label>
+          </div>
+        )}
 
         {active.length ? (
           <div className="space-y-3 rounded-lg border p-4">
@@ -112,32 +118,36 @@ export function BodyChart({ findings, onChange, previous }: {
                 </p>
               );
             })}
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-muted-foreground">Possible diagnosis</p>
-              <CreatableCombobox
-                key={title} value={shared((f) => f.diagnosis ?? "") ?? ""} onChange={(v) => update(() => ({ diagnosis: v }))}
-                options={options} format={formatDiagnosis}
-                placeholder="Select or type a diagnosis…" emptyText="Type to add a diagnosis"
-              />
-            </div>
+            {previous ? null : (
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">Possible diagnosis</p>
+                <CreatableCombobox
+                  key={title} value={shared((f) => f.diagnosis ?? "") ?? ""} onChange={(v) => update(() => ({ diagnosis: v }))}
+                  options={options} format={formatDiagnosis}
+                  placeholder="Select or type a diagnosis…" emptyText="Type to add a diagnosis"
+                />
+              </div>
+            )}
             <PainSlider label="Pain" value={shared((f) => f.pain) ?? undefined} onChange={(v) => update(() => ({ pain: v }))} />
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Signs">
-              {SIGNS.map((sign) => {
-                const on = selected.every((f) => f.signs.includes(sign));
-                return (
-                  <button
-                    key={sign} type="button" aria-pressed={on}
-                    onClick={() => update((f) => ({ signs: on ? f.signs.filter((s) => s !== sign) : [...new Set([...f.signs, sign])] }))}
-                    className={cn("rounded-full border px-3 py-1 text-xs font-medium", on ? "border-navy-800 bg-navy-50 text-navy-800" : "text-muted-foreground hover:bg-muted/60")}
-                  >
-                    {sign}
-                  </button>
-                );
-              })}
-            </div>
+            {previous ? null : (
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Signs">
+                {SIGNS.map((sign) => {
+                  const on = selected.every((f) => f.signs.includes(sign));
+                  return (
+                    <button
+                      key={sign} type="button" aria-pressed={on}
+                      onClick={() => update((f) => ({ signs: on ? f.signs.filter((s) => s !== sign) : [...new Set([...f.signs, sign])] }))}
+                      className={cn("rounded-full border px-3 py-1 text-xs font-medium", on ? "border-navy-800 bg-navy-50 text-navy-800" : "text-muted-foreground hover:bg-muted/60")}
+                    >
+                      {sign}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <Textarea
-              rows={4} maxLength={2000} aria-label={`Assessment of ${title}`}
-              placeholder={notesDiffer ? "Notes differ between these parts. Typing here replaces them." : active.length > 1 ? "Assessment of these parts" : "Assessment of this part"}
+              rows={previous ? 2 : 4} maxLength={2000} aria-label={previous ? `Note on ${title}` : `Assessment of ${title}`}
+              placeholder={notesDiffer ? "Notes differ between these parts. Typing here replaces them." : previous ? "Note (optional)" : active.length > 1 ? "Assessment of these parts" : "Assessment of this part"}
               value={shared((f) => f.notes) ?? ""} onChange={(e) => { const notes = e.target.value; update(() => ({ notes })); }}
             />
             {previous ? (
@@ -148,7 +158,7 @@ export function BodyChart({ findings, onChange, previous }: {
             ) : null}
           </div>
         ) : (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{previous ? "Select a part on the body to record an update." : "Select a part on the body to record its assessment."}</p>
+          <p className={cn("text-sm text-muted-foreground", !previous && "rounded-lg border border-dashed p-4")}>{previous ? (affectedOnly ? "Select an affected part to record an update." : "Select a part on the body to record an update.") : "Select a part on the body to record its assessment."}</p>
         )}
 
         {assessed.length ? (
